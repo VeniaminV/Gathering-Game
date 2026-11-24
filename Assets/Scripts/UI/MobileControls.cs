@@ -1,0 +1,92 @@
+using UnityEngine;
+
+// Brawl Stars style: left stick moves, right stick aims + attacks, plus a few big buttons
+[DefaultExecutionOrder(-100)]
+public class MobileControls : MonoBehaviour
+{
+    const int None = int.MinValue;
+    int moveId = None, aimId = None;
+    Vector2 moveOrigin, movePos, aimPos;
+
+    float U => Screen.height / 720f;
+    Vector2 AimCenter => new Vector2(Screen.width - 190 * U, 190 * U);
+    float AimR => 105 * U;
+    Vector2 GatherC => new Vector2(Screen.width - 400 * U, 110 * U);
+    Vector2 InteractC => new Vector2(Screen.width - 390 * U, 270 * U);
+    Vector2 WeaponC => new Vector2(Screen.width - 90 * U, 370 * U);
+    Vector2 HealC => new Vector2(Screen.width - 230 * U, 390 * U);
+    float BtnR => 55 * U;
+
+    static bool In(Vector2 p, Vector2 c, float r) => (p - c).sqrMagnitude < r * r;
+
+    void Update()
+    {
+        GameInput.ClearTouchButtons();
+        var g = GameManager.I;
+        if (!GameInput.UsingTouch || g.Blocked)
+        {
+            moveId = aimId = None;
+            GameInput.touchMove = GameInput.touchAim = Vector2.zero;
+            GameInput.touchAttack = GameInput.touchGather = false;
+            return;
+        }
+
+        bool moveSeen = false, aimSeen = false, gather = false;
+        foreach (var t in GameInput.Touches())
+        {
+            if (t.began && !g.hud.PointerOverUI(t.pos))
+            {
+                if (In(t.pos, GatherC, BtnR)) { }
+                else if (In(t.pos, InteractC, BtnR)) GameInput.touchInteract = true;
+                else if (In(t.pos, WeaponC, BtnR * 0.8f)) GameInput.touchWeapon = true;
+                else if (In(t.pos, HealC, BtnR * 0.8f)) GameInput.touchHeal = true;
+                else if (aimId == None && In(t.pos, AimCenter, AimR * 1.5f)) aimId = t.id;
+                else if (moveId == None && t.pos.x < Screen.width * 0.5f) { moveId = t.id; moveOrigin = t.pos; }
+            }
+            if (t.id == moveId) { if (t.ended) moveId = None; else { movePos = t.pos; moveSeen = true; } }
+            if (t.id == aimId) { if (t.ended) aimId = None; else { aimPos = t.pos; aimSeen = true; } }
+            if (!t.ended && t.id != moveId && t.id != aimId && In(t.pos, GatherC, BtnR)) gather = true;
+        }
+        if (!moveSeen) moveId = None;
+        if (!aimSeen) aimId = None;
+
+        GameInput.touchMove = moveId != None ? Vector2.ClampMagnitude((movePos - moveOrigin) / (70 * U), 1f) : Vector2.zero;
+        GameInput.touchAim = aimId != None ? Vector2.ClampMagnitude((aimPos - AimCenter) / AimR, 1f) : Vector2.zero;
+        GameInput.touchAttack = aimId != None && GameInput.touchAim.magnitude > 0.3f;
+        GameInput.touchGather = gather;
+    }
+
+    void OnGUI()
+    {
+        var g = GameManager.I;
+        if (!GameInput.UsingTouch || g.Blocked || g.player.dead) return;
+        GUI.depth = 1;
+        if (moveId != None)
+        {
+            Circle(moveOrigin, 70 * U, new Color(1, 1, 1, 0.15f));
+            Circle(moveOrigin + GameInput.touchMove * 70 * U, 32 * U, new Color(1, 1, 1, 0.5f));
+        }
+        else Circle(new Vector2(180 * U, 170 * U), 70 * U, new Color(1, 1, 1, 0.08f), "move");
+
+        Circle(AimCenter, AimR, new Color(1f, 0.5f, 0.4f, 0.18f));
+        Circle(AimCenter + GameInput.touchAim * AimR, 38 * U, new Color(1f, 0.55f, 0.45f, aimId != None ? 0.8f : 0.45f), Data.Name(g.player.Weapon));
+        Circle(GatherC, BtnR, new Color(0.5f, 0.9f, 0.4f, GameInput.touchGather ? 0.8f : 0.45f), g.player.focusNode != null ? "Gather" : "gather");
+        bool canInteract = g.player.focusInteract != null;
+        Circle(InteractC, BtnR, new Color(0.4f, 0.7f, 1f, canInteract ? 0.75f : 0.25f), "Use");
+        Circle(WeaponC, BtnR * 0.8f, new Color(1f, 1f, 1f, 0.35f), "Swap");
+        Circle(HealC, BtnR * 0.8f, new Color(0.4f, 1f, 0.6f, 0.35f), "Heal");
+    }
+
+    void Circle(Vector2 screenPos, float r, Color c, string label = null)
+    {
+        var rect = new Rect(screenPos.x - r, Screen.height - screenPos.y - r, r * 2, r * 2);
+        var old = GUI.color;
+        GUI.color = c;
+        GUI.DrawTexture(rect, Art.Circle);
+        GUI.color = old;
+        if (label == null) return;
+        var st = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(16 * U), fontStyle = FontStyle.Bold };
+        st.normal.textColor = Color.white;
+        GUI.Label(rect, label, st);
+    }
+}
