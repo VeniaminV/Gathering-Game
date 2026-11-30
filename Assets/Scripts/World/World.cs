@@ -366,7 +366,7 @@ public class World : MonoBehaviour
         AddSurvivor("rook", "Rook", new Vector3(-14, 0, 122), true, "gunsmith", 3, 2, 3, 0,
             new[] { "Name's Rook. I used to fix guns. Now I fix whatever's left.", "Get me some scrap metal and I'll make you arrows, bullets, whatever you need." },
             "Bring 10 Scrap", () => G.Total(Res.Scrap) >= 10, () => G.Pay(Data.C(scrap: 10)));
-        AddSurvivor("ada", "Ada", new Vector3(-20, 0, 160), true, "workshop", 5, 3, 1, 4,
+        AddSurvivor("ada", "Ada", new Vector3(-20, 0, 160), true, "workshop", 5, 3, 1, 2,
             new[] { "Careful! The crystals hum when you get close... I've been studying them.", "I cut myself on the rubble. Got any bandages? Then I'll help you build some real tech." },
             "Bring 2 Bandages", () => G.S.items[(int)Item.Bandage] >= 2, () => G.S.items[(int)Item.Bandage] -= 2);
         AddSurvivor("lena", "Lena", new Vector3(20, 0, 178), false, null, 4, 1, 2, 1,
@@ -384,7 +384,8 @@ public class World : MonoBehaviour
         s.id = id; s.displayName = name; s.special = special; s.stationId = stationId; s.intro = intro; s.taskText = task;
         s.taskMet = met; s.taskPay = pay; s.foundPos = pos;
         if (special) s.station = id == "rook" ? StationType.Gunsmith : StationType.Workshop;
-        s.BuildModel(Models.Character(go.transform, Models.Skins[skin], Models.Shirts[shirt], Models.Pants[pants], Models.Hairs[hair]));
+        s.BuildModel(Models.Character(go.transform, Models.Skins[skin % Models.Skins.Length], Models.Shirts[shirt % Models.Shirts.Length],
+            Models.Pants[pants % Models.Pants.Length], Models.Hairs[hair % Models.Hairs.Length]));
         survivors[id] = s;
         G.survivors.Add(s);
         s.PlaceFromSave();

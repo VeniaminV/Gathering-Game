@@ -41,7 +41,8 @@ public class GameManager : MonoBehaviour
 
         dayNight = gameObject.AddComponent<DayNight>();
         world = gameObject.AddComponent<World>();
-        world.Build();
+        try { world.Build(); }
+        catch (Exception e) { Debug.LogException(e); } // keep going so one bad prop can't stop the whole game
         player = new GameObject("Player").AddComponent<Player>();
         SetupCamera();
         zones = gameObject.AddComponent<ZoneManager>();

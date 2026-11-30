@@ -96,6 +96,7 @@ public class Survivor : Interactable
 
     void Update()
     {
+        if (rig == null || G.player == null) return;
         var s = Save;
         float dt = G.Blocked ? 0 : Time.deltaTime;
         animT += dt;
