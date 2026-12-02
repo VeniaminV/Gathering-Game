@@ -257,9 +257,12 @@ public class Survivor : Interactable
         rig.root.rotation = Quaternion.Slerp(rig.root.rotation, Quaternion.LookRotation(dir), 8f * Time.deltaTime);
     }
 
+    readonly Gait gait = new Gait { radPerMeter = 3.4f };
+
     void Animate(bool moving, bool talking)
     {
-        float sw = moving ? Mathf.Sin(animT * 10f) * 30f : 0f;
+        gait.Tick(transform.position, Time.deltaTime, 3.2f);
+        float sw = gait.Swing * 30f;
         float sit = sitBlend;
         rig.legL.localEulerAngles = new Vector3(Mathf.Lerp(sw, -80f, sit), 0, 0);
         rig.legR.localEulerAngles = new Vector3(Mathf.Lerp(-sw, -80f, sit), 0, 0);
@@ -268,7 +271,7 @@ public class Survivor : Interactable
         else if (talking) rig.armR.localEulerAngles = new Vector3(-40 + Mathf.Sin(animT * 5f) * 15f, 0, 10);
         else if (Save.state == 0) rig.armR.localEulerAngles = new Vector3(0, 0, 140 + Mathf.Sin(animT * 6f) * 20f); // waving
         else rig.armR.localEulerAngles = new Vector3(Mathf.Lerp(sw, -30f, sit), 0, 0);
-        float bob = moving ? Mathf.Abs(Mathf.Sin(animT * 10f)) * 0.06f : Mathf.Sin(animT * 2f) * 0.012f;
+        float bob = gait.Bob * 0.06f + Mathf.Sin(animT * 2f) * 0.012f * (1f - gait.blend);
         if (talking && !robot && rig.head != null) rig.head.localPosition = new Vector3(0, 1.28f + Mathf.Abs(Mathf.Sin(animT * 9f)) * 0.03f, 0);
         rig.root.localPosition = new Vector3(0, bob - 0.32f * sit, 0);
     }

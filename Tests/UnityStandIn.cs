@@ -311,6 +311,8 @@ namespace UnityEngine
         public static float PingPong(float t, float l) { t = Repeat(t, l * 2); return l - Math.Abs(t - l); }
         public static float Atan2(float y, float x) => (float)Math.Atan2(y, x); public static float Sign(float f) => f >= 0 ? 1f : -1f;
         public static bool Approximately(float a, float b) => Math.Abs(a - b) < 1e-5f;
+        public static float DeltaAngle(float a, float b) { float d = Repeat(b - a, 360f); if (d > 180f) d -= 360f; return d; }
+        public static float LerpAngle(float a, float b, float t) { float d = DeltaAngle(a, b); return a + d * Clamp01(t); }
     }
 
     public struct Vector2

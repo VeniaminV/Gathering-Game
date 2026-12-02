@@ -6,6 +6,7 @@ public class CameraRig : MonoBehaviour
     public Transform target;
     public Vector3 offset = new Vector3(0, 14f, -11f);
     public Vector3? focus;
+    public Vector3 lead; // set by the player: look a bit ahead of where you're running
     public Camera Cam { get; private set; }
     float shake;
 
@@ -16,7 +17,7 @@ public class CameraRig : MonoBehaviour
         get
         {
             Vector3 p = focus ?? (target != null ? target.position : Vector3.zero);
-            return p + offset;
+            return p + offset + (focus.HasValue ? Vector3.zero : lead);
         }
     }
 

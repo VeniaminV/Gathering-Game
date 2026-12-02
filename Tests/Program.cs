@@ -324,6 +324,58 @@ public static class Program
         Check(WalkIn.Current == null, "leaving the house clears it");
         Check(house.fader.Alpha == 1f, "roof is solid again outside");
 
+        // smooth movement: ease in/out, legs follow steps without popping, fall-over animation, respawn
+        {
+            G.hud.win = HUD.Win.None;
+            G.player.Teleport(World.BaseCenter + new Vector3(-4, 0, 4));
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            Frames(30);
+            G.mobile.enabled = false; // we drive the joystick value directly
+            var rig = Priv<Models.Rig>(G.player, "rig");
+            var pt = G.player.transform;
+            float LegAngle() { float a = rig.legL.localEulerAngles.x; return a > 180 ? a - 360 : a; }
+            var speeds = new List<float>(); var legs = new List<float>();
+            Vector3 last = pt.position;
+            for (int i = 0; i < 90; i++)
+            {
+                GameInput.touchMove = i < 60 ? new Vector2(1, 0.3f).normalized : Vector2.zero;
+                Frames(1);
+                speeds.Add((pt.position - last).magnitude * 60f); last = pt.position;
+                legs.Add(LegAngle());
+            }
+            Check(speeds[0] < 3f, $"starts moving gently (first frame {speeds[0]:0.0} m/s)");
+            Check(speeds[40] > 6f, $"reaches full speed ({speeds[40]:0.0} m/s)");
+            Check(speeds[61] > 1f && speeds[61] < speeds[59], $"slows down instead of stopping dead ({speeds[59]:0.0} -> {speeds[61]:0.0})");
+            Check(speeds[89] < 0.05f, "comes to rest");
+            float maxJump = 0; for (int i = 1; i < legs.Count; i++) maxJump = Math.Max(maxJump, Math.Abs(legs[i] - legs[i - 1]));
+            Check(maxJump < 14f, $"legs never pop (biggest change per frame {maxJump:0.0} deg)");
+            Check(Math.Abs(legs[0]) < 5f, $"first step starts from standing ({legs[0]:0.0} deg)");
+            Check(Math.Abs(legs[89]) < 6f, $"feet settle back together ({legs[89]:0.0} deg)");
+            Check(legs.Skip(20).Take(40).Max() > 25f, "legs swing properly while running");
+            // a full circle of turning keeps the body banking within reason
+            float maxRoll = 0;
+            for (int i = 0; i < 120; i++)
+            {
+                float a = i / 120f * Mathf.PI * 2;
+                GameInput.touchMove = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                Frames(1);
+                float r = rig.root.localEulerAngles.z; if (r > 180) r -= 360;
+                maxRoll = Math.Max(maxRoll, Math.Abs(r));
+            }
+            GameInput.touchMove = Vector2.zero;
+            Check(maxRoll > 2f && maxRoll < 20f, $"banks into turns ({maxRoll:0.0} deg)");
+            Frames(40);
+            G.player.Damage(9999);
+            Frames(10);
+            float x10 = rig.root.localEulerAngles.x;
+            Frames(30);
+            float x40 = rig.root.localEulerAngles.x;
+            Check(x10 > 5f && x10 < 80f && x40 > 80f, $"falls over over time, not in one frame ({x10:0} then {x40:0} deg)");
+            Frames(200);
+            Check(!G.player.dead && Math.Abs(rig.root.localScale.x - 1f) < 0.01f && rig.root.localEulerAngles.x < 1f, "gets back up and pops back to normal size");
+            G.mobile.enabled = true;
+        }
+
         // let the world run for a while in a few places (enemies, survivors, raids, weather...)
         foreach (var z in new[] { 1, 2, 3, 4, 0 })
         {

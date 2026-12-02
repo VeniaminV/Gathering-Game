@@ -14,7 +14,9 @@ public class Player : MonoBehaviour
     Models.Rig rig;
     GameObject held;
     string heldKey = "";
-    float vy, attackCd, gatherTimer, swing, deadTimer, animT, hurtT, recoil, lean;
+    float vy, attackCd, gatherTimer, swing, deadTimer, animT, hurtT, recoil, lean, bank, prevYaw, mouseIdle = 99f, deathT, popT = 1f;
+    Vector3 vel, lead, lastMouse;
+    readonly Gait gait = new Gait();
 
     GameManager G => GameManager.I;
     public Item Weapon => (Item)G.S.weapon;
@@ -48,6 +50,7 @@ public class Player : MonoBehaviour
         if (dead)
         {
             deadTimer -= dt;
+            AnimateDeath(dt);
             if (deadTimer <= 0) Respawn();
             return;
         }
@@ -55,8 +58,17 @@ public class Player : MonoBehaviour
         bool blocked = G.Blocked;
         Vector2 mv = blocked ? Vector2.zero : GameInput.Move;
         Vector3 move = new Vector3(mv.x, 0, mv.y);
+        if (move.sqrMagnitude > 1f) move = move.normalized;
+        // ease into and out of running instead of snapping to full speed
+        Vector3 want = move * speed;
+        float accel = want.sqrMagnitude >= vel.sqrMagnitude ? 38f : 26f;
+        vel = Vector3.MoveTowards(vel, want, accel * dt);
         vy = cc.isGrounded ? -1f : vy - 20f * dt;
-        cc.Move((move * speed + Vector3.up * vy) * dt);
+        cc.Move((vel + Vector3.up * vy) * dt);
+        gait.Tick(transform.position, dt, speed);
+        // camera leans a little ahead of where you're going
+        lead = Vector3.Lerp(lead, vel * 0.28f, 1f - Mathf.Exp(-3f * dt));
+        G.cam.lead = lead;
 
         UpdateAim(move, blocked);
         FindFocus();
@@ -251,8 +263,8 @@ public class Player : MonoBehaviour
         G.S.items[(int)Item.Bullet] -= bullets;
         G.world.SpawnLootBag(transform.position, G.S.carried, arrows, bullets);
         for (int i = 0; i < Data.ResCount; i++) G.S.carried[i] = 0;
-        rig.root.localEulerAngles = new Vector3(90, rig.root.localEulerAngles.y, 0);
-        rig.root.localPosition = new Vector3(0, 0.25f, 0);
+        deathT = 0f;
+        vel = Vector3.zero;
         G.Toast("You got knocked out! Your loot bag was dropped where you fell.");
     }
 
@@ -261,7 +273,9 @@ public class Player : MonoBehaviour
         dead = false;
         health = maxHealth;
         rig.root.localEulerAngles = Vector3.zero;
+        rig.root.localPosition = Vector3.zero;
         Teleport(World.ZoneEntry(0));
+        popT = 0f;
     }
 
     public void Teleport(Vector3 p)
@@ -269,27 +283,65 @@ public class Player : MonoBehaviour
         cc.enabled = false;
         transform.position = p + Vector3.up * 0.05f;
         cc.enabled = true;
+        vel = Vector3.zero;
+        lead = Vector3.zero;
+        if (G.cam != null) G.cam.lead = Vector3.zero;
+        gait.Reset(transform.position);
         G.cam.Snap();
+    }
+
+    void AnimateDeath(float dt)
+    {
+        // tip over with a little bounce instead of snapping flat
+        deathT = Mathf.Min(1f, deathT + dt / 0.45f);
+        float k = deathT < 0.75f ? Mathf.Pow(deathT / 0.75f, 2f) : 1f - Mathf.Sin((deathT - 0.75f) / 0.25f * Mathf.PI) * 0.06f;
+        rig.root.localRotation = Quaternion.Euler(0, rig.root.localEulerAngles.y, 0) * Quaternion.Euler(Mathf.Lerp(0, 88f, k), 0, 0);
+        rig.root.localPosition = new Vector3(0, Mathf.Lerp(0, 0.22f, k), 0);
+        rig.armL.localEulerAngles = new Vector3(-150f * k, 0, -20f * k);
+        rig.armR.localEulerAngles = new Vector3(-150f * k, 0, 20f * k);
     }
 
     void Animate(Vector3 move, float dt)
     {
-        bool moving = move.sqrMagnitude > 0.01f;
-        Vector3 face = gathering || !moving || GameInput.AttackHeld || !GameInput.UsingTouch ? aimDir : move;
-        lean = Mathf.Lerp(lean, moving ? 7f : 0f, 10f * dt);
+        float walk = gait.blend, sw = gait.Swing;
+        bool moving = walk > 0.05f;
+
+        // which way to face: the mouse while you use it, otherwise the way you walk
+        Vector2 mp = GameInput.MousePos;
+        if ((mp - (Vector2)lastMouse).sqrMagnitude > 4f) { mouseIdle = 0f; lastMouse = mp; } else mouseIdle += dt;
+        bool useAim = gathering || swing > 0 || recoil > 0 || GameInput.AttackHeld || (!GameInput.UsingTouch && mouseIdle < 1.5f);
+        Vector3 face = useAim || vel.sqrMagnitude < 0.5f ? aimDir : vel;
+        face.y = 0;
+
         hurtT = Mathf.Max(0, hurtT - dt * 4f);
         recoil = Mathf.Max(0, recoil - dt * 6f);
+        swing = Mathf.Max(0, swing - dt * 3.5f);
+        popT = Mathf.Min(1f, popT + dt / 0.35f);
+
+        float yaw = rig.root.eulerAngles.y;
         if (face.sqrMagnitude > 0.001f)
         {
-            var yaw = Quaternion.Slerp(Quaternion.Euler(0, rig.root.eulerAngles.y, 0), Quaternion.LookRotation(face), 15f * dt);
-            rig.root.rotation = yaw * Quaternion.Euler(lean - hurtT * 14f - recoil * 6f, 0, 0);
+            float target = Quaternion.LookRotation(face).eulerAngles.y;
+            yaw = Mathf.LerpAngle(yaw, target, 1f - Mathf.Exp(-14f * dt));
         }
+        // bank into turns, lean forward when running, lean into a swing
+        float yawRate = Mathf.DeltaAngle(prevYaw, yaw) / Mathf.Max(dt, 0.0001f);
+        prevYaw = yaw;
+        bank = Mathf.Lerp(bank, Mathf.Clamp(-yawRate * 0.025f, -12f, 12f) * walk, 1f - Mathf.Exp(-8f * dt));
+        float strike = swing > 0 ? Mathf.Sin((1f - swing) * Mathf.PI) * 10f : 0f;
+        lean = Mathf.Lerp(lean, walk * 9f, 1f - Mathf.Exp(-8f * dt));
+        float idleSway = Mathf.Sin(animT * 1.3f) * 1.2f * (1f - walk);
+        float roll = bank + gait.Sway * 3f + idleSway;
+        rig.root.rotation = Quaternion.Euler(0, yaw, 0) * Quaternion.Euler(lean + strike - hurtT * 14f - recoil * 6f, 0, roll);
 
-        float sw = moving ? Mathf.Sin(animT * 12f) * 35f : 0f;
-        rig.legL.localEulerAngles = new Vector3(sw, 0, 0);
-        rig.legR.localEulerAngles = new Vector3(-sw, 0, 0);
-        rig.armL.localEulerAngles = new Vector3(-sw * 0.8f, 0, moving ? 0 : -4f);
-        swing = Mathf.Max(0, swing - dt * 3.5f);
+        // legs and arms follow the actual steps; walking backwards swings them the other way
+        Vector3 fwd = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
+        float dir = vel.sqrMagnitude > 0.5f && Vector3.Dot(vel.normalized, fwd) < -0.3f ? -1f : 1f;
+        float leg = sw * 38f * dir;
+        rig.legL.localEulerAngles = new Vector3(leg, 0, 0);
+        rig.legR.localEulerAngles = new Vector3(-leg, 0, 0);
+        float idleArm = Mathf.Sin(animT * 1.8f) * 3f * (1f - walk);
+        rig.armL.localEulerAngles = new Vector3(-leg * 0.85f + idleArm, 0, Mathf.Lerp(-6f, -2f, walk));
         float arm;
         if (swing > 0)
         {
@@ -298,11 +350,20 @@ public class Player : MonoBehaviour
             if (ph < 0.25f) arm = Mathf.Lerp(-40f, -165f, ph / 0.25f);
             else { float k = (ph - 0.25f) / 0.75f; k = 1f - (1f - k) * (1f - k) * (1f - k); arm = Mathf.Lerp(-165f, 25f, k); }
         }
-        else arm = Weapon != Item.None && !gathering ? -70f - recoil * 25f : sw * 0.8f;
-        rig.armR.localEulerAngles = new Vector3(arm, 0, 0);
-        float breathe = moving ? 1f : 1f + Mathf.Sin(animT * 2.2f) * 0.015f;
-        rig.body.localScale = new Vector3(0.62f, 0.56f * breathe, 0.4f);
-        rig.root.localPosition = new Vector3(0, moving ? Mathf.Abs(Mathf.Sin(animT * 12f)) * 0.07f : 0, 0);
+        else arm = Weapon != Item.None && !gathering ? -70f - recoil * 25f + sw * 6f : leg * 0.85f - idleArm;
+        rig.armR.localEulerAngles = new Vector3(arm, 0, Mathf.Lerp(6f, 2f, walk));
+
+        // a little hop on each step, breathing when still, a squash when you land a step, pop-in after respawning
+        float breathe = 1f + Mathf.Sin(animT * 2.2f) * 0.018f * (1f - walk);
+        float squash = 1f - Mathf.Pow(1f - gait.Bob, 4f) * 0.04f * walk;
+        rig.body.localScale = new Vector3(0.62f * (2f - squash), 0.56f * breathe * squash, 0.4f);
+        float pt = popT - 1f; // ease-out-back: grows from nothing, overshoots a touch, settles at 1
+        rig.root.localScale = Vector3.one * (popT < 1f ? 1f + 2.70158f * pt * pt * pt + 1.70158f * pt * pt : 1f);
+        rig.root.localPosition = new Vector3(0, gait.Bob * 0.08f, 0);
+
+        // soft dust puffs on footfalls when running
+        if (gait.stepped && walk > 0.7f && Random.value < 0.6f)
+            Fx.Burst(transform.position + Vector3.up * 0.05f - fwd * 0.2f, new Color(0.78f, 0.7f, 0.56f), 2, 0.7f);
 
         // what's in our hand
         bool axe = gathering && focusNode != null && !focusNode.berries && focusNode.res == Res.Wood && G.AxeTier > 0;
