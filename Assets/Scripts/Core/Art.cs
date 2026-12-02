@@ -39,6 +39,43 @@ public static class Art
         return m;
     }
 
+    // see-through copy of a material (roofs and walls fade when you walk inside or stand behind them).
+    // works for URP/Lit and Standard. for device builds keep the shader in "Always Included Shaders".
+    public static Material FadeMat(Material src)
+    {
+        var m = new Material(src);
+        m.name = src.name + " (fade)";
+        if (m.HasProperty("_Surface")) // URP
+        {
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", 0f);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        }
+        else // Built-in Standard, "Fade" mode
+        {
+            m.SetFloat("_Mode", 2f);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.EnableKeyword("_ALPHABLEND_ON");
+        }
+        m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+        m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+        if (m.HasProperty("_SrcBlendAlpha")) { m.SetFloat("_SrcBlendAlpha", (float)BlendMode.One); m.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha); }
+        m.SetFloat("_ZWrite", 0f);
+        m.DisableKeyword("_ALPHATEST_ON");
+        m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+        m.SetShaderPassEnabled("ShadowCaster", false);
+        m.renderQueue = (int)RenderQueue.Transparent;
+        return m;
+    }
+
+    public static void SetAlpha(Material m, float a)
+    {
+        var c = m.color;
+        c.a = a;
+        m.color = c;
+    }
+
     public static GameObject P(PrimitiveType t, Transform parent, Vector3 pos, Vector3 scale, Color c, bool collider = false, float glow = 0f)
     {
         var g = GameObject.CreatePrimitive(t);

@@ -1,0 +1,588 @@
+// A tiny working stand-in for the parts of the Unity API this game uses: real vector/quaternion math,
+// a transform hierarchy, components, bounds. Used to compile-check the game AND to run its building code in tests.
+// Rendering, physics, input and audio are dummies.
+#pragma warning disable
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+
+namespace UnityEngine
+{
+    public class Object
+    {
+        public string name;
+        internal bool destroyed;
+        public static void Destroy(Object o) { Kill(o); }
+        public static void Destroy(Object o, float t) { Kill(o); }
+        public static void DestroyImmediate(Object o) { Kill(o); }
+        static void Kill(Object o)
+        {
+            if (ReferenceEquals(o, null)) return;
+            o.destroyed = true;
+            if (o is Component c && !ReferenceEquals(c.gameObject, null)) c.gameObject.components.Remove(c);
+            if (o is GameObject g)
+            {
+                GameObject.Everything.Remove(g);
+                foreach (var ch in g.transform.children.ToArray()) Kill(ch.gameObject);
+                if (!ReferenceEquals(g.transform.parent, null)) g.transform.parent.children.Remove(g.transform);
+            }
+        }
+        public static void DontDestroyOnLoad(Object o) { }
+        public static T[] FindObjectsByType<T>(FindObjectsSortMode m) where T : Object => new T[0];
+        public static T Instantiate<T>(T o, Transform p, bool w) where T : Object => o;
+        public static T Instantiate<T>(T o, Transform p) where T : Object => o;
+        public static T Instantiate<T>(T o) where T : Object => o;
+        public static bool operator ==(Object a, Object b)
+        {
+            bool an = ReferenceEquals(a, null) || a.destroyed, bn = ReferenceEquals(b, null) || b.destroyed;
+            if (an || bn) return an && bn;
+            return ReferenceEquals(a, b);
+        }
+        public static bool operator !=(Object a, Object b) => !(a == b);
+        public override bool Equals(object o) => o is Object ob ? this == ob : base.Equals(o);
+        public override int GetHashCode() => base.GetHashCode();
+        public static implicit operator bool(Object o) => !(o == null);
+    }
+    public enum FindObjectsSortMode { None, InstanceID }
+
+    public class Component : Object
+    {
+        public GameObject gameObject { get; internal set; }
+        public new string name { get => gameObject.name; set => gameObject.name = value; }
+        public Transform transform => gameObject.transform;
+        public string tag;
+        public T GetComponent<T>() => gameObject.GetComponent<T>();
+        public T[] GetComponentsInChildren<T>(bool includeInactive = false) => gameObject.GetComponentsInChildren<T>(includeInactive);
+        public T GetComponentInChildren<T>(bool includeInactive = false) { var a = GetComponentsInChildren<T>(includeInactive); return a.Length > 0 ? a[0] : default; }
+        public T GetComponentInParent<T>()
+        {
+            for (var t = transform; !ReferenceEquals(t, null); t = t.parent) { var c = t.gameObject.GetComponent<T>(); if (c != null) return c; }
+            return default;
+        }
+    }
+    public class Behaviour : Component { public bool enabled = true; }
+    public class MonoBehaviour : Behaviour { public Coroutine StartCoroutine(IEnumerator r) => null; }
+    public class Coroutine { }
+
+    public class GameObject : Object
+    {
+        internal readonly List<Component> components = new List<Component>();
+        public PrimitiveType? primitive;
+        bool active = true;
+        public Transform transform { get; }
+        public string tag;
+        public static bool RunLifecycle = true; // call Awake/OnEnable like Unity does on AddComponent
+        public GameObject() : this("GameObject") { }
+        public static readonly List<GameObject> Everything = new List<GameObject>();
+        public GameObject(string n)
+        {
+            Everything.Add(this);
+            name = n;
+            transform = new Transform();
+            transform.gameObject = this;
+            components.Add(transform);
+        }
+        public T AddComponent<T>() where T : Component
+        {
+            var c = (T)Activator.CreateInstance(typeof(T), true);
+            c.gameObject = this;
+            components.Add(c);
+            if (RunLifecycle && activeInHierarchy && c is MonoBehaviour)
+                foreach (var m in new[] { "Awake", "OnEnable" }) Call(c, m);
+            return c;
+        }
+        internal static void Call(object o, string method)
+        {
+            for (var t = o.GetType(); t != null && t != typeof(MonoBehaviour); t = t.BaseType)
+            {
+                var mi = t.GetMethod(method, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+                if (mi != null && mi.GetParameters().Length == 0) { mi.Invoke(o, null); return; }
+            }
+        }
+        public T GetComponent<T>() { foreach (var c in components) if (c is T t) return t; return default; }
+        public T[] GetComponentsInChildren<T>(bool includeInactive = false)
+        {
+            var list = new List<T>();
+            void Walk(Transform tr)
+            {
+                if (!includeInactive && !tr.gameObject.activeSelf) return;
+                foreach (var c in tr.gameObject.components) if (c is T t) list.Add(t);
+                foreach (var ch in tr.children) Walk(ch);
+            }
+            Walk(transform);
+            return list.ToArray();
+        }
+        public void SetActive(bool b) { active = b; }
+        public bool activeSelf => active;
+        public bool activeInHierarchy { get { for (var t = transform; !ReferenceEquals(t, null); t = t.parent) if (!t.gameObject.active) return false; return true; } }
+        public static GameObject CreatePrimitive(PrimitiveType t)
+        {
+            var g = new GameObject(t.ToString()) { primitive = t };
+            g.components.Add(new MeshRenderer { gameObject = g });
+            g.components.Add(t == PrimitiveType.Cube ? new BoxCollider { gameObject = g } : (Collider)new SphereCollider { gameObject = g });
+            return g;
+        }
+    }
+    public enum PrimitiveType { Sphere, Capsule, Cylinder, Cube, Plane, Quad }
+    public enum Space { World, Self }
+
+    public class Transform : Component, IEnumerable
+    {
+        internal Transform parent_;
+        internal readonly List<Transform> children = new List<Transform>();
+        public Vector3 localPosition, localScale = Vector3.one;
+        public Quaternion localRotation = Quaternion.identity;
+        public Transform parent => parent_;
+        public int childCount => children.Count;
+        public Transform GetChild(int i) => children[i];
+        public IEnumerator GetEnumerator() => children.GetEnumerator();
+        public Transform Find(string n) { foreach (var c in children) if (c.gameObject.name == n) return c; return null; }
+
+        public void SetParent(Transform p) { SetParent(p, true); }
+        public void SetParent(Transform p, bool worldStays)
+        {
+            Vector3 wp = position; Quaternion wr = rotation;
+            if (!ReferenceEquals(parent_, null)) parent_.children.Remove(this);
+            parent_ = p;
+            if (!ReferenceEquals(p, null)) p.children.Add(this);
+            if (worldStays) { position = wp; rotation = wr; }
+        }
+
+        public Matrix4x4 localToWorldMatrix
+        {
+            get
+            {
+                var m = Matrix4x4.TRS(localPosition, localRotation, localScale);
+                return ReferenceEquals(parent_, null) ? m : parent_.localToWorldMatrix * m;
+            }
+        }
+        public Matrix4x4 worldToLocalMatrix => localToWorldMatrix.inverse;
+
+        public Vector3 position
+        {
+            get => ReferenceEquals(parent_, null) ? localPosition : parent_.localToWorldMatrix.MultiplyPoint3x4(localPosition);
+            set => localPosition = ReferenceEquals(parent_, null) ? value : parent_.worldToLocalMatrix.MultiplyPoint3x4(value);
+        }
+        public Quaternion rotation
+        {
+            get => ReferenceEquals(parent_, null) ? localRotation : parent_.rotation * localRotation;
+            set => localRotation = ReferenceEquals(parent_, null) ? value : Quaternion.Inverse(parent_.rotation) * value;
+        }
+        public Vector3 localEulerAngles { get => localRotation.eulerAngles; set => localRotation = Quaternion.Euler(value); }
+        public Vector3 eulerAngles { get => rotation.eulerAngles; set => rotation = Quaternion.Euler(value); }
+        public Vector3 forward => rotation * Vector3.forward;
+        public Vector3 right => rotation * Vector3.right;
+        public Vector3 up => rotation * Vector3.up;
+        public Vector3 lossyScale { get { var s = localScale; for (var t = parent_; !ReferenceEquals(t, null); t = t.parent_) s = Vector3.Scale(s, t.localScale); return s; } }
+
+        public Vector3 TransformPoint(Vector3 p) => localToWorldMatrix.MultiplyPoint3x4(p);
+        public Vector3 InverseTransformPoint(Vector3 p) => worldToLocalMatrix.MultiplyPoint3x4(p);
+        public Vector3 TransformDirection(Vector3 d) => rotation * d;
+        public Vector3 InverseTransformDirection(Vector3 d) => Quaternion.Inverse(rotation) * d;
+        public void Rotate(float x, float y, float z, Space s) { var q = Quaternion.Euler(x, y, z); if (s == Space.Self) localRotation = localRotation * q; else rotation = q * rotation; }
+        public void Rotate(float x, float y, float z) { Rotate(x, y, z, Space.Self); }
+        public void Rotate(Vector3 e) { Rotate(e.x, e.y, e.z, Space.Self); }
+    }
+
+    public class Collider : Component { public bool enabled = true; }
+    public class BoxCollider : Collider { public Vector3 size = Vector3.one, center; }
+    public class SphereCollider : Collider { public float radius = 0.5f; }
+    public class CharacterController : Collider
+    {
+        public float height, radius, stepOffset; public Vector3 center; public bool isGrounded;
+        public CollisionFlags Move(Vector3 m) { var p = transform.position + m; isGrounded = p.y <= 0.05f; if (isGrounded) p.y = 0.05f; transform.position = p; return 0; }
+    }
+    public enum CollisionFlags { None }
+
+    public class Renderer : Component
+    {
+        public Material sharedMaterial;
+        public Rendering.ShadowCastingMode shadowCastingMode = Rendering.ShadowCastingMode.On;
+        // world AABB of the primitive mesh (unit cube / sphere, cylinder is 2 tall)
+        public Bounds bounds
+        {
+            get
+            {
+                var m = transform.localToWorldMatrix;
+                float hy = gameObject.primitive == PrimitiveType.Cylinder || gameObject.primitive == PrimitiveType.Capsule ? 1f : 0.5f;
+                var b = new Bounds(m.MultiplyPoint3x4(Vector3.zero), Vector3.zero);
+                for (int i = 0; i < 8; i++)
+                    b.Encapsulate(m.MultiplyPoint3x4(new Vector3((i & 1) == 0 ? -0.5f : 0.5f, (i & 2) == 0 ? -hy : hy, (i & 4) == 0 ? -0.5f : 0.5f)));
+                return b;
+            }
+        }
+    }
+    public class MeshRenderer : Renderer { }
+    public class AudioListener : Behaviour { }
+    public class Camera : Behaviour
+    {
+        public static Camera main; public CameraClearFlags clearFlags; public float fieldOfView, farClipPlane; public Color backgroundColor; public bool allowHDR, allowMSAA;
+        public Ray ScreenPointToRay(Vector3 p) => default; public Vector3 WorldToScreenPoint(Vector3 p) => default;
+    }
+    public enum CameraClearFlags { Skybox, SolidColor }
+    public class Light : Behaviour { public LightType type; public Color color; public float range, intensity; public LightShadows shadows; }
+    public enum LightType { Spot, Directional, Point }
+    public enum LightShadows { None, Hard, Soft }
+    public class Shader : Object { public static Shader Find(string n) => new Shader { name = n }; }
+    public class Material : Object
+    {
+        readonly Dictionary<string, float> floats = new Dictionary<string, float>();
+        public readonly HashSet<string> keywords = new HashSet<string>();
+        public Material(Shader s) { }
+        public Material(Material m) { color = m.color; name = m.name; }
+        public Color color; public MaterialGlobalIlluminationFlags globalIlluminationFlags; public int renderQueue = 2000;
+        public bool HasProperty(string n) => n == "_Glossiness";
+        public void SetFloat(string n, float v) { floats[n] = v; } public void SetInt(string n, int v) { floats[n] = v; }
+        public float GetFloat(string n) => floats.TryGetValue(n, out var v) ? v : 0;
+        public void SetColor(string n, Color c) { } public void EnableKeyword(string k) { keywords.Add(k); } public void DisableKeyword(string k) { keywords.Remove(k); }
+        public void SetOverrideTag(string t, string v) { } public void SetShaderPassEnabled(string p, bool e) { }
+    }
+    [Flags] public enum MaterialGlobalIlluminationFlags { None, RealtimeEmissive }
+    public class Texture : Object { }
+    public class Texture2D : Texture
+    {
+        public Texture2D(int w, int h) { } public Texture2D(int w, int h, TextureFormat f, bool mip) { } public static Texture2D whiteTexture;
+        public void SetPixel(int x, int y, Color c) { } public void Apply() { }
+    }
+    public enum TextureFormat { RGBA32 }
+    public static class RenderSettings { public static Color ambientLight, fogColor; public static Rendering.AmbientMode ambientMode; public static bool fog; public static FogMode fogMode; public static float fogStartDistance, fogEndDistance; }
+    public enum FogMode { Linear, Exponential }
+    public static class QualitySettings { public static float shadowDistance; public static int antiAliasing; public static void SetQualityLevel(int i, bool b) { } }
+    public static class PlayerPrefs
+    {
+        public static int GetInt(string k, int d) => d; public static void SetInt(string k, int v) { }
+        public static float GetFloat(string k, float d) => d; public static void SetFloat(string k, float v) { } public static void Save() { }
+        public static string GetString(string k, string d) => d; public static void SetString(string k, string v) { }
+    }
+    public class AudioClip : Object { public static AudioClip Create(string n, int len, int ch, int freq, bool stream) => new AudioClip(); public bool SetData(float[] d, int off) => true; }
+    public class AudioSource : Behaviour
+    {
+        public bool playOnAwake, loop, isPlaying; public float spatialBlend, pitch, volume; public AudioClip clip;
+        public void PlayOneShot(AudioClip c, float v) { } public void Play() { } public void Stop() { }
+    }
+    public class Font : Object { public static Font CreateDynamicFontFromOSFont(string[] names, int size) => null; }
+    public enum TextClipping { Overflow, Clip }
+    public struct Ray
+    {
+        public Vector3 origin, direction;
+        public Ray(Vector3 o, Vector3 d) { origin = o; direction = d.normalized; }
+        public Vector3 GetPoint(float d) => origin + direction * d;
+    }
+    public struct Plane { public Plane(Vector3 n, Vector3 p) { } public bool Raycast(Ray r, out float d) { d = 0; return false; } }
+    public struct RaycastHit { public Collider collider; }
+    public enum QueryTriggerInteraction { UseGlobal, Ignore, Collide }
+    public static class Physics
+    {
+        public static bool Raycast(Vector3 o, Vector3 d, out RaycastHit h, float max, int mask, QueryTriggerInteraction q) { h = default; return false; }
+        public static bool Raycast(Vector3 o, Vector3 d, out RaycastHit h, float max, int mask) { h = default; return false; }
+        public static bool Raycast(Vector3 o, Vector3 d, float max, int mask, QueryTriggerInteraction q) => false;
+    }
+    public static class Debug { public static void Log(object o) { Console.WriteLine(o); } public static void LogWarning(object o) { Console.WriteLine("WARN " + o); } public static void LogException(Exception e) { Console.WriteLine(e); } }
+    public static class JsonUtility { public static T FromJson<T>(string s) => default; public static string ToJson(object o) => null; }
+    public static class Application { public static bool isMobilePlatform; public static string persistentDataPath = "."; public static int targetFrameRate; public static void Quit() { } }
+    public static class Screen { public static int width = 1280, height = 720; }
+    public static class Time { public static float deltaTime = 1f / 60f, time, realtimeSinceStartup, unscaledDeltaTime = 1f / 60f, unscaledTime; public static int frameCount; }
+    public static class Random
+    {
+        static System.Random r = new System.Random(1);
+        public static void InitState(int s) { r = new System.Random(s); }
+        public static float Range(float a, float b) => a + (float)r.NextDouble() * (b - a);
+        public static int Range(int a, int b) => b <= a ? a : r.Next(a, b);
+        public static float value => (float)r.NextDouble();
+        public static Vector3 insideUnitSphere => new Vector3(Range(-1f, 1f), Range(-1f, 1f), Range(-1f, 1f)) * 0.57f;
+        public static Quaternion rotation => Quaternion.Euler(Range(0f, 360f), Range(0f, 360f), Range(0f, 360f));
+    }
+
+    public static class Mathf
+    {
+        public const float PI = (float)Math.PI, Deg2Rad = PI / 180f, Rad2Deg = 180f / PI, Epsilon = 1e-45f;
+        public static float Abs(float f) => Math.Abs(f); public static int Abs(int f) => Math.Abs(f);
+        public static int CeilToInt(float f) => (int)Math.Ceiling(f); public static int FloorToInt(float f) => (int)Math.Floor(f); public static int RoundToInt(float f) => (int)Math.Round(f);
+        public static float Clamp(float v, float a, float b) => v < a ? a : v > b ? b : v; public static int Clamp(int v, int a, int b) => v < a ? a : v > b ? b : v; public static float Clamp01(float v) => Clamp(v, 0, 1);
+        public static float Cos(float f) => (float)Math.Cos(f); public static float Sin(float f) => (float)Math.Sin(f); public static float Tan(float f) => (float)Math.Tan(f);
+        public static float Exp(float f) => (float)Math.Exp(f); public static float Sqrt(float f) => (float)Math.Sqrt(f); public static float Round(float f) => (float)Math.Round(f);
+        public static float InverseLerp(float a, float b, float v) => a == b ? 0 : Clamp01((v - a) / (b - a)); public static float Lerp(float a, float b, float t) => a + (b - a) * Clamp01(t);
+        public static float SmoothStep(float a, float b, float t) { t = Clamp01(t); t = t * t * (3 - 2 * t); return a + (b - a) * t; }
+        public static float Max(float a, float b) => Math.Max(a, b); public static int Max(int a, int b) => Math.Max(a, b); public static float Min(float a, float b) => Math.Min(a, b); public static int Min(int a, int b) => Math.Min(a, b);
+        public static float PerlinNoise(float x, float y) => 0.5f; public static float Pow(float a, float b) => (float)Math.Pow(a, b); public static float Repeat(float t, float l) => t - (float)Math.Floor(t / l) * l;
+        public static float MoveTowards(float a, float b, float d) => Math.Abs(b - a) <= d ? b : a + Math.Sign(b - a) * d;
+        public static float PingPong(float t, float l) { t = Repeat(t, l * 2); return l - Math.Abs(t - l); }
+        public static float Atan2(float y, float x) => (float)Math.Atan2(y, x); public static float Sign(float f) => f >= 0 ? 1f : -1f;
+        public static bool Approximately(float a, float b) => Math.Abs(a - b) < 1e-5f;
+    }
+
+    public struct Vector2
+    {
+        public float x, y; public Vector2(float x, float y) { this.x = x; this.y = y; }
+        public float magnitude => (float)Math.Sqrt(x * x + y * y); public float sqrMagnitude => x * x + y * y; public static Vector2 zero => default;
+        public Vector2 normalized { get { float m = magnitude; return m > 1e-5f ? this / m : zero; } }
+        public static Vector2 ClampMagnitude(Vector2 v, float m) => v.magnitude > m ? v.normalized * m : v; public static float Distance(Vector2 a, Vector2 b) => (a - b).magnitude;
+        public static Vector2 operator +(Vector2 a, Vector2 b) => new Vector2(a.x + b.x, a.y + b.y); public static Vector2 operator -(Vector2 a, Vector2 b) => new Vector2(a.x - b.x, a.y - b.y);
+        public static Vector2 operator *(Vector2 a, float b) => new Vector2(a.x * b, a.y * b); public static Vector2 operator /(Vector2 a, float b) => new Vector2(a.x / b, a.y / b);
+        public static Vector2 operator +(Vector2 a, Vector3 b) => new Vector2(a.x + b.x, a.y + b.y);
+        public static implicit operator Vector2(Vector3 v) => new Vector2(v.x, v.y); public static implicit operator Vector3(Vector2 v) => new Vector3(v.x, v.y, 0);
+    }
+    public struct Vector3
+    {
+        public float x, y, z; public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; }
+        public float magnitude => (float)Math.Sqrt(x * x + y * y + z * z); public float sqrMagnitude => x * x + y * y + z * z;
+        public Vector3 normalized { get { float m = magnitude; return m > 1e-5f ? this / m : zero; } }
+        public static Vector3 zero => default; public static Vector3 one => new Vector3(1, 1, 1); public static Vector3 up => new Vector3(0, 1, 0); public static Vector3 down => new Vector3(0, -1, 0);
+        public static Vector3 forward => new Vector3(0, 0, 1); public static Vector3 right => new Vector3(1, 0, 0);
+        public static float Distance(Vector3 a, Vector3 b) => (a - b).magnitude; public static float Dot(Vector3 a, Vector3 b) => a.x * b.x + a.y * b.y + a.z * b.z;
+        public static Vector3 Lerp(Vector3 a, Vector3 b, float t) { t = Mathf.Clamp01(t); return a + (b - a) * t; }
+        public static Vector3 Cross(Vector3 a, Vector3 b) => new Vector3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+        public static Vector3 Scale(Vector3 a, Vector3 b) => new Vector3(a.x * b.x, a.y * b.y, a.z * b.z);
+        public static Vector3 ClampMagnitude(Vector3 v, float m) => v.magnitude > m ? v.normalized * m : v;
+        public static Vector3 MoveTowards(Vector3 a, Vector3 b, float d) { var v = b - a; float m = v.magnitude; return m <= d || m == 0 ? b : a + v / m * d; }
+        public static Vector3 Min(Vector3 a, Vector3 b) => new Vector3(Math.Min(a.x, b.x), Math.Min(a.y, b.y), Math.Min(a.z, b.z));
+        public static Vector3 Max(Vector3 a, Vector3 b) => new Vector3(Math.Max(a.x, b.x), Math.Max(a.y, b.y), Math.Max(a.z, b.z));
+        public float this[int i] => i == 0 ? x : i == 1 ? y : z;
+        public static Vector3 operator +(Vector3 a, Vector3 b) => new Vector3(a.x + b.x, a.y + b.y, a.z + b.z); public static Vector3 operator -(Vector3 a, Vector3 b) => new Vector3(a.x - b.x, a.y - b.y, a.z - b.z);
+        public static Vector3 operator -(Vector3 a) => new Vector3(-a.x, -a.y, -a.z);
+        public static Vector3 operator *(Vector3 a, float b) => new Vector3(a.x * b, a.y * b, a.z * b); public static Vector3 operator *(float b, Vector3 a) => a * b; public static Vector3 operator /(Vector3 a, float b) => new Vector3(a.x / b, a.y / b, a.z / b);
+        public static bool operator ==(Vector3 a, Vector3 b) => (a - b).sqrMagnitude < 1e-10f; public static bool operator !=(Vector3 a, Vector3 b) => !(a == b);
+        public override bool Equals(object o) => o is Vector3 v && v == this; public override int GetHashCode() => x.GetHashCode() ^ y.GetHashCode() ^ z.GetHashCode();
+        public override string ToString() => $"({x:0.00}, {y:0.00}, {z:0.00})";
+    }
+    public struct Vector4 { public float x, y, z, w; }
+
+    public struct Quaternion
+    {
+        public float x, y, z, w;
+        public Quaternion(float x, float y, float z, float w) { this.x = x; this.y = y; this.z = z; this.w = w; }
+        public static Quaternion identity => new Quaternion(0, 0, 0, 1);
+        static Quaternion Axis(Vector3 a, float deg) { float h = deg * Mathf.Deg2Rad / 2, s = (float)Math.Sin(h); a = a.normalized; return new Quaternion(a.x * s, a.y * s, a.z * s, (float)Math.Cos(h)); }
+        public static Quaternion AngleAxis(float deg, Vector3 axis) => Axis(axis, deg);
+        // Unity order: z, then x, then y
+        public static Quaternion Euler(float x, float y, float z) => Axis(Vector3.up, y) * Axis(Vector3.right, x) * Axis(Vector3.forward, z);
+        public static Quaternion Euler(Vector3 v) => Euler(v.x, v.y, v.z);
+        public static Quaternion operator *(Quaternion a, Quaternion b) => new Quaternion(
+            a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+            a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+            a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+            a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z);
+        public static Vector3 operator *(Quaternion q, Vector3 v)
+        {
+            var u = new Vector3(q.x, q.y, q.z);
+            var t = Vector3.Cross(u, v) * 2f;
+            return v + t * q.w + Vector3.Cross(u, t);
+        }
+        public static Quaternion Inverse(Quaternion q) { float n = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w; return new Quaternion(-q.x / n, -q.y / n, -q.z / n, q.w / n); }
+        public static float Dot(Quaternion a, Quaternion b) => a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+        public static Quaternion Slerp(Quaternion a, Quaternion b, float t)
+        {
+            t = Mathf.Clamp01(t);
+            float d = Dot(a, b);
+            if (d < 0) { b = new Quaternion(-b.x, -b.y, -b.z, -b.w); d = -d; }
+            if (d > 0.9995f) return Norm(new Quaternion(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, a.w + (b.w - a.w) * t));
+            float th = (float)Math.Acos(d), s = (float)Math.Sin(th), wa = (float)Math.Sin((1 - t) * th) / s, wb = (float)Math.Sin(t * th) / s;
+            return new Quaternion(a.x * wa + b.x * wb, a.y * wa + b.y * wb, a.z * wa + b.z * wb, a.w * wa + b.w * wb);
+        }
+        static Quaternion Norm(Quaternion q) { float n = (float)Math.Sqrt(Dot(q, q)); return new Quaternion(q.x / n, q.y / n, q.z / n, q.w / n); }
+        public static Quaternion LookRotation(Vector3 f) => LookRotation(f, Vector3.up);
+        public static Quaternion LookRotation(Vector3 f, Vector3 up)
+        {
+            f = f.normalized;
+            if (f.sqrMagnitude < 1e-8f) return identity;
+            var r = Vector3.Cross(up, f).normalized;
+            if (r.sqrMagnitude < 1e-8f) r = Vector3.right;
+            var u = Vector3.Cross(f, r);
+            float m00 = r.x, m01 = u.x, m02 = f.x, m10 = r.y, m11 = u.y, m12 = f.y, m20 = r.z, m21 = u.z, m22 = f.z, tr = m00 + m11 + m22;
+            if (tr > 0) { float s = (float)Math.Sqrt(tr + 1) * 2; return new Quaternion((m21 - m12) / s, (m02 - m20) / s, (m10 - m01) / s, 0.25f * s); }
+            if (m00 > m11 && m00 > m22) { float s = (float)Math.Sqrt(1 + m00 - m11 - m22) * 2; return new Quaternion(0.25f * s, (m01 + m10) / s, (m02 + m20) / s, (m21 - m12) / s); }
+            if (m11 > m22) { float s = (float)Math.Sqrt(1 + m11 - m00 - m22) * 2; return new Quaternion((m01 + m10) / s, 0.25f * s, (m12 + m21) / s, (m02 - m20) / s); }
+            { float s = (float)Math.Sqrt(1 + m22 - m00 - m11) * 2; return new Quaternion((m02 + m20) / s, (m12 + m21) / s, 0.25f * s, (m10 - m01) / s); }
+        }
+        public Vector3 eulerAngles
+        {
+            get
+            {
+                // inverse of Euler(): q = Ry * Rx * Rz
+                var fwd = this * Vector3.forward; var upv = this * Vector3.up;
+                float x = (float)Math.Asin(Mathf.Clamp(-fwd.y, -1, 1)) * Mathf.Rad2Deg;
+                float y = (float)Math.Atan2(fwd.x, fwd.z) * Mathf.Rad2Deg;
+                var noZ = Euler(x, y, 0);
+                var upNoZ = noZ * Vector3.up; var rightNoZ = noZ * Vector3.right;
+                float z = (float)Math.Atan2(-Vector3.Dot(upv, rightNoZ), Vector3.Dot(upv, upNoZ)) * Mathf.Rad2Deg;
+                return new Vector3(Mathf.Repeat(x, 360), Mathf.Repeat(y, 360), Mathf.Repeat(z, 360));
+            }
+        }
+    }
+
+    public struct Matrix4x4
+    {
+        public float[] m; // row-major 4x4
+        static Matrix4x4 New() => new Matrix4x4 { m = new float[16] };
+        public static Matrix4x4 identity { get { var r = New(); r.m[0] = r.m[5] = r.m[10] = r.m[15] = 1; return r; } }
+        public static Matrix4x4 TRS(Vector3 p, Quaternion q, Vector3 s)
+        {
+            var r = New();
+            var cx = q * Vector3.right * s.x; var cy = q * Vector3.up * s.y; var cz = q * Vector3.forward * s.z;
+            r.m[0] = cx.x; r.m[1] = cy.x; r.m[2] = cz.x; r.m[3] = p.x;
+            r.m[4] = cx.y; r.m[5] = cy.y; r.m[6] = cz.y; r.m[7] = p.y;
+            r.m[8] = cx.z; r.m[9] = cy.z; r.m[10] = cz.z; r.m[11] = p.z;
+            r.m[15] = 1;
+            return r;
+        }
+        public static Matrix4x4 operator *(Matrix4x4 a, Matrix4x4 b)
+        {
+            var r = New();
+            for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) { float v = 0; for (int k = 0; k < 4; k++) v += a.m[i * 4 + k] * b.m[k * 4 + j]; r.m[i * 4 + j] = v; }
+            return r;
+        }
+        public Vector3 MultiplyPoint3x4(Vector3 p) => new Vector3(m[0] * p.x + m[1] * p.y + m[2] * p.z + m[3], m[4] * p.x + m[5] * p.y + m[6] * p.z + m[7], m[8] * p.x + m[9] * p.y + m[10] * p.z + m[11]);
+        public Matrix4x4 inverse
+        {
+            get
+            {
+                // general 3x4 affine inverse
+                var r = New();
+                float a = m[0], b = m[1], c = m[2], d = m[4], e = m[5], f = m[6], g = m[8], h = m[9], i = m[10];
+                float A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C;
+                if (Math.Abs(det) < 1e-12f) return identity;
+                float inv = 1f / det;
+                r.m[0] = A * inv; r.m[1] = -(b * i - c * h) * inv; r.m[2] = (b * f - c * e) * inv;
+                r.m[4] = B * inv; r.m[5] = (a * i - c * g) * inv; r.m[6] = -(a * f - c * d) * inv;
+                r.m[8] = C * inv; r.m[9] = -(a * h - b * g) * inv; r.m[10] = (a * e - b * d) * inv;
+                r.m[3] = -(r.m[0] * m[3] + r.m[1] * m[7] + r.m[2] * m[11]);
+                r.m[7] = -(r.m[4] * m[3] + r.m[5] * m[7] + r.m[6] * m[11]);
+                r.m[11] = -(r.m[8] * m[3] + r.m[9] * m[7] + r.m[10] * m[11]);
+                r.m[15] = 1;
+                return r;
+            }
+        }
+    }
+
+    public struct Bounds
+    {
+        public Vector3 center, extents;
+        public Bounds(Vector3 c, Vector3 size) { center = c; extents = size / 2; }
+        public Vector3 size => extents * 2; public Vector3 min => center - extents; public Vector3 max => center + extents;
+        public void Encapsulate(Vector3 p) { var mn = Vector3.Min(min, p); var mx = Vector3.Max(max, p); center = (mn + mx) / 2; extents = (mx - mn) / 2; }
+        public void Encapsulate(Bounds b) { Encapsulate(b.min); Encapsulate(b.max); }
+        public bool Contains(Vector3 p) { var a = min; var b = max; return p.x >= a.x && p.x <= b.x && p.y >= a.y && p.y <= b.y && p.z >= a.z && p.z <= b.z; }
+        public bool IntersectRay(Ray r, out float dist)
+        {
+            float tmin = float.NegativeInfinity, tmax = float.PositiveInfinity; var a = min; var b = max;
+            for (int i = 0; i < 3; i++)
+            {
+                float o = r.origin[i], d = r.direction[i];
+                if (Math.Abs(d) < 1e-8f) { if (o < a[i] || o > b[i]) { dist = 0; return false; } continue; }
+                float t1 = (a[i] - o) / d, t2 = (b[i] - o) / d;
+                if (t1 > t2) { var t = t1; t1 = t2; t2 = t; }
+                tmin = Math.Max(tmin, t1); tmax = Math.Min(tmax, t2);
+            }
+            dist = Math.Max(0, tmin);
+            return tmax >= Math.Max(0, tmin);
+        }
+    }
+
+    public struct Rect
+    {
+        public Rect(float x, float y, float w, float h) { this.x = x; this.y = y; width = w; height = h; }
+        public float x, y, width, height; public float xMax => x + width; public float yMax => y + height; public Vector2 center => new Vector2(x + width / 2, y + height / 2);
+        public bool Contains(Vector2 p) => p.x >= x && p.x < xMax && p.y >= y && p.y < yMax;
+    }
+    public struct Color
+    {
+        public float r, g, b, a; public Color(float r, float g, float b) { this.r = r; this.g = g; this.b = b; a = 1; } public Color(float r, float g, float b, float a) { this.r = r; this.g = g; this.b = b; this.a = a; }
+        public static Color white => new Color(1, 1, 1); public static Color black => new Color(0, 0, 0); public static Color clear => new Color(0, 0, 0, 0);
+        public static Color Lerp(Color a, Color b, float t) { t = Mathf.Clamp01(t); return new Color(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t); }
+        public static Color operator *(Color a, float b) => new Color(a.r * b, a.g * b, a.b * b, a.a * b); public static Color operator +(Color a, Color b) => new Color(a.r + b.r, a.g + b.g, a.b + b.b, a.a + b.a);
+        public static implicit operator Color32(Color c) => default;
+    }
+    public struct Color32 { }
+    public static class ColorUtility
+    {
+        public static string ToHtmlStringRGBA(Color c) => $"{(int)(c.r * 255):X2}{(int)(c.g * 255):X2}{(int)(c.b * 255):X2}{(int)(c.a * 255):X2}";
+        public static bool TryParseHtmlString(string s, out Color c)
+        {
+            s = s.TrimStart('#');
+            int v = Convert.ToInt32(s.Substring(0, 6), 16);
+            c = new Color(((v >> 16) & 255) / 255f, ((v >> 8) & 255) / 255f, (v & 255) / 255f, s.Length >= 8 ? Convert.ToInt32(s.Substring(6, 2), 16) / 255f : 1f);
+            return true;
+        }
+    }
+    public enum KeyCode { None, J, T, Alpha6, C, R, H, Backspace, Tab, Return, Escape, Space, Alpha1, Alpha2, Alpha3, Alpha4, Alpha5, A, B, D, E, F, G, I, M, Q, S, W, UpArrow, DownArrow, RightArrow, LeftArrow, F1 }
+    public enum TouchPhase { Began, Moved, Stationary, Ended, Canceled }
+    public struct Touch { public int fingerId; public Vector2 position; public TouchPhase phase; }
+    public static class Input
+    {
+        public static bool GetKey(KeyCode k) => false; public static bool GetKeyDown(KeyCode k) => false;
+        public static bool GetMouseButton(int b) => false; public static bool GetMouseButtonDown(int b) => false; public static bool GetMouseButtonUp(int b) => false;
+        public static Vector3 mousePosition; public static Vector2 mouseScrollDelta; public static int touchCount; public static Touch GetTouch(int i) => default;
+    }
+    public enum RuntimeInitializeLoadType { AfterSceneLoad, BeforeSceneLoad }
+    public class RuntimeInitializeOnLoadMethodAttribute : Attribute { public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType t) { } }
+    public class DefaultExecutionOrder : Attribute { public DefaultExecutionOrder(int o) { } }
+    public class TextAreaAttribute : Attribute { }
+    public static class Resources { public static T Load<T>(string p) where T : Object => default; }
+    public class GUIUtility { public static string systemCopyBuffer; }
+
+    // IMGUI
+    public enum EventType { Repaint, Layout, MouseDown, MouseDrag, MouseUp }
+    public class Event { public static Event current; public EventType type; public Vector2 mousePosition; public void Use() { } }
+    public enum TextAnchor { MiddleCenter, UpperLeft, UpperRight, UpperCenter }
+    public enum FontStyle { Normal, Bold }
+    public enum ScaleMode { StretchToFill }
+    public class RectOffset { public RectOffset(int l, int r, int t, int b) { } }
+    public class GUIStyleState { public Texture2D background; public Color textColor; }
+    public class GUIStyle
+    {
+        public GUIStyle() { } public GUIStyle(GUIStyle o) { }
+        public GUIStyleState normal = new GUIStyleState(), hover, active; public RectOffset border, padding; public int fontSize; public bool wordWrap, richText; public FontStyle fontStyle; public TextAnchor alignment; public Font font; public TextClipping clipping;
+        public static GUIStyle none;
+    }
+    public class GUISkin { public GUIStyle box, label, button; }
+    public class GUIContent { public static GUIContent none; }
+    public class GUILayoutOption { }
+    public static class GUI
+    {
+        public static GUISkin skin; public static Color color; public static int depth; public static bool enabled; public static Matrix4x4 matrix;
+        public static void Box(Rect r, GUIContent c, GUIStyle s) { }
+        public static bool Button(Rect r, string t, GUIStyle s) => false; public static bool Button(Rect r, GUIContent c, GUIStyle s) => false;
+        public static void Label(Rect r, string t) { } public static void Label(Rect r, string t, GUIStyle s) { }
+        public static void DrawTexture(Rect r, Texture t) { }
+        public static void DrawTexture(Rect r, Texture t, ScaleMode m, bool alpha, float aspect, Color c, float bw, float br) { }
+    }
+    public static class GUILayout
+    {
+        public static void BeginArea(Rect r) { } public static void EndArea() { }
+        public static void BeginHorizontal(params GUILayoutOption[] o) { } public static void BeginHorizontal(GUIStyle s, params GUILayoutOption[] o) { } public static void EndHorizontal() { }
+        public static void BeginVertical(params GUILayoutOption[] o) { } public static void EndVertical() { }
+        public static Vector2 BeginScrollView(Vector2 p, params GUILayoutOption[] o) => p; public static void EndScrollView() { }
+        public static bool Button(string t, GUIStyle s, params GUILayoutOption[] o) => false;
+        public static void Label(string t, GUIStyle s, params GUILayoutOption[] o) { }
+        public static void Space(float p) { }
+        public static GUILayoutOption Width(float w) => null; public static GUILayoutOption Height(float h) => null; public static GUILayoutOption ExpandWidth(bool b) => null;
+    }
+    public static class GUILayoutUtility { public static Rect GetRect(float w, float h, params GUILayoutOption[] o) => default; }
+}
+
+namespace UnityEngine.Rendering
+{
+    public enum ShadowCastingMode { Off, On }
+    public enum AmbientMode { Skybox, Trilight, Flat }
+    public enum BlendMode { Zero = 0, One = 1, SrcAlpha = 5, OneMinusSrcAlpha = 10 }
+    public enum RenderQueue { Geometry = 2000, Transparent = 3000 }
+    public class RenderPipelineAsset : UnityEngine.Object { }
+    public static class GraphicsSettings { public static RenderPipelineAsset currentRenderPipeline; }
+}
+
+namespace UnityEngine.InputSystem
+{
+    public enum Key { None, J, T, Digit6, C, R, H, Space, Enter, Tab, Escape, A, B, D, E, F, G, I, M, Q, S, W, Digit1, Digit2, Digit3, Digit4, Digit5, UpArrow, DownArrow, LeftArrow, RightArrow, F1 }
+    public class ButtonControl { public bool isPressed, wasPressedThisFrame, wasReleasedThisFrame; }
+    public class KeyControl : ButtonControl { }
+    public class Keyboard { public static Keyboard current; public KeyControl this[Key k] => null; }
+    public class Vector2Control { public UnityEngine.Vector2 ReadValue() => default; }
+    public class Mouse { public static Mouse current; public Vector2Control position, scroll; public ButtonControl leftButton; }
+    public enum TouchPhase { None, Began, Moved, Ended, Canceled, Stationary }
+    public class TouchPhaseControl { public TouchPhase ReadValue() => 0; }
+    public class IntegerControl { public int ReadValue() => 0; }
+    public class TouchControl { public TouchPhaseControl phase; public IntegerControl touchId; public Vector2Control position; }
+    public class Touchscreen { public static Touchscreen current; public IReadOnlyList<TouchControl> touches; }
+}

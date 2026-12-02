@@ -8,6 +8,7 @@ public class Enemy : MonoBehaviour
 
     public EnemyKind kind;
     public float hp, maxHp, dmg, speed, aggro, meleeRes = 1f, radius = 0.6f;
+    float stuckT, sideSign = 1f;
     public int zone;
     public bool nightOnly, raid, boss;
     public string bossFlag;
@@ -43,6 +44,7 @@ public class Enemy : MonoBehaviour
         var e = go.AddComponent<Enemy>();
         e.kind = k; e.zone = zone; e.nightOnly = nightOnly; e.home = pos; e.wanderTarget = pos;
         e.boss = Data.Enemy(k).boss;
+        e.sideSign = Random.value < 0.5f ? -1f : 1f;
         var t = go.transform;
         switch (k)
         {
@@ -229,6 +231,22 @@ public class Enemy : MonoBehaviour
             if (attackCd <= 0 && windup <= 0) { attackCd = 1.1f; punch = 1f; b.Damage(dmg); }
             Face(b.transform.position - transform.position, dt);
             break;
+        }
+
+        // houses and big buildings: slide along walls, and side-step when walking straight into one
+        if (kind != EnemyKind.Heart && Obstacles.Count > 0)
+        {
+            Vector3 want = np;
+            np = Obstacles.Resolve(np, Mathf.Min(radius, 0.5f));
+            Vector3 moved = np - transform.position, asked = want - transform.position;
+            moved.y = asked.y = 0;
+            if (asked.sqrMagnitude > 0.0001f && moved.sqrMagnitude < asked.sqrMagnitude * 0.2f)
+            {
+                stuckT += dt;
+                if (stuckT > 1.5f) { sideSign = -sideSign; stuckT = 0; }
+                np = Obstacles.Resolve(transform.position + Quaternion.Euler(0, 75f * sideSign, 0) * asked, Mathf.Min(radius, 0.5f));
+            }
+            else stuckT = Mathf.Max(0, stuckT - dt);
         }
 
         if (raid) np = World.ClampToZone(np, 0);
@@ -670,6 +688,7 @@ public class Spawner : MonoBehaviour
         for (int tries = 0; tries < 10; tries++)
         {
             Vector3 p = World.RandomInZone(z);
+            if (World.InsideBuilding(p, 1.5f)) continue; // never pop up inside a house
             if (Vector3.Distance(p, g.player.transform.position) < 15f) continue;
             if (World.InBase(p, 6f)) continue;
             if (z == 4 && Vector3.Distance(p, World.HeartCenter) < 14f) continue;

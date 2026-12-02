@@ -5,7 +5,7 @@ using UnityEngine;
 // swap any of these for real clips later (just assign an AudioClip).
 public static class Sfx
 {
-    public static AudioClip Chop, Mine, Pick, Swing, Hit, Hurt, Shoot, Craft, Build, Coin, Click, Quest, Heal;
+    public static AudioClip Chop, Mine, Pick, Swing, Hit, Hurt, Shoot, Craft, Build, Coin, Click, Quest, Heal, Rummage, Creak;
     static AudioSource src;
     const int Rate = 44100;
 
@@ -41,6 +41,8 @@ public static class Sfx
             float b = t >= 0.15f ? Mathf.Sin(t * 2 * Mathf.PI * 784f) * 0.4f * Mathf.Exp(-(t - 0.15f) * 8f) : 0f;
             return a + b;
         });
+        Rummage = Make("rummage", 0.55f, (t, d) => noise() * 0.4f * (0.55f + 0.45f * Mathf.Sin(t * 2 * Mathf.PI * 11f)) * Mathf.Sin(t / d * Mathf.PI));
+        Creak = Make("creak", 0.4f, (t, d) => Square(t, 170f + 70f * Mathf.Sin(t * 18f)) * 0.1f * Mathf.Sin(t / d * Mathf.PI) + noise() * 0.03f);
         Click = Make("click", 0.035f, (t, d) => Mathf.Sin(t * 2 * Mathf.PI * 1400f) * Mathf.Exp(-t * 120f) * 0.5f);
     }
 

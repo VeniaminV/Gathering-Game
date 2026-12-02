@@ -1,0 +1,473 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+// fades a group of renderers (roofs, upper walls, tree tops) see-through.
+// "inside" = you walked into the building, "occluded" = it's between the camera and you.
+public class Fader : MonoBehaviour
+{
+    public static readonly List<Fader> All = new List<Fader>();
+    public readonly List<Renderer> rends = new List<Renderer>();
+    public float insideAlpha = 0.1f, occludeAlpha = 0.3f;
+    public bool inside;
+    public float Alpha => alpha;
+
+    float alpha = 1f, occludedUntil = -1f;
+    bool faded, hasBounds;
+    Bounds bounds;
+    Material[] originals;
+    readonly Dictionary<Material, Material> fades = new Dictionary<Material, Material>();
+
+    void OnEnable() { All.Add(this); }
+    void OnDisable()
+    {
+        All.Remove(this);
+        if (faded) Restore();
+        alpha = 1f;
+        inside = false;
+    }
+
+    public void Add(Transform root)
+    {
+        if (root == null) return;
+        foreach (var r in root.GetComponentsInChildren<Renderer>(true)) if (!rends.Contains(r)) rends.Add(r);
+        hasBounds = false;
+    }
+
+    // world box around the fading parts (used by the camera to see if it blocks the player)
+    public Bounds WorldBounds
+    {
+        get
+        {
+            if (hasBounds) return bounds;
+            bool any = false;
+            foreach (var r in rends)
+            {
+                if (r == null || !r.gameObject.activeInHierarchy) continue;
+                if (!any) { bounds = r.bounds; any = true; }
+                else bounds.Encapsulate(r.bounds);
+            }
+            hasBounds = any;
+            return any ? bounds : new Bounds(transform.position, Vector3.zero);
+        }
+    }
+
+    public void Occlude() { occludedUntil = Time.time + 0.25f; }
+
+    void LateUpdate()
+    {
+        float want = inside ? insideAlpha : Time.time < occludedUntil ? occludeAlpha : 1f;
+        if (alpha == want) return;
+        alpha = Mathf.MoveTowards(alpha, want, Time.deltaTime * (want < alpha ? 4f : 2.5f));
+        if (alpha >= 1f) { Restore(); return; }
+        if (!faded) Begin();
+        foreach (var m in fades.Values) Art.SetAlpha(m, alpha);
+    }
+
+    void Begin()
+    {
+        faded = true;
+        originals = new Material[rends.Count];
+        for (int i = 0; i < rends.Count; i++)
+        {
+            var r = rends[i];
+            if (r == null) continue;
+            var m = r.sharedMaterial;
+            originals[i] = m;
+            if (m == null) continue;
+            if (!fades.TryGetValue(m, out var f)) { f = Art.FadeMat(m); fades[m] = f; }
+            r.sharedMaterial = f;
+            r.shadowCastingMode = ShadowCastingMode.Off; // let the sun into the room
+        }
+    }
+
+    void Restore()
+    {
+        faded = false;
+        alpha = 1f;
+        if (originals == null) return;
+        for (int i = 0; i < rends.Count && i < originals.Length; i++)
+        {
+            if (rends[i] == null || originals[i] == null) continue;
+            rends[i].sharedMaterial = originals[i];
+            rends[i].shadowCastingMode = ShadowCastingMode.On;
+        }
+    }
+}
+
+// sits on the camera: anything big between the camera and the player turns see-through
+public class Occlusion : MonoBehaviour
+{
+    void LateUpdate()
+    {
+        var g = GameManager.I;
+        if (g == null || g.player == null) return;
+        Vector3 cam = transform.position, pp = g.player.transform.position;
+        foreach (var f in Fader.All)
+        {
+            var b = f.WorldBounds;
+            if (b.size.sqrMagnitude < 0.01f) continue;
+            float dx = b.center.x - pp.x, dz = b.center.z - pp.z;
+            if (dx * dx + dz * dz > 22f * 22f) continue;
+            if (Blocks(b, cam, pp + Vector3.up * 0.9f) || Blocks(b, cam, pp + Vector3.up * 1.7f)) f.Occlude();
+        }
+    }
+
+    static bool Blocks(Bounds b, Vector3 from, Vector3 to)
+    {
+        var d = to - from;
+        float len = d.magnitude;
+        if (len < 0.01f) return false;
+        return b.IntersectRay(new Ray(from, d / len), out float dist) && dist < len - 0.5f;
+    }
+}
+
+// a building you can walk into
+public class WalkIn : MonoBehaviour
+{
+    public static readonly List<WalkIn> All = new List<WalkIn>();
+    public static WalkIn Current;
+
+    public string id, title;
+    public float halfX, halfZ; // inner floor area (local)
+    public Fader fader;
+    public Light lamp;
+    public readonly List<Searchable> spots = new List<Searchable>();
+    public bool PlayerInside { get; private set; }
+
+    GameManager G => GameManager.I;
+
+    void OnEnable() { All.Add(this); }
+    void OnDisable()
+    {
+        All.Remove(this);
+        if (Current == this) Current = null;
+        PlayerInside = false;
+        if (fader != null) fader.inside = false;
+    }
+
+    public bool Contains(Vector3 world, float margin = 0f)
+    {
+        var l = transform.InverseTransformPoint(world);
+        return Mathf.Abs(l.x) < halfX + margin && Mathf.Abs(l.z) < halfZ + margin;
+    }
+
+    public int Left
+    {
+        get { int n = 0; foreach (var s in spots) if (!s.Searched) n++; return n; }
+    }
+
+    void Update()
+    {
+        var p = G != null ? G.player : null;
+        if (p == null) return;
+        bool now = !p.dead && Contains(p.transform.position, PlayerInside ? 0.15f : -0.05f);
+        if (now != PlayerInside)
+        {
+            PlayerInside = now;
+            if (now)
+            {
+                Current = this;
+                if (!G.HasFlag("visit_" + id))
+                {
+                    G.SetFlag("visit_" + id);
+                    G.S.AddStat("houses");
+                    if (spots.Count > 0) G.Toast($"{title}: {spots.Count} places to search");
+                }
+            }
+            else if (Current == this) Current = null;
+        }
+        if (fader != null) fader.inside = now;
+        if (lamp != null && lamp.enabled != now) lamp.enabled = now;
+    }
+}
+
+public enum LootKind { Fridge, Cabinet, Wardrobe, Nightstand, Bookshelf, Toolbox, Shelf, Register, Locker, Desk, Medicine, Samples }
+
+// a cupboard, fridge, locker... you can search once. it stays searched forever (saved), unlike trees that grow back.
+public class Searchable : Interactable
+{
+    public static Searchable Active;
+    public const float SearchTime = 1.1f;
+
+    public string id, label;
+    public LootKind kind;
+    public int page = -1; // diary page hidden in here
+    public WalkIn house;
+    public float progress;
+
+    class Mover { public Transform t; public Vector3 p0, p1; public Quaternion r0, r1; }
+    readonly List<Mover> movers = new List<Mover>();
+    bool searching;
+    float open;
+
+    public bool Searched => G != null && G.HasFlag("loot_" + id);
+    public bool Searching => searching;
+    public override bool Available => !Searched && (house == null || house.PlayerInside);
+    public override string Prompt => searching ? "Searching..." : "Search the " + label.ToLower();
+
+    // doors swing / drawers slide when it's opened
+    public void AddMover(Transform t, Vector3 rotDelta, Vector3 posDelta)
+    {
+        if (t == null) return;
+        movers.Add(new Mover { t = t, p0 = t.localPosition, p1 = t.localPosition + posDelta, r0 = t.localRotation, r1 = t.localRotation * Quaternion.Euler(rotDelta) });
+    }
+
+    void Start()
+    {
+        if (Searched) { open = 1f; Apply(); }
+    }
+
+    public override void Interact(Player p)
+    {
+        if (searching || Searched) return;
+        searching = true;
+        progress = 0f;
+        Active = this;
+        Sfx.Play(Sfx.Rummage, 0.5f);
+    }
+
+    protected override void OnDisable()
+    {
+        base.OnDisable();
+        if (Active == this) Active = null;
+        searching = false;
+    }
+
+    void Update()
+    {
+        if (searching)
+        {
+            var p = G.player;
+            Vector3 d = p.transform.position - transform.position; d.y = 0;
+            if (p.dead || d.magnitude > range + 0.7f)
+            {
+                searching = false;
+                if (Active == this) Active = null;
+            }
+            else
+            {
+                progress += Time.deltaTime / SearchTime;
+                if (progress >= 1f) Finish();
+            }
+        }
+        float want = Searched ? 1f : searching ? 0.25f + progress * 0.2f : 0f;
+        if (open != want) { open = Mathf.MoveTowards(open, want, Time.deltaTime * 2.5f); Apply(); }
+    }
+
+    void Apply()
+    {
+        float k = open * open * (3f - 2f * open);
+        foreach (var m in movers)
+        {
+            if (m.t == null) continue;
+            m.t.localPosition = Vector3.Lerp(m.p0, m.p1, k);
+            m.t.localRotation = Quaternion.Slerp(m.r0, m.r1, k);
+        }
+    }
+
+    void Finish()
+    {
+        searching = false;
+        if (Active == this) Active = null;
+        G.SetFlag("loot_" + id);
+        G.S.AddStat("searched");
+        string got = Loot.Roll(kind);
+        Sfx.Play(Sfx.Creak, 0.45f);
+        if (got != null)
+        {
+            Sfx.Play(Sfx.Coin, 0.6f);
+            G.hud.Popup(transform.position, got, new Color(1f, 0.86f, 0.4f));
+            G.Toast("Found " + got + "!");
+            Fx.Burst(transform.position + Vector3.up * 0.4f, Models.GoldC, 8, 2.5f);
+        }
+        else
+        {
+            G.hud.Popup(transform.position, "empty", new Color(0.8f, 0.8f, 0.8f));
+            G.Toast(Loot.EmptyLine(kind));
+        }
+        if (page >= 0 && !G.HasFlag("page_" + page))
+        {
+            G.SetFlag("page_" + page);
+            G.S.AddStat("pages");
+            G.hud.OpenNote(Diary.Titles[page], Diary.Pages[page]);
+            G.Toast("Diary page added to your journal");
+        }
+        if (house != null && house.Left == 0)
+        {
+            G.S.AddStat("cleared");
+            G.Toast(house.title + " - searched top to bottom!");
+            Sfx.Play(Sfx.Quest, 0.5f);
+        }
+    }
+}
+
+// what you find. a bit of everything, weighted by what the furniture is.
+public static class Loot
+{
+    static GameManager G => GameManager.I;
+    static int R(int a, int b) => Random.Range(a, b + 1);
+    static float V => Random.value;
+
+    public static string Roll(LootKind k)
+    {
+        float v = V;
+        switch (k)
+        {
+            case LootKind.Fridge:
+                if (v < 0.15f) return null;
+                if (v < 0.6f) return Give(Item.CannedFood, R(1, 2));
+                if (v < 0.85f) return Give(Item.Berries, R(3, 5));
+                return Give(Item.CannedFood, 3);
+            case LootKind.Cabinet:
+                if (v < 0.4f) return Give(Item.CannedFood, R(1, 2));
+                if (v < 0.65f) return Stuff(Res.Fiber, R(4, 7));
+                if (v < 0.85f) return Gold(R(4, 10));
+                return Give(Item.Bandage, 1);
+            case LootKind.Wardrobe:
+                if (v < 0.5f) return Stuff(Res.Fiber, R(5, 9));
+                if (v < 0.75f) return Give(Item.Bandage, R(1, 2));
+                return Gold(R(6, 14));
+            case LootKind.Nightstand:
+                if (v < 0.35f) return Gold(R(8, 18));
+                if (v < 0.6f) return Give(Item.Bandage, 1);
+                if (v < 0.85f) return Ammo();
+                return Give(Item.Medkit, 1);
+            case LootKind.Bookshelf:
+                if (v < 0.2f) return null;
+                if (v < 0.6f) return Gold(R(4, 10));
+                return Stuff(Res.Fiber, R(3, 6));
+            case LootKind.Toolbox:
+                if (v < 0.6f) return Stuff(Res.Scrap, R(4, 8));
+                if (v < 0.85f) return Ammo();
+                return Gold(R(5, 10));
+            case LootKind.Shelf:
+                if (v < 0.5f) return Give(Item.CannedFood, R(2, 3));
+                if (v < 0.75f) return Stuff(Res.Fiber, R(4, 6));
+                return Gold(R(5, 12));
+            case LootKind.Register:
+                return Gold(R(15, 30));
+            case LootKind.Medicine:
+                if (v < 0.55f) return Give(Item.Bandage, R(2, 3));
+                if (v < 0.85f) return Give(Item.Medkit, 1);
+                return Gold(R(6, 12));
+            case LootKind.Locker:
+                if (v < 0.35f) return Ammo();
+                if (v < 0.65f) return Give(Item.Medkit, 1);
+                if (v < 0.85f) return Stuff(Res.Scrap, R(5, 9));
+                return Gold(R(10, 20));
+            case LootKind.Samples:
+                return Stuff(Res.Crystal, R(2, 4));
+            case LootKind.Desk:
+                if (v < 0.5f) return Gold(R(8, 16));
+                if (v < 0.8f) return Stuff(Res.Scrap, R(3, 6));
+                return Give(Item.Bandage, 1);
+        }
+        return null;
+    }
+
+    public static string EmptyLine(LootKind k)
+    {
+        switch (k)
+        {
+            case LootKind.Fridge: return "Nothing in the fridge but very old mold.";
+            case LootKind.Bookshelf: return "Just soggy books. Nothing useful.";
+            default: return "Empty. Someone got here first.";
+        }
+    }
+
+    static string Give(Item it, int n)
+    {
+        G.S.items[(int)it] += n;
+        return n > 1 ? $"{n} {Data.Name(it)}" : Data.Name(it);
+    }
+
+    static string Gold(int n)
+    {
+        G.S.coins += n;
+        return $"{n} gold";
+    }
+
+    // resources go in your backpack; if it's full the rest is left for camp (so nothing is lost)
+    static string Stuff(Res r, int n)
+    {
+        int room = Mathf.Max(0, G.S.backpackCap - G.CarriedCount);
+        int bag = Mathf.Min(room, n);
+        if (bag > 0) G.AddCarried(r, bag, false);
+        if (n > bag) { G.AddStored(r, n - bag); return $"{n} {Data.ResNames[(int)r]} (bag full - rest sent to camp)"; }
+        return $"{n} {Data.ResNames[(int)r]}";
+    }
+
+    static string Ammo()
+    {
+        if (G.Has(Item.CrystalRifle) && V < 0.35f) return Give(Item.CrystalCell, 5);
+        if (G.Has(Item.Pistol) && V < 0.6f) return Give(Item.Bullet, R(5, 8));
+        if (G.Has(Item.Bow)) return Give(Item.Arrow, R(6, 10));
+        return Stuff(Res.Scrap, R(3, 5));
+    }
+}
+
+// enemies and helpers don't use physics, so buildings register their walls here and they slide around them
+public static class Obstacles
+{
+    struct Box { public Transform t; public Vector3 c, wc; public float hx, hz, reach; }
+    static readonly List<Box> boxes = new List<Box>();
+
+    public static void Clear() { boxes.Clear(); }
+
+    public static void Add(Transform t, Vector3 localCenter, float hx, float hz)
+    {
+        boxes.Add(new Box { t = t, c = localCenter, hx = hx, hz = hz, wc = t.TransformPoint(localCenter), reach = Mathf.Sqrt(hx * hx + hz * hz) });
+    }
+
+    public static Vector3 Resolve(Vector3 p, float r)
+    {
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            var b = boxes[i];
+            float dx = p.x - b.wc.x, dz = p.z - b.wc.z, lim = b.reach + r;
+            if (dx * dx + dz * dz > lim * lim) continue;
+            if (b.t == null || !b.t.gameObject.activeInHierarchy) continue;
+            var l = b.t.InverseTransformPoint(p) - b.c;
+            float cx = Mathf.Clamp(l.x, -b.hx, b.hx), cz = Mathf.Clamp(l.z, -b.hz, b.hz);
+            float ex = l.x - cx, ez = l.z - cz, d2 = ex * ex + ez * ez;
+            if (d2 >= r * r) continue;
+            Vector3 push;
+            if (d2 > 1e-6f)
+            {
+                float d = Mathf.Sqrt(d2);
+                push = new Vector3(ex / d * (r - d), 0, ez / d * (r - d));
+            }
+            else
+            {
+                // centre is inside the wall: pop out along the short way
+                float px = b.hx - Mathf.Abs(l.x) + r, pz = b.hz - Mathf.Abs(l.z) + r;
+                push = px < pz ? new Vector3((l.x >= 0 ? 1 : -1) * px, 0, 0) : new Vector3(0, 0, (l.z >= 0 ? 1 : -1) * pz);
+            }
+            p += b.t.TransformDirection(push);
+        }
+        return p;
+    }
+
+    public static int Count => boxes.Count;
+}
+
+// a kid's diary, one page in each house on Maple Street
+public static class Diary
+{
+    public static readonly string[] Titles =
+    {
+        "Ellie's diary - page 1", "Ellie's diary - page 2", "Ellie's diary - page 3",
+        "Ellie's diary - page 4", "Ellie's diary - page 5", "Ellie's diary - last page",
+    };
+
+    public static readonly string[] Pages =
+    {
+        "Day 1.\nA shooting star fell behind the hills last night! Dad says it landed near the city.\nThe whole street came out on the lawn to watch it glow purple. Mr. Patel brought lemonade.",
+        "Day 4.\nMr. Patel found a purple rock in his garden. It hums if you put your ear close to it.\nHe put it on his windowsill. Mom told me not to touch it. I didn't.\n(Okay, once.)",
+        "Day 9.\nThe rock in the Patels' window is way bigger now.\nLittle ones are growing in the cracks of the sidewalk too.\nBiscuit won't walk past them. He just growls at nothing.",
+        "Day 13.\nThe power went out. The radio says stay inside and keep the windows shut.\nAt night the hills glow, and the wolves sound different.\nDad boarded up the windows today. I helped.",
+        "Day 15.\nMr. Patel's eyes looked purple this morning. He didn't answer when Mom called him.\nWe're leaving tomorrow with the Hendersons. Dad says north, where it's cold.\nHe says the crystal doesn't like the cold.",
+        "If you're reading this, you're in our house. It's okay. Take what you need.\nIf you see a scruffy brown dog called Biscuit, please look after him. He ran off when the wolves came.\nHe's a really good dog.\n- Ellie",
+    };
+}

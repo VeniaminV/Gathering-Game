@@ -184,7 +184,7 @@ public class Survivor : Interactable
 
         if (vel.sqrMagnitude > 0.01f)
         {
-            transform.position += vel * dt;
+            transform.position = Obstacles.Resolve(transform.position + vel * dt, 0.35f);
             Face(vel);
         }
         sitBlend = Mathf.MoveTowards(sitBlend, sitting ? 1f : 0f, dt * 3f);

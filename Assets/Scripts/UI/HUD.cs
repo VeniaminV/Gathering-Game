@@ -351,6 +351,22 @@ public class HUD : MonoBehaviour
                 Bar(new Rect(p.x - 22, p.y, 44, 6), b.hp / b.maxHp, Accent);
             }
 
+        // searching a cupboard: progress ring
+        var sr = Searchable.Active;
+        if (sr != null && sr.Searching && ToGui(sr.transform.position + Vector3.up * 1.1f, out var sp))
+        {
+            Dot(sp + new Vector2(0, 2), 22, ShadowC);
+            Dot(sp, 22, PanelC);
+            int segs = 20;
+            for (int i = 0; i < segs; i++)
+            {
+                float a = (i + 0.5f) / segs * Mathf.PI * 2f - Mathf.PI / 2f;
+                bool on = (i + 0.5f) / segs <= sr.progress;
+                Dot(sp + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 16f, 3.2f, on ? Gold : new Color(1, 1, 1, 0.15f));
+            }
+            Txt(new Rect(sp.x - 20, sp.y - 11, 40, 22), "?", new GUIStyle(centerS) { fontSize = 16 }, Cream);
+        }
+
         // survivors with something to say
         foreach (var sv in G.survivors)
         {
@@ -421,7 +437,32 @@ public class HUD : MonoBehaviour
             var rr = new Rect(VW / 2 - 150, 74, 300, 32);
             Card(rr, 16, new Color(0.3f, 0.12f, 0.12f, 0.9f));
             Txt(rr, "Raid tonight - build defenses!", new GUIStyle(centerS) { fontSize = 13 }, new Color(1f, 0.8f, 0.7f));
+            return;
         }
+        var house = WalkIn.Current;
+        if (house != null)
+        {
+            int left = house.Left;
+            string t = house.spots.Count == 0 ? house.title : left > 0 ? $"{house.title}  ·  <color=#ffd461>{left} left to search</color>" : $"{house.title}  ·  <color=#9be37a>searched</color>";
+            float w = Mathf.Min(460, 70 + StripTags(t).Length * 7.6f);
+            var hr = new Rect(VW / 2 - w / 2, 74, w, 34);
+            Card(hr, 17);
+            DrawHouseIcon(new Vector2(hr.x + 22, hr.y + 17), 9, left > 0 ? Accent : Good);
+            Txt(new Rect(hr.x + 38, hr.y + 8, w - 46, 20), t, new GUIStyle(small) { fontStyle = FontStyle.Bold });
+        }
+    }
+
+    static string StripTags(string s) => System.Text.RegularExpressions.Regex.Replace(s, "<.*?>", "");
+
+    static void DrawHouseIcon(Vector2 c, float r, Color col)
+    {
+        RR(new Rect(c.x - r * 0.75f, c.y - r * 0.1f, r * 1.5f, r), col, 1.5f);
+        for (int i = 0; i < 4; i++) // stepped roof
+        {
+            float w = r * (1.9f - i * 0.45f);
+            RR(new Rect(c.x - w / 2, c.y - r * 0.2f - i * r * 0.22f, w, r * 0.26f), col, 1f);
+        }
+        RR(new Rect(c.x - r * 0.18f, c.y + r * 0.35f, r * 0.36f, r * 0.55f), new Color(0, 0, 0, 0.45f), 1f);
     }
 
     void DrawHUD()
@@ -632,6 +673,12 @@ public class HUD : MonoBehaviour
 
         var bc = map(World.BaseCenter);
         if (In(bc)) Dot(bc, Mathf.Min(World.BaseRadius * k, 30), new Color(0.85f, 0.7f, 0.45f, 0.8f));
+        foreach (var w in WalkIn.All)
+        {
+            if (w.spots.Count == 0) continue;
+            var v = map(w.transform.position);
+            if (In(v)) DrawHouseIcon(v, 6, w.Left > 0 ? new Color(0.95f, 0.75f, 0.45f) : new Color(0.6f, 0.6f, 0.6f));
+        }
         foreach (var n in ResourceNode.All)
         {
             if (!n.Active) continue;
@@ -677,7 +724,7 @@ public class HUD : MonoBehaviour
 
     void DrawToasts()
     {
-        float y = Enemy.ActiveBoss != null || G.raids.Active ? 128 : 78;
+        float y = Enemy.ActiveBoss != null || G.raids.Active ? 128 : WalkIn.Current != null ? 116 : 78;
         for (int i = toasts.Count - 1; i >= 0; i--)
             if (Time.unscaledTime - toasts[i].t > 4f) toasts.RemoveAt(i);
         foreach (var t in toasts)
@@ -1314,6 +1361,28 @@ public class HUD : MonoBehaviour
                         GUILayout.Space(4);
                     }
                     if (!any) Line1("No notes found yet.", small, Muted);
+                    Header($"Ellie's diary  ·  {G.S.Stat("pages")}/{Diary.Pages.Length} pages");
+                    bool anyPage = false;
+                    for (int i = 0; i < Diary.Pages.Length; i++)
+                    {
+                        if (!G.HasFlag("page_" + i)) continue;
+                        anyPage = true;
+                        if (LBtn("Read: " + Diary.Titles[i], Dim, true, 0, 32)) OpenNote(Diary.Titles[i], Diary.Pages[i]);
+                        GUILayout.Space(4);
+                    }
+                    if (!anyPage) Line1("Search the houses on Maple Street - someone left a diary behind.", small, Muted);
+                    int total = 0, found = 0, houses = 0, cleared = 0;
+                    foreach (var w in WalkIn.All)
+                    {
+                        if (w.spots.Count == 0) continue;
+                        houses++;
+                        total += w.spots.Count;
+                        int l = w.Left;
+                        found += w.spots.Count - l;
+                        if (l == 0) cleared++;
+                    }
+                    Header("Scavenging");
+                    Line1($"Places searched: <b>{found}</b>/{total}   ·   Buildings cleared: <b>{cleared}</b>/{houses}", small);
                     Header("Side quests");
                     foreach (var sq in G.sideQuests.all)
                     {

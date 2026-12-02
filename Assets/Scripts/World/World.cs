@@ -11,6 +11,7 @@ public class World : MonoBehaviour
     public const float BaseRadius = 16f;
     public static readonly Vector3 CraterCenter = new Vector3(0, 0, 192);
     public static readonly Vector3 HeartCenter = new Vector3(0, 0, 332);
+    public static readonly Vector3 RangerCabin = new Vector3(-21.6f, 0, 108);
     public static float WorldEnd => ZoneCount * ZoneLen;
 
     public Transform Root { get; private set; }
@@ -19,7 +20,9 @@ public class World : MonoBehaviour
     readonly Dictionary<string, Survivor> survivors = new Dictionary<string, Survivor>();
     readonly Dictionary<string, Transform[]> levelVis = new Dictionary<string, Transform[]>();
     readonly List<Vector3> placed = new List<Vector3>(); // x, z, radius
-    System.Random rng;
+    System.Random rng, plotRng;
+    int mapleHouses;
+    readonly Dictionary<string, Vector3> plots = new Dictionary<string, Vector3>();
 
     GameManager G => GameManager.I;
 
@@ -53,6 +56,9 @@ public class World : MonoBehaviour
     public void Build()
     {
         Root = new GameObject("World").transform;
+        Obstacles.Clear();
+        WalkIn.Current = null;
+        plotRng = new System.Random(9012);
         rng = new System.Random(1234);
         BuildGround();
         BuildBase();
@@ -72,6 +78,10 @@ public class World : MonoBehaviour
         BuildNorthGates();
         BuildNorthStory();
 
+        // walk-in buildings, street props, critters: their own seed again
+        rng = new System.Random(9012);
+        BuildExtras();
+
         foreach (var d in G.S.decor) SpawnDecor(d, false);
         for (int i = 1; i <= G.S.robots; i++) SpawnRobot("robot" + i);
         foreach (var id in levelVis.Keys) RefreshBuilding(id);
@@ -90,12 +100,13 @@ public class World : MonoBehaviour
         return true;
     }
 
-    bool TryPlace(int zone, float r, out Vector3 p, bool avoidRoad = true, float zMinOverride = -1)
+    // margin keeps big things (houses) fully inside the playable area
+    bool TryPlace(int zone, float r, out Vector3 p, bool avoidRoad = true, float zMinOverride = -1, float margin = 0)
     {
-        for (int i = 0; i < 60; i++)
+        for (int i = 0; i < 80; i++)
         {
-            float zMin = zMinOverride >= 0 ? zMinOverride : zone * ZoneLen + 4;
-            p = new Vector3(R(-HalfW + 2, HalfW - 2), 0, R(zMin, (zone + 1) * ZoneLen - 4));
+            float zMin = (zMinOverride >= 0 ? zMinOverride : zone * ZoneLen + 4) + margin;
+            p = new Vector3(R(-HalfW + 2 + margin, HalfW - 2 - margin), 0, R(zMin, (zone + 1) * ZoneLen - 4 - margin));
             if (InBase(p, r + 3)) continue;
             if (avoidRoad && Mathf.Abs(p.x) < 4f + r) continue;
             if (!Free(p, r)) continue;
@@ -116,6 +127,7 @@ public class World : MonoBehaviour
         };
         foreach (var k in keep) Mark(k, 2.5f);
         Mark(CraterCenter, 9f);
+        Mark(RangerCabin, 4.2f);
     }
 
     // ground --------------------------------------------------------------
@@ -192,6 +204,91 @@ public class World : MonoBehaviour
         w.AddComponent<BoxCollider>().size = size;
     }
 
+    // walk-in buildings in the other zones, street furniture, butterflies ---------------
+    bool Claim(Vector3 p, float r)
+    {
+        if (!Free(p, r)) return false;
+        Mark(p, r);
+        return true;
+    }
+
+    void BuildExtras()
+    {
+        const PrimitiveType Cube = PrimitiveType.Cube;
+        // hunter's cabin deep in the forest, corner store + pharmacy in the city, a research hut in the snow
+        if (plots.TryGetValue("hunter", out var hc)) Houses.LogCabin(Root, hc, FaceRoad(hc), "hunter", "Hunter's cabin", false);
+        if (plots.TryGetValue("store", out var s1)) Houses.Shop(Root, s1, FaceRoad(s1), "store", false);
+        if (plots.TryGetValue("pharmacy", out var s2)) Houses.Shop(Root, s2, FaceRoad(s2), "pharmacy", true);
+        if (plots.TryGetValue("hut", out var rh)) Houses.ResearchHut(Root, rh, FaceRoad(rh), "hut");
+        foreach (var id in new[] { "hunter", "store", "pharmacy", "hut" })
+            if (!plots.ContainsKey(id)) Debug.LogWarning("No room for walk-in building: " + id);
+
+        // sidewalks and curbs
+        Color walk = Art.Hex("#B8B5AE"), curb = Art.Hex("#9A968E"), joint = Art.Hex("#A19D95");
+        for (int s = -1; s <= 1; s += 2)
+        {
+            Art.P(Cube, Root, new Vector3(s * 3.75f, 0.025f, 49.5f), new Vector3(1.5f, 0.05f, 39f), walk);
+            Art.P(Cube, Root, new Vector3(s * 3.04f, 0.06f, 49.5f), new Vector3(0.12f, 0.12f, 39f), curb);
+            for (float z = 31f; z < 69f; z += 2f) Art.P(Cube, Root, new Vector3(s * 3.75f, 0.052f, z), new Vector3(1.5f, 0.005f, 0.04f), joint);
+            Art.P(Cube, Root, new Vector3(s * 5.25f, 0.025f, 176f), new Vector3(2.5f, 0.05f, 64f), walk);
+            Art.P(Cube, Root, new Vector3(s * 4.04f, 0.06f, 176f), new Vector3(0.12f, 0.12f, 64f), curb);
+            for (float z = 145f; z < 208f; z += 2.5f) Art.P(Cube, Root, new Vector3(s * 5.25f, 0.052f, z), new Vector3(2.5f, 0.005f, 0.04f), joint);
+        }
+
+        // Maple Street: lamps, power line, hydrants
+        for (int i = 0; i < 4; i++)
+        {
+            int s = i % 2 == 0 ? -1 : 1;
+            var p = new Vector3(s * 4.3f, 0, 34 + i * 10);
+            if (Claim(p, 0.4f)) Models.StreetLamp(Root, p, s * 90);
+        }
+        Vector3? last = null;
+        for (float z = 33; z < 68; z += 11.5f)
+        {
+            var p = new Vector3(5.0f, 0, z);
+            if (!Claim(p, 0.4f)) { last = null; continue; }
+            Models.PowerPole(Root, p);
+            for (int k = -1; k <= 1; k += 2)
+                if (last.HasValue) Models.Wire(Root, last.Value + new Vector3(k * 0.65f, 4.95f, 0), p + new Vector3(k * 0.65f, 4.95f, 0));
+            last = p;
+        }
+        foreach (var hp in new[] { new Vector3(-4.2f, 0, 41), new Vector3(4.2f, 0, 57) }) if (Claim(hp, 0.4f)) Models.Hydrant(Root, hp);
+
+        // city avenue: bus stop, traffic lights, barricades
+        if (Claim(new Vector3(6.0f, 0, 158), 1.7f)) Models.BusStop(Root, new Vector3(6.0f, 0, 158), 90);
+        foreach (var tp in new[] { new Vector3(-4.7f, 0, 148), new Vector3(4.7f, 0, 186) })
+            if (Claim(tp, 0.4f)) Models.TrafficLight(Root, tp, tp.x < 0 ? -90 : 90);
+        for (int i = 0; i < 4; i++)
+            if (TryPlace(2, 1f, out var bp, false, 146)) Models.Barricade(Root, bp, R(0, 180));
+        for (int i = 0; i < 2; i++)
+            if (TryPlace(2, 0.4f, out var hy, false, 146)) Models.Hydrant(Root, hy);
+
+        // frozen station: flags, a snowman someone built before it all went wrong
+        foreach (var fp in new[] { new Vector3(2.5f, 0, 238), new Vector3(-3f, 0, 256) })
+            if (Claim(fp, 0.5f)) Models.Flag(Root, fp, Art.Hex("#4F81BD"));
+        if (TryPlace(3, 0.8f, out var sm)) Models.Snowman(Root, sm);
+
+        // if Maple Street didn't have room for six houses, the leftover diary pages hide in the other buildings
+        int page = mapleHouses;
+        foreach (var w in WalkIn.All)
+        {
+            if (page >= Diary.Pages.Length) break;
+            if (w.id == null || w.id.StartsWith("maple") || w.spots.Count == 0) continue;
+            w.spots[0].page = page++;
+        }
+
+        // butterflies around camp and Maple Street
+        Color[] wings = { Art.Hex("#FFB347"), Art.Hex("#7AD3FF"), Art.Hex("#FF7EB6"), Art.Hex("#FFF27A") };
+        Vector3[] near = { new Vector3(5.5f, 0, 12.5f), new Vector3(-5, 0, 10.5f), new Vector3(1.5f, 0, 22), new Vector3(12, 0, 14.5f) };
+        for (int i = 0; i < near.Length; i++) Butterfly.Spawn(Root, near[i], wings[i % wings.Length]);
+        for (int i = 0; i < 8; i++)
+        {
+            int z = i < 6 ? 0 : 1;
+            var p = new Vector3(R(-HalfW + 4, HalfW - 4), 0, R(z * ZoneLen + 30, (z + 1) * ZoneLen - 6));
+            Butterfly.Spawn(Root, p, wings[i % wings.Length]);
+        }
+    }
+
     // base camp -------------------------------------------------------------
     void BuildBase()
     {
@@ -231,6 +328,7 @@ public class World : MonoBehaviour
         cf.station = true;
         cf.range = 2.6f;
         spots["campfire"] = BaseCenter;
+        Art.Node("smoke", fire, new Vector3(0, 0.9f, 0)).gameObject.AddComponent<Smoke>().size = 0.55f;
         var pot = Art.Node("lv2", fire, Vector3.zero);
         Models.CookingPot(pot);
         levelVis["campfire"] = new[] { pot, null };
@@ -263,11 +361,11 @@ public class World : MonoBehaviour
             t => Models.Workbench(t), true, StationType.Workbench, null, null, null, null,
             t => Models.Anvil(t, new Vector3(1.8f, 0, 0.3f)), t => Models.CrystalLamp(t, new Vector3(-0.8f, 0.92f, 0.2f)));
         Ruin("house1", "House", new Vector3(9, 0, 19), -30, Data.C(wood: 20, stone: 12, scrap: 4), 4.2f, 3.6f,
-            t => Models.Cabin(t, Art.Hex("#C0504D")), false, StationType.Workbench, null, null, null,
-            () => G.Toast("Room for 2 more survivors!"), t => Models.Porch(t), null);
-        Ruin("house2", "House", new Vector3(13, 0, 9), -80, Data.C(wood: 25, stone: 15, scrap: 8), 4.2f, 3.6f,
-            t => Models.Cabin(t, Art.Hex("#4F81BD")), false, StationType.Workbench, null, () => G.Built("house1"), "Rebuild the first house first",
-            () => G.Toast("Room for 2 more survivors!"), t => Models.Porch(t), null);
+            t => Houses.CampHouse(t, Art.Hex("#C0504D"), "camp_house1"), false, StationType.Workbench, null, null, null,
+            () => G.Toast("Room for 2 more survivors!"), t => { Models.Porch(t); Houses.Cot(t); }, null);
+        Ruin("house2", "House", new Vector3(11.5f, 0, 9), -80, Data.C(wood: 25, stone: 15, scrap: 8), 4.2f, 3.6f,
+            t => Houses.CampHouse(t, Art.Hex("#4F81BD"), "camp_house2"), false, StationType.Workbench, null, () => G.Built("house1"), "Rebuild the first house first",
+            () => G.Toast("Room for 2 more survivors!"), t => { Models.Porch(t); Houses.Cot(t); }, null);
         Ruin("gunsmith", "Gunsmith Stand", new Vector3(-11, 0, 8), 60, Data.C(wood: 15, stone: 5, scrap: 10), 3f, 1.8f,
             t => Models.Stall(t, Art.Hex("#B03A2E")), true, StationType.Gunsmith, "rook", null, null, null,
             t => Models.TargetBoard(t, new Vector3(-2f, 0, 0.4f)), null);
@@ -302,6 +400,11 @@ public class World : MonoBehaviour
         if (lv2 != null) { l2 = Art.Node("lv2", builtT, Vector3.zero); lv2(l2); }
         if (lv3 != null) { l3 = Art.Node("lv3", builtT, Vector3.zero); lv3(l3); }
         levelVis[id] = new[] { l2, l3 };
+        // a porch roof on a walk-in building fades along with its roof
+        var walk = builtT.GetComponentInChildren<WalkIn>(true);
+        if (walk != null && walk.fader != null)
+            foreach (var lv in new[] { l2, l3 })
+                if (lv != null && lv.Find("porchRoof") != null) walk.fader.Add(lv.Find("porchRoof"));
     }
 
     // shows the extra bits a building gets as it levels up
@@ -325,19 +428,31 @@ public class World : MonoBehaviour
         float s = R(0.9f, 1.15f);
         vis.localScale = Vector3.one * s;
         go.AddComponent<ResourceNode>().Init(res, amount, zone, vis, r, berries);
+        if (res == Res.Wood && !berries)
+        {
+            // trees turn see-through when you walk behind them
+            var fa = go.AddComponent<Fader>();
+            fa.occludeAlpha = 0.35f;
+            fa.Add(vis);
+        }
     }
 
-    void Scatter(int zone, int count, float r, System.Action<Vector3> make, float zMin = -1)
+    void Scatter(int zone, int count, float r, System.Action<Vector3> make, float zMin = -1, float margin = 0)
     {
-        for (int i = 0; i < count; i++) if (TryPlace(zone, r, out var p, true, zMin)) make(p);
+        for (int i = 0; i < count; i++) if (TryPlace(zone, r, out var p, true, zMin, margin)) make(p);
     }
+
+    // doors face the road
+    static float FaceRoad(Vector3 p) => p.x > 0 ? 90 : -90;
 
     void BuildSuburb()
     {
         Color[] walls = { Art.Hex("#E6D3B3"), Art.Hex("#C8DDE6"), Art.Hex("#E6C8C8"), Art.Hex("#D8E6C8") };
         Color[] roofs = { Art.Hex("#8E4B3A"), Art.Hex("#4A5A7A"), Art.Hex("#6A4A3A") };
         int h = 0;
-        Scatter(0, 7, 4f, p => Models.RuinedHouse(Root, p, rng.Next(0, 4) * 90, walls[h % 4], roofs[h++ % 3]), 30);
+        // Maple Street: walk-in houses you can search (one diary page in each of the first six)
+        Scatter(0, 7, 5f, p => { Houses.SuburbHouse(Root, p, FaceRoad(p), rng.Next(0, 4), h, walls[h % 4], roofs[h % 3]); h++; }, 30, 1.5f);
+        mapleHouses = h;
         Models.Car(Root, new Vector3(12, 0, 46), 35, Art.Hex("#4F7CAC"));
         Scatter(0, 4, 2f, p => Models.Car(Root, p, R(0, 360), new[] { Art.Hex("#C0504D"), Art.Hex("#E0B040"), Art.Hex("#8AAA60") }[rng.Next(0, 3)]), 30);
 
@@ -359,8 +474,18 @@ public class World : MonoBehaviour
         Crate(new Vector3(24, 0, 30));
     }
 
+    // claims room for a walk-in building before the zone fills up with trees and clutter
+    void Plot(string id, int zone, float r, float zMin = -1)
+    {
+        var keep = rng;
+        rng = plotRng;
+        if (TryPlace(zone, r, out var p, true, zMin, 1.5f)) plots[id] = p;
+        rng = keep;
+    }
+
     void BuildForest()
     {
+        Plot("hunter", 1, 4.2f, 84);
         for (int i = 0; i < 26; i++) Node(1, Res.Wood, 10, 0.6f, t => Models.PineTree(t));
         for (int i = 0; i < 10; i++) Node(1, Res.Stone, 7, 0.9f, t => Models.Rock(t));
         for (int i = 0; i < 4; i++) Node(1, Res.Scrap, 5, 0.9f, t => Models.ScrapPile(t));
@@ -370,16 +495,17 @@ public class World : MonoBehaviour
         Scatter(1, 25, 0.3f, p => Models.Mushroom(Root, p));
         Scatter(1, 30, 0.3f, p => Models.Grass(Root, p, Art.Hex("#4E8F3A")));
 
-        // ranger shack where log #2 is
-        var shack = Art.Node("RangerShack", Root, new Vector3(-23, 0, 110));
-        Models.RuinedHouse(shack, Vector3.zero, 90, Art.Hex("#8B6B4A"), Art.Hex("#4A3A2A"));
+        // ranger's cabin: log #2 is on the floor inside
+        Houses.LogCabin(Root, RangerCabin, -90, "ranger", "Ranger's cabin", true);
         Crate(new Vector3(22, 0, 120));
         Crate(new Vector3(-10, 0, 90));
     }
 
     void BuildCity()
     {
-        Scatter(2, 9, 4.5f, p => Models.Building(Root, p, new Vector3(R(5, 8), R(6, 14), R(5, 8)), rng.Next(0, 4) * 90), 146);
+        Plot("store", 2, 5.4f, 146);
+        Plot("pharmacy", 2, 5.4f, 146);
+        Scatter(2, 9, 4.5f, p => Models.Building(Root, p, new Vector3(R(5, 8), R(6, 14), R(5, 8)), rng.Next(0, 4) * 90, true), 146);
         Scatter(2, 8, 2f, p => Models.Car(Root, p, R(0, 360), new[] { Art.Hex("#7A7A7A"), Art.Hex("#A05A3A"), Art.Hex("#3A5A7A") }[rng.Next(0, 3)]), 146);
         Scatter(2, 10, 1.2f, p => Models.Rubble(Root, p, rng), 146);
         for (int i = 0; i < 16; i++) Node(2, Res.Scrap, 6, 0.9f, t => Models.ScrapPile(t));
@@ -432,6 +558,7 @@ public class World : MonoBehaviour
             Mark(p, 4f);
         Mark(new Vector3(-18, 0, 248), 2.5f);
         Mark(new Vector3(12, 0, 247), 2f);
+        Plot("hut", 3, 4.6f);
         DayNight.NightLights.Add(Art.PointLight(Models.LampPost(Root, new Vector3(5, 0, 249)), new Vector3(0, 2.6f, 0), Art.Hex("#BFE3FF"), 10, 2));
 
         for (int i = 0; i < 18; i++) Node(Z, Res.Wood, 10, 0.6f, t => Models.SnowPine(t));
@@ -658,7 +785,14 @@ public class World : MonoBehaviour
         b.res = (int[])res.Clone(); b.arrows = arrows; b.bullets = bullets;
     }
 
-    public bool CanPlaceDecor(Vector3 p) => InBase(p, -1.5f) && (p - BaseCenter).magnitude > 2.5f;
+    public bool CanPlaceDecor(Vector3 p) => InBase(p, -1.5f) && (p - BaseCenter).magnitude > 2.5f && !InsideBuilding(p, 0.6f)
+        && (Obstacles.Resolve(p, 0.7f) - p).sqrMagnitude < 0.0001f;
+
+    public static bool InsideBuilding(Vector3 p, float margin = 0f)
+    {
+        foreach (var w in WalkIn.All) if (w.Contains(p, margin)) return true;
+        return false;
+    }
 
     public bool DecorUnlocked(int type, out string why)
     {

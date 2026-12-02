@@ -1,0 +1,377 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using UnityEngine;
+
+// Tests that run the real game scripts outside Unity, on a small stand-in for the engine (UnityStandIn.cs).
+//   dotnet run                -> builds every walk-in building and checks walls, doors, furniture, fading, searching
+//   dotnet run -- sim         -> boots the whole game, checks the world layout, then simulates ~3500 frames
+//   add "--dump <folder>"     -> also writes scene snapshots as JSON
+public static class Program
+{
+    static int fails, passes;
+    static string dumpDir; // optional: write scene snapshots (JSON) for a 3D preview
+    static void Check(bool ok, string what)
+    {
+        if (ok) passes++; else { fails++; Console.WriteLine("  FAIL: " + what); }
+    }
+
+    static T Priv<T>(object o, string field) => (T)o.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).GetValue(o);
+    static void Call(object o, string m) => o.GetType().GetMethod(m, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).Invoke(o, null);
+
+    class Built { public string name; public WalkIn w; public Transform root; public Vector3 doorLocal; }
+
+    public static int Main(string[] args)
+    {
+        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+        dumpDir = args.SkipWhile(a => a != "--dump").Skip(1).FirstOrDefault();
+        if (args.Contains("sim")) return Sim();
+        var scene = new GameObject("Scene").transform;
+        var list = new List<Built>();
+
+        // a little street of everything
+        Color[] walls = { Art.Hex("#E6D3B3"), Art.Hex("#C8DDE6"), Art.Hex("#E6C8C8"), Art.Hex("#D8E6C8") };
+        Color[] roofs = { Art.Hex("#8E4B3A"), Art.Hex("#4A5A7A"), Art.Hex("#6A4A3A") };
+        for (int i = 0; i < 4; i++)
+        {
+            var pos = new Vector3(-14 + i * 11, 0, 8);
+            list.Add(new Built { name = "maple v" + i, w = Houses.SuburbHouse(scene, pos, i == 3 ? 90 : 0, i, i, walls[i], roofs[i % 3]), doorLocal = new Vector3(1.5f * (i % 2 == 0 ? 1 : -1), 0, -3.2f) });
+        }
+        list.Add(new Built { name = "ranger cabin", w = Houses.LogCabin(scene, new Vector3(-14, 0, -6), -90, "ranger", "Ranger's cabin", true), doorLocal = new Vector3(0.9f, 0, -2.3f) });
+        list.Add(new Built { name = "store", w = Houses.Shop(scene, new Vector3(-3, 0, -6), 0, "store", false), doorLocal = new Vector3(0, 0, -3.2f) });
+        list.Add(new Built { name = "pharmacy", w = Houses.Shop(scene, new Vector3(8, 0, -6), 0, "pharmacy", true), doorLocal = new Vector3(0, 0, -3.2f) });
+        list.Add(new Built { name = "research hut", w = Houses.ResearchHut(scene, new Vector3(19, 0, -6), 0, "hut"), doorLocal = new Vector3(1.8f, 0, -2.5f) });
+        var ruin = Art.Node("House", scene, new Vector3(30, 0, 8));
+        ruin.localEulerAngles = new Vector3(0, -30, 0);
+        var built = Houses.CampHouse(ruin, Art.Hex("#C0504D"), "camp_house1");
+        var lv2 = Art.Node("lv2", built, Vector3.zero);
+        Models.Porch(lv2);
+        Houses.Cot(lv2);
+        var camp = built.GetComponentsInChildren<WalkIn>()[0];
+        list.Add(new Built { name = "camp house", w = camp, doorLocal = new Vector3(0, 0, -2.2f) });
+        // nicer props too, so they show up in the preview
+        Models.Car(scene, new Vector3(-20, 0, -16), 30, Art.Hex("#4F7CAC"));
+        Models.Building(scene, new Vector3(-6, 0, -20), new Vector3(7, 12, 6), 0, true);
+        Models.Stall(Art.Node("stall", scene, new Vector3(6, 0, -18)), Art.Hex("#B03A2E"));
+        Models.Workbench(Art.Node("wb", scene, new Vector3(12, 0, -18)));
+        Models.RadioMast(Art.Node("radio", scene, new Vector3(18, 0, -18)), true);
+        Models.BrokenThing(Art.Node("ruin", scene, new Vector3(24, 0, -18)), 4.2f, 3.6f);
+        Models.StreetLamp(scene, new Vector3(-24, 0, 2), 90);
+        Models.PowerPole(scene, new Vector3(-24, 0, -4));
+        Models.BusStop(scene, new Vector3(30, 0, -6), 0);
+
+        Console.WriteLine($"Built {list.Count} walk-in buildings, {Obstacles.Count} wall boxes, {Interactable.All.Count} interactables");
+
+        // ------------------------------------------------------------ tests
+        foreach (var b in list)
+        {
+            var w = b.w;
+            var root = w.transform;
+            Console.WriteLine($"[{b.name}] '{w.title}' id={w.id} spots={w.spots.Count}");
+            Check(w.Contains(root.position), b.name + ": centre counts as inside");
+            Check(!w.Contains(root.TransformPoint(new Vector3(0, 0, 6))), b.name + ": 6m behind is outside");
+            Check(!w.Contains(root.TransformPoint(b.doorLocal + new Vector3(0, 0, -0.6f))), b.name + ": in front of the door is outside");
+            Check(w.Contains(root.TransformPoint(b.doorLocal + new Vector3(0, 0, 0.6f))), b.name + ": just past the door is inside");
+
+            // walk in through the door (player-size and enemy-size), and try to walk in through the back wall
+            foreach (float r in new[] { 0.35f, 0.5f })
+            {
+                Vector3 p = root.TransformPoint(b.doorLocal + new Vector3(0, 0, -2.5f));
+                Vector3 goal = root.TransformPoint(new Vector3(b.doorLocal.x, 0, 0));
+                for (int i = 0; i < 400; i++) { var d = goal - p; d.y = 0; if (d.magnitude < 0.05f) break; p = Obstacles.Resolve(p + d.normalized * 0.05f, r); }
+                Check(w.Contains(p), $"{b.name}: radius {r} walks in through the door (ended at local {root.InverseTransformPoint(p)})");
+            }
+            {
+                Vector3 p = root.TransformPoint(new Vector3(0, 0, 6f));
+                Vector3 goal = root.position;
+                for (int i = 0; i < 400; i++) { var d = goal - p; d.y = 0; if (d.magnitude < 0.05f) break; p = Obstacles.Resolve(p + d.normalized * 0.05f, 0.4f); }
+                Check(!w.Contains(p), $"{b.name}: back wall blocks walking through (ended at local {root.InverseTransformPoint(p)})");
+            }
+
+            // searchable spots: inside the room, reachable (not inside a wall), unique ids
+            foreach (var s in w.spots)
+            {
+                var sp = s.transform.position;
+                Check(w.Contains(sp, -0.2f), $"{b.name}: '{s.label}' search point is inside the room ({root.InverseTransformPoint(sp)})");
+                var res = Obstacles.Resolve(sp, 0.3f);
+                Check((res - sp).magnitude < 0.01f, $"{b.name}: '{s.label}' search point isn't in a wall");
+            }
+            Check(w.spots.Select(s => s.id).Distinct().Count() == w.spots.Count, b.name + ": search ids are unique");
+
+            // furniture stays inside the walls
+            var room = root.Find("room");
+            int poking = 0;
+            foreach (var rend in room.GetComponentsInChildren<Renderer>(true))
+            {
+                var m = root.worldToLocalMatrix * rend.transform.localToWorldMatrix;
+                float hy = rend.gameObject.primitive == PrimitiveType.Cylinder ? 1f : 0.5f;
+                for (int c = 0; c < 8; c++)
+                {
+                    var l = m.MultiplyPoint3x4(new Vector3((c & 1) == 0 ? -0.5f : 0.5f, (c & 2) == 0 ? -hy : hy, (c & 4) == 0 ? -0.5f : 0.5f));
+                    if (Math.Abs(l.x) > w.halfX + 0.03f || Math.Abs(l.z) > w.halfZ + 0.03f || l.y < -0.01f)
+                    {
+                        if (poking < 3) Console.WriteLine($"    pokes out: {Path(rend.transform, root)} local {l}");
+                        poking++;
+                        break;
+                    }
+                }
+            }
+            Check(poking == 0, $"{b.name}: no furniture pokes through the walls ({poking})");
+
+            // fade: walk in -> roof/upper walls go see-through, walk out -> back to normal
+            var f = w.fader;
+            int nFade = f.rends.Count;
+            var orig = f.rends.Select(r2 => r2.sharedMaterial).ToArray();
+            f.inside = true;
+            for (int i = 0; i < 90; i++) { Time.time += 1 / 60f; Call(f, "LateUpdate"); }
+            Check(Math.Abs(f.Alpha - f.insideAlpha) < 0.001f, $"{b.name}: fades to {f.insideAlpha} inside (alpha {f.Alpha})");
+            Check(f.rends.All(r2 => r2.sharedMaterial.color.a < 0.2f && r2.sharedMaterial.renderQueue == 3000), b.name + ": every fading part uses a transparent material");
+            Check(f.rends.All(r2 => r2.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.Off), b.name + ": faded parts stop casting shadows");
+            f.inside = false;
+            for (int i = 0; i < 90; i++) { Time.time += 1 / 60f; Call(f, "LateUpdate"); }
+            Check(f.Alpha == 1f && f.rends.Select(r2 => r2.sharedMaterial).SequenceEqual(orig), b.name + ": opaque materials restored when you leave");
+            Console.WriteLine($"    fading parts: {nFade}, total parts: {root.GetComponentsInChildren<Renderer>(true).Length}");
+        }
+
+        // camera occlusion: standing behind a house (seen from the game camera) fades it, standing in front doesn't
+        {
+            var house = list[0].w;
+            var blocks = typeof(Occlusion).GetMethod("Blocks", BindingFlags.NonPublic | BindingFlags.Static);
+            var bounds = house.fader.WorldBounds;
+            Vector3 behind = house.transform.position + new Vector3(0, 0, 4.2f), front = house.transform.position + new Vector3(0, 0, -6f);
+            Vector3 offset = new Vector3(0, 14f, -11f);
+            bool Bl(Vector3 p) => (bool)blocks.Invoke(null, new object[] { bounds, p + offset, p + Vector3.up * 0.9f });
+            Check(Bl(behind), "occlusion: house fades when the player is behind it");
+            Check(!Bl(front), "occlusion: house stays solid when the player is in front of it");
+        }
+
+        // searchable drawers/doors actually move when opened
+        {
+            var s = list[0].w.spots.First(x => x.label == "Wardrobe");
+            var movers = Priv<System.Collections.IList>(s, "movers");
+            var t = Priv<Transform>(movers[0], "t");
+            var before = t.localRotation;
+            s.GetType().GetField("open", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(s, 1f);
+            Call(s, "Apply");
+            Check(Quaternion.Dot(before, t.localRotation) < 0.99f, "wardrobe door swings open when searched");
+        }
+
+        // quaternion/euler sanity of the stand-in engine itself
+        {
+            var q = Quaternion.Euler(20, 75, -10);
+            var e = q.eulerAngles;
+            var q2 = Quaternion.Euler(e);
+            Check(Math.Abs(Math.Abs(Quaternion.Dot(q, q2)) - 1) < 1e-4f, $"engine: euler round trip ({e})");
+            var r = Quaternion.Euler(0, 90, 0) * new Vector3(1, 0, 0);
+            Check((r - new Vector3(0, 0, -1)).magnitude < 1e-4f, "engine: yaw 90 maps +x to -z like Unity");
+        }
+
+        Console.WriteLine($"\n{passes} passed, {fails} failed");
+        if (dumpDir != null) Dump(scene, System.IO.Path.Combine(dumpDir, "scene.json"));
+        return fails == 0 ? 0 : 1;
+    }
+
+
+    // ------------------------------------------------------------------ whole-game simulation
+    static readonly Dictionary<string, int> errors = new Dictionary<string, int>();
+    static readonly HashSet<object> started = new HashSet<object>();
+
+    static void Invoke(object o, string m)
+    {
+        for (var t = o.GetType(); t != null && t != typeof(MonoBehaviour); t = t.BaseType)
+        {
+            var mi = t.GetMethod(m, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+            if (mi == null || mi.GetParameters().Length != 0) continue;
+            try { mi.Invoke(o, null); }
+            catch (TargetInvocationException e)
+            {
+                var ex = e.InnerException;
+                string key = $"{o.GetType().Name}.{m}: {ex.GetType().Name}: {ex.Message} @ {ex.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains(".cs:"))?.Trim()}";
+                errors[key] = errors.TryGetValue(key, out var n) ? n + 1 : 1;
+            }
+            return;
+        }
+    }
+
+    static void Frames(int n)
+    {
+        for (int f = 0; f < n; f++)
+        {
+            Time.deltaTime = Time.unscaledDeltaTime = 1f / 60f;
+            Time.time += 1f / 60f; Time.unscaledTime += 1f / 60f; Time.frameCount++;
+            var mbs = new List<MonoBehaviour>();
+            foreach (var go in GameObject.Everything.ToArray())
+                if (go.activeInHierarchy) mbs.AddRange(go.GetComponentsInChildren<MonoBehaviour>(false).Where(c => c.gameObject == go && c.enabled));
+            foreach (var mb in mbs) if (started.Add(mb)) Invoke(mb, "Start");
+            foreach (var mb in mbs) if (mb) Invoke(mb, "Update");
+            foreach (var mb in mbs) if (mb) Invoke(mb, "LateUpdate");
+        }
+    }
+
+    static int Sim()
+    {
+        var gmGo = new GameObject("Game");
+        GameObject.RunLifecycle = true;
+        GameManager gm;
+        try { gm = gmGo.AddComponent<GameManager>(); }
+        catch (TargetInvocationException e) { Console.WriteLine("Awake crashed: " + e.InnerException); return 1; }
+        var G = GameManager.I;
+        G.SetFlag("intro"); G.SetFlag("customized");
+        typeof(GameManager).GetField("newGame", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(G, false);
+        Console.WriteLine($"world: {GameObject.Everything.Count} objects, {WalkIn.All.Count} walk-ins, {Obstacles.Count} wall boxes, {Fader.All.Count} faders, {ResourceNode.All.Count} nodes");
+
+        // layout checks
+        var pages = new List<int>();
+        foreach (var w in WalkIn.All)
+        {
+            var p = w.transform.position;
+            Console.WriteLine($"  {w.id,-12} {w.title,-18} at ({p.x:0.0}, {p.z:0.0}) rot {w.transform.eulerAngles.y:0}  spots {w.spots.Count}  zone {World.ZoneAt(p.z)}");
+            pages.AddRange(w.spots.Where(x => x.page >= 0).Select(x => x.page));
+            for (int c = 0; c < 4; c++)
+            {
+                var corner = w.transform.TransformPoint(new Vector3((c & 1) == 0 ? -w.halfX - 0.3f : w.halfX + 0.3f, 0, (c & 2) == 0 ? -w.halfZ - 0.3f : w.halfZ + 0.3f));
+                Check(Math.Abs(corner.x) < World.HalfW && corner.z > 0 && corner.z < World.WorldEnd, $"{w.id}: corner inside the map ({corner})");
+            }
+            foreach (var n in ResourceNode.All)
+                Check(!w.Contains(n.transform.position, n.radius + 0.3f), $"{w.id}: resource node {n.name} isn't inside the building ({n.transform.position})");
+            Vector3 door = w.transform.TransformPoint(new Vector3(0, 0, -w.halfZ - 1.6f));
+            foreach (var n in ResourceNode.All)
+            {
+                var d = n.transform.position - door; d.y = 0;
+                if (d.magnitude < n.radius + 0.5f) Console.WriteLine($"    note: {n.name} right in front of {w.id}'s door");
+            }
+            foreach (var o in WalkIn.All)
+                if (o != w) Check((o.transform.position - w.transform.position).magnitude > 7f, $"{w.id} and {o.id} don't overlap");
+        }
+        pages.Sort();
+        Check(pages.SequenceEqual(Enumerable.Range(0, Diary.Pages.Length)), $"each diary page is hidden exactly once ({string.Join(",", pages)})");
+        var ranger = WalkIn.All.FirstOrDefault(w => w.id == "ranger");
+        var note2 = UnityEngine.Object.FindObjectsByType<NotePickup>(FindObjectsSortMode.None);
+        Check(ranger != null && ranger.Contains(new Vector3(-20, 0, 108)), "ranger's log lies inside the ranger's cabin");
+
+        Frames(5);
+        G.S.loginClaimed = true; // skip the daily calendar popup so the game isn't paused
+        Frames(300);
+
+        // walk into a Maple Street house, search a cupboard, walk out
+        var house = WalkIn.All.First(w => w.id.StartsWith("maple"));
+        G.player.Teleport(house.transform.position);
+        Frames(60);
+        Check(WalkIn.Current == house, "standing in a house makes it the current building");
+        Check(house.fader.Alpha < 0.2f, $"its roof faded (alpha {house.fader.Alpha:0.00})");
+        var spot = house.spots[0];
+        G.player.Teleport(spot.transform.position);
+        Frames(2);
+        int coins = G.S.coins, items = G.S.items.Sum(), carried = G.CarriedCount, stored = G.S.stored.Sum();
+        Check(spot.Available, "the search spot is available when you're inside");
+        spot.Interact(G.player);
+        Frames(90);
+        Check(spot.Searched, "searching finishes and is remembered");
+        Check(G.S.coins != coins || G.S.items.Sum() != items || G.CarriedCount != carried || G.S.stored.Sum() != stored || G.S.Stat("searched") == 1, "searching gave something (or an empty message)");
+        Check(!spot.Available, "a searched spot can't be searched again");
+        Check(G.S.flags.Contains("loot_" + spot.id), "the searched flag is in the save");
+        if (spot.page >= 0) Check(G.HasFlag("page_" + spot.page), "the diary page was found");
+        G.hud.win = HUD.Win.None;
+        G.player.Teleport(house.transform.TransformPoint(new Vector3(0, 0, -house.halfZ - 4f)));
+        Frames(90);
+        Check(WalkIn.Current == null, "leaving the house clears it");
+        Check(house.fader.Alpha == 1f, "roof is solid again outside");
+
+        // let the world run for a while in a few places (enemies, survivors, raids, weather...)
+        foreach (var z in new[] { 1, 2, 3, 4, 0 })
+        {
+            G.S.zonesUnlocked = 5;
+            G.player.Teleport(World.ZoneEntry(z) + new Vector3(6, 0, 10));
+            Frames(400);
+        }
+        G.S.time = 0.85f; // night
+        Frames(600);
+
+        // snapshots for the 3D preview (real generated world, fade state from the simulation)
+        foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+        G.S.time = 0.4f;
+        foreach (var id in new[] { "workbench", "house1", "house2", "radio" }) if (!G.S.built.Contains(id)) G.S.built.Add(id);
+        foreach (var rb in G.world.Root.GetComponentsInChildren<RuinBuilding>(true)) rb.Refresh();
+        void Snap(string name, Vector3 at)
+        {
+            G.player.Teleport(at);
+            Frames(90);
+            if (dumpDir != null) DumpNear(G.world.Root, G.player.transform, at, 34f, System.IO.Path.Combine(dumpDir, name + ".json"));
+        }
+        Snap("w_camp", G.world.Spot("house1") + new Vector3(0.3f, 0, 0.2f));
+        var m4 = WalkIn.All.First(w => w.id == "maple4");
+        Snap("w_suburb", m4.transform.position + m4.transform.TransformDirection(new Vector3(1.5f, 0, 0.5f)));
+        var st = WalkIn.All.First(w => w.id == "store");
+        Snap("w_city", st.transform.position + st.transform.TransformDirection(new Vector3(0.5f, 0, -0.6f)));
+        var hut = WalkIn.All.First(w => w.id == "hut");
+        Snap("w_frozen", hut.transform.position);
+
+        Console.WriteLine($"\nsimulated {Time.frameCount} frames, {Enemy.All.Count} enemies alive");
+        if (errors.Count == 0) Console.WriteLine("no runtime exceptions");
+        foreach (var kv in errors.OrderByDescending(k => k.Value).Take(25)) Console.WriteLine($"  x{kv.Value}  {kv.Key}");
+        Console.WriteLine($"{passes} passed, {fails} failed");
+        return fails == 0 && errors.Count == 0 ? 0 : 1;
+    }
+
+
+    static string Path(Transform t, Transform root)
+    {
+        var parts = new List<string>();
+        for (var x = t; x != null && x != root; x = x.parent) parts.Add(x.name);
+        parts.Reverse();
+        return string.Join("/", parts);
+    }
+
+    static void DumpNear(Transform root, Transform player, Vector3 at, float radius, string file)
+    {
+        var sb = new StringBuilder("{\"at\":[" + F(at.x) + "," + F(at.z) + "],\"objs\":[");
+        bool first = true;
+        var all = root.GetComponentsInChildren<Renderer>(false).Concat(player.GetComponentsInChildren<Renderer>(false));
+        foreach (var r in all)
+        {
+            var m = r.transform.localToWorldMatrix.m;
+            var d = new Vector3(m[3], 0, m[11]) - at;
+            bool big = r.transform.lossyScale.x > 20 || r.transform.lossyScale.z > 20;
+            if (!big && d.magnitude > radius) continue;
+            var mat = r.sharedMaterial;
+            float a = mat.renderQueue == 3000 ? mat.color.a : 1f;
+            if (!first) sb.Append(",");
+            first = false;
+            sb.Append("{\"p\":\"").Append(r.gameObject.primitive).Append("\",\"a\":").Append(F(a)).Append(",\"e\":").Append(mat.keywords.Contains("_EMISSION") ? 1 : 0)
+              .Append(",\"c\":[").Append(F(mat.color.r)).Append(",").Append(F(mat.color.g)).Append(",").Append(F(mat.color.b))
+              .Append("],\"m\":[").Append(string.Join(",", m.Select(F))).Append("]}");
+        }
+        sb.Append("]}");
+        File.WriteAllText(file, sb.ToString());
+        Console.WriteLine("dumped " + file);
+    }
+    static string F(float v) => v.ToString("0.####", CultureInfo.InvariantCulture);
+
+    // every renderer: primitive, world matrix, colour, and whether it belongs to a fading group
+    static void Dump(Transform scene, string file)
+    {
+        var sb = new StringBuilder("[");
+        bool first = true;
+        foreach (var r in scene.GetComponentsInChildren<Renderer>(false))
+        {
+            var m = r.transform.localToWorldMatrix.m;
+            var c = r.sharedMaterial.color;
+            string grp = "solid";
+            for (var t = r.transform; t != null; t = t.parent)
+                if ((t.name == "up" || t.name == "roof") && t.parent != null && t.parent.GetComponent<WalkIn>() != null) { grp = "fade"; break; }
+            float glow = r.sharedMaterial.keywords.Contains("_EMISSION") ? 1 : 0;
+            if (!first) sb.Append(",");
+            first = false;
+            sb.Append("{\"p\":\"").Append(r.gameObject.primitive).Append("\",\"g\":\"").Append(grp).Append("\",\"e\":").Append(glow.ToString(CultureInfo.InvariantCulture))
+              .Append(",\"c\":[").Append(string.Join(",", new[] { c.r, c.g, c.b }.Select(v => v.ToString("0.###", CultureInfo.InvariantCulture))))
+              .Append("],\"m\":[").Append(string.Join(",", m.Select(v => v.ToString("0.####", CultureInfo.InvariantCulture)))).Append("]}");
+        }
+        sb.Append("]");
+        File.WriteAllText(file, sb.ToString());
+        Console.WriteLine("scene dumped: " + file);
+    }
+}

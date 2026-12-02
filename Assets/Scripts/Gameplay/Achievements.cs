@@ -56,6 +56,14 @@ public class Achievements : MonoBehaviour
         A("good_neighbor", "Good Neighbor", "Finish every side quest", 80, () => G.sideQuests != null && G.sideQuests.DoneCount >= G.sideQuests.all.Count);
         A("rich", "Treasure Hoard", "Have 1,000 gold at once", 0, () => S.coins >= 1000);
         A("savior", "Savior", "Finish the story", 200, () => G.HasFlag("ending"));
+        A("scavenger", "Scavenger", "Search 30 cupboards, fridges and shelves", 40, () => S.Stat("searched") >= 30);
+        A("dear_diary", "Dear Diary", "Find all 6 pages of Ellie's diary", 60, () => S.Stat("pages") >= Diary.Pages.Length);
+        A("picked_clean", "Picked Clean", "Search every building top to bottom", 100, () =>
+        {
+            int n = 0;
+            foreach (var w in WalkIn.All) { if (w.spots.Count == 0) continue; n++; if (w.Left > 0) return false; }
+            return n > 0;
+        });
 
 #if HAS_STEAMWORKS && !UNITY_ANDROID && !UNITY_IOS
         try { steamOk = SteamAPI.Init(); } catch (Exception e) { Debug.LogWarning("Steam not available: " + e.Message); }

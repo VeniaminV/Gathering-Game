@@ -22,7 +22,7 @@ Progress saves automatically (every 20s and on quit). To start over: **Menu → 
 | Aim | mouse | right joystick |
 | Attack | left click | drag the right joystick |
 | Gather | hold Space, or click a tree/rock | hold the green Gather button |
-| Use / talk / rebuild / upgrade | E | blue Use button |
+| Use / talk / rebuild / upgrade / search | E | blue Use button |
 | Swap weapon | Q / mouse wheel / 1-6 | Swap button |
 | Heal (food, meds) | F | Heal button |
 | Bag, Build, Map, Journal, Tasks, Shop, Menu | I, B, M, J, T, G, Esc | buttons in the top right |
@@ -32,9 +32,13 @@ Progress saves automatically (every 20s and on quit). To start over: **Menu → 
 ## What's in the game
 
 - **5 zones** that unlock in story order: Overgrown Suburb → Whispering Forest → City Ruins → Frozen Research Station → Crystal Hollow. Each gate is guarded by a **boss** (Alpha Wolf, Brick the raider boss, Crystal Brute, Frost Stalker) and the story ends at the Crystal Heart. A map with fast travel unlocks once you rebuild the Radio Mast.
+- **Walk-in buildings:** 7 houses on Maple Street, a ranger's and a hunter's cabin in the forest, a corner store and a pharmacy in the city, a research hut in the snow, and the two houses you rebuild at camp. Walk through the door and the roof and upper walls turn see-through so you can see the furnished rooms. Fridges, cupboards, wardrobes, nightstands, shelves, lockers and tills can be **searched once** (press E and stay close for a second). Searched spots stay searched forever, unlike trees that grow back. A pill at the top shows how many spots are left in the building, and the minimap marks buildings that still have loot.
+- **Ellie's diary:** six pages hidden in the Maple Street houses tell what happened when the meteor fell. They're collected in the Journal.
+- **See-through trees and buildings:** anything big between the camera and you fades out, so you never lose your character behind a tree or a tower.
 - **Gathering:** wood, stone, scrap, fiber, crystal, plus berries and raw meat from animals. Only discovered resources show up. The backpack has a cap, so you drop things off at the Stash.
 - **Base:** one main camp. Ruins get rebuilt (Workbench, 2 Houses, Gunsmith Stand, Workshop, Radio Mast, Lab) and then **upgraded** to level 2-3 (walk up and press E). Upgrades unlock recipes, beds, faster crafting and longer offline gathering, and the buildings visibly grow.
 - **Build menu:** campfire, fences, lamps, planters, benches, plus **defenses** (walls, spike traps, turrets).
+- **Nicer world:** detailed cars, apartment blocks with window grids and rooftop water tanks, a lattice radio tower, a striped-awning gunsmith/workshop stall, a workbench with a pegboard, sidewalks, street lamps, power lines, a bus stop, traffic lights, butterflies, and chimney smoke at camp.
 - **Night raids:** every third night (after the forest opens) crystal-crazed mutants attack camp and try to steal from the Stash. Walls, traps, turrets and Guard Bots help. A clean defense pays out gold and crystal.
 - **Cooking:** raw meat → Cooked Meat, meat + berries → Hearty Stew at the campfire.
 - **Survivors:**
@@ -45,7 +49,7 @@ Progress saves automatically (every 20s and on quit). To start over: **Menu → 
 - **Combat:** fists, bat, bow, pistol, crystal blade, crystal rifle. Ranged weapons need ammo. Melee is weak against mutants (except crystal weapons).
 - **Journal (J):** story progress and found notes, people bios, a bestiary, resource tips, achievements and side quests.
 - **Daily/weekly tasks + 7-day login calendar (T)** with gold rewards.
-- **27 achievements**, with Steam hookup ready (see below).
+- **30 achievements**, with Steam hookup ready (see below).
 - **Settings:** music/sound volume, graphics quality, UI size, screen shake, minimap, touch controls, and a save-transfer code to move progress between phone and PC.
 - **Music** composed in code with day, night, danger and eerie moods that crossfade, plus weather (snow up north, crystal motes in the Hollow, fireflies at night).
 
@@ -54,7 +58,9 @@ Progress saves automatically (every 20s and on quit). To start over: **Menu → 
 Every major prop can be swapped for a real model without touching code. Put a prefab at
 `Assets/Resources/SurvivalCraft/<key>.prefab` and it replaces the built-in shape version (keep the pivot at the base, about the same size).
 
-Keys: `RoundTree`, `PineTree`, `SnowPine`, `DeadTree`, `Rock`, `SnowRock`, `ScrapPile`, `FiberBush`, `BerryBush`, `CrystalCluster`, `RuinedHouse`, `Car`, `Building`, `Spire`, `Dome`, `Container`, `Hospital`.
+Keys: `RoundTree`, `PineTree`, `SnowPine`, `DeadTree`, `Rock`, `SnowRock`, `ScrapPile`, `FiberBush`, `BerryBush`, `CrystalCluster`, `Car`, `Building`, `Spire`, `Dome`, `Container`, `Hospital`.
+
+The walk-in buildings are built piece by piece (`World/Houses.cs`) so their roofs can fade; they don't use the override.
 
 Good free sources for a matching low-poly style: Kenney, Quaternius and Synty (paid).
 
@@ -79,14 +85,27 @@ These run as **test versions** right now so the whole game is playable. Going li
 | `Core/Store.cs`, `Ads.cs`, `CloudSync.cs` | store, ads and save transfer (test mode) |
 | `World/World.cs`, `Models.cs` | builds the 5 zones, camp, ruins, survivors; every chunky model + art override hook |
 | `World/Interactables.cs`, `ResourceNode.cs`, `Weather.cs` | stash, ruins, gates, crates, defenses, gatherable nodes, ambient particles |
+| `World/Houses.cs` | walk-in buildings (walls split into an always-visible low part and a fading upper part) + all the furniture |
+| `World/Buildings.cs` | roof/tree fading, walk-in detection, searchable furniture + loot tables, wall avoidance for enemies, the diary |
+| `World/Ambient.cs` | chimney smoke, butterflies |
 | `Gameplay/Player.cs`, `Enemy.cs`, `Survivor.cs` | player, enemies + bosses + projectiles, survivors/workers/robots |
 | `Gameplay/QuestManager.cs`, `SideQuests.cs`, `Cutscene.cs` | main story, side quests, cutscenes |
 | `Gameplay/Raids.cs`, `Tasks.cs`, `Achievements.cs` | night raids, daily/weekly tasks + login calendar, achievements |
 | `UI/HUD.cs`, `MobileControls.cs` | all UI (IMGUI) and the Brawl Stars-style touch controls |
 
+## Tests (run the game code without Unity)
+
+`Tests/` runs the real game scripts on a small stand-in for the Unity engine (real vector math, transforms and components; no rendering). You need the .NET 8 SDK.
+
+```
+cd Tests
+dotnet run            # builds every walk-in building: walls, doors, furniture inside the walls, fading, searching (~200 checks)
+dotnet run -- sim     # boots the whole game, checks where buildings landed, then simulates ~3500 frames (~3500 checks)
+```
+
 ## Notes for building to a device
 
-- The art uses runtime materials (`Shader.Find`). For builds, add **Standard** (Built-in) or **Universal Render Pipeline/Lit** (URP) to *Project Settings → Graphics → Always Included Shaders*, or the world renders pink.
+- The art uses runtime materials (`Shader.Find`). For builds, add **Standard** (Built-in) or **Universal Render Pipeline/Lit** (URP) to *Project Settings → Graphics → Always Included Shaders*, or the world renders pink. This also keeps the see-through roof variant in the build.
 - URP is optional. The code detects whichever pipeline is active.
 - Mobile: *File → Build Profiles* → switch to Android/iOS. Touch controls turn on automatically on phones.
 - Old saves keep working: new content is added on top.

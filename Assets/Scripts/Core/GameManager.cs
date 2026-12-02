@@ -89,6 +89,7 @@ public class GameManager : MonoBehaviour
         c.allowHDR = false;
         cam = c.gameObject.GetComponent<CameraRig>();
         if (cam == null) cam = c.gameObject.AddComponent<CameraRig>();
+        if (c.gameObject.GetComponent<Occlusion>() == null) c.gameObject.AddComponent<Occlusion>();
         cam.target = player.transform;
         cam.Snap();
     }

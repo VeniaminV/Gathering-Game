@@ -27,3 +27,8 @@
 .vscode/
 .DS_Store
 crashlytics-build.properties
+
+# out-of-Unity tests
+!Tests/SimTests.csproj
+Tests/bin/
+Tests/obj/
