@@ -3,7 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
-[Serializable] public class SurvivorSave { public string id; public int state; public int assigned = -1; }
+[Serializable] public class SurvivorSave { public string id; public int state; public int assigned = -1; public int role; }
+[Serializable] public class KV { public string k; public int v; }
 [Serializable] public class DecorSave { public int type; public float x, z, rot; }
 [Serializable] public class CraftJob { public int recipe; public long endTicks; }
 
@@ -36,6 +37,29 @@ public class SaveData
     public float time = 0.3f;
     public long lastSaveTicks;
     public int skin, shirt = 1, pants, hair;
+
+    // content update
+    public List<KV> levels = new List<KV>();     // building levels
+    public List<KV> stats = new List<KV>();      // lifetime counters (kills, crafted, cooked...)
+    public List<KV> marks = new List<KV>();      // stat snapshots for daily/weekly/side quests
+    public string dailyKey = "", weeklyKey = "", lastLogin = "";
+    public int streak, nights;
+    public bool loginClaimed;
+
+    public int Get(List<KV> list, string k)
+    {
+        foreach (var kv in list) if (kv.k == k) return kv.v;
+        return 0;
+    }
+
+    public void Set(List<KV> list, string k, int v)
+    {
+        foreach (var kv in list) if (kv.k == k) { kv.v = v; return; }
+        list.Add(new KV { k = k, v = v });
+    }
+
+    public int Stat(string k) => Get(stats, k);
+    public void AddStat(string k, int n = 1) => Set(stats, k, Get(stats, k) + n);
 }
 
 public static class SaveSystem
@@ -72,6 +96,14 @@ public static class SaveSystem
         if (d.decor == null) d.decor = new List<DecorSave>();
         if (d.jobs == null) d.jobs = new List<CraftJob>();
         d.jobs.RemoveAll(j => j.recipe < 0 || j.recipe >= Data.Recipes.Count);
+        if (d.levels == null) d.levels = new List<KV>();
+        if (d.stats == null) d.stats = new List<KV>();
+        if (d.marks == null) d.marks = new List<KV>();
+        if (d.dailyKey == null) d.dailyKey = "";
+        if (d.weeklyKey == null) d.weeklyKey = "";
+        if (d.lastLogin == null) d.lastLogin = "";
+        // older saves: workbench recipes got level-gated, so don't lock players out of stuff they already reached
+        if (d.built.Contains("workbench") && d.Get(d.levels, "workbench") == 0 && d.quest >= 14) d.Set(d.levels, "workbench", 2);
     }
 
     public static void Save(SaveData d)
@@ -79,6 +111,48 @@ public static class SaveSystem
         d.lastSaveTicks = DateTime.UtcNow.Ticks;
         try { File.WriteAllText(FilePath, JsonUtility.ToJson(d)); }
         catch (Exception e) { Debug.LogWarning("Couldn't save: " + e.Message); }
+    }
+
+    // a copy-paste code with the whole save inside, to move progress between phone and PC
+    public static string Export(SaveData d)
+    {
+        d.lastSaveTicks = DateTime.UtcNow.Ticks;
+        var bytes = System.Text.Encoding.UTF8.GetBytes(JsonUtility.ToJson(d));
+        using (var ms = new MemoryStream())
+        {
+            using (var gz = new System.IO.Compression.GZipStream(ms, System.IO.Compression.CompressionMode.Compress)) gz.Write(bytes, 0, bytes.Length);
+            return "SC1:" + Convert.ToBase64String(ms.ToArray());
+        }
+    }
+
+    public static SaveData Import(string code)
+    {
+        try
+        {
+            code = code.Trim();
+            if (!code.StartsWith("SC1:")) return null;
+            var raw = Convert.FromBase64String(code.Substring(4));
+            using (var ms = new MemoryStream(raw))
+            using (var gz = new System.IO.Compression.GZipStream(ms, System.IO.Compression.CompressionMode.Decompress))
+            using (var rd = new StreamReader(gz))
+            {
+                var d = JsonUtility.FromJson<SaveData>(rd.ReadToEnd());
+                if (d != null) Fix(d);
+                return d;
+            }
+        }
+        catch (Exception e) { Debug.LogWarning("Bad save code: " + e.Message); return null; }
+    }
+
+    public static SaveData FromJson(string json)
+    {
+        try { var d = JsonUtility.FromJson<SaveData>(json); if (d != null) Fix(d); return d; }
+        catch { return null; }
+    }
+
+    public static void WriteRaw(SaveData d)
+    {
+        try { File.WriteAllText(FilePath, JsonUtility.ToJson(d)); } catch (Exception e) { Debug.LogWarning(e.Message); }
     }
 
     public static void Delete()

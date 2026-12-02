@@ -1,25 +1,29 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// builds the 3 demo zones: Overgrown Suburb -> Whispering Forest -> City Ruins
+// builds the 5 zones: Overgrown Suburb -> Whispering Forest -> City Ruins -> Frozen Research Station -> Crystal Hollow
 public class World : MonoBehaviour
 {
-    public static readonly string[] ZoneNames = { "Overgrown Suburb", "Whispering Forest", "City Ruins" };
+    public static readonly string[] ZoneNames = { "Overgrown Suburb", "Whispering Forest", "City Ruins", "Frozen Research Station", "Crystal Hollow" };
+    public const int ZoneCount = 5;
     public const float ZoneLen = 70f, HalfW = 32f;
     public static readonly Vector3 BaseCenter = new Vector3(0, 0, 14);
     public const float BaseRadius = 16f;
     public static readonly Vector3 CraterCenter = new Vector3(0, 0, 192);
+    public static readonly Vector3 HeartCenter = new Vector3(0, 0, 332);
+    public static float WorldEnd => ZoneCount * ZoneLen;
 
     public Transform Root { get; private set; }
     public readonly Dictionary<string, Vector3> spots = new Dictionary<string, Vector3>();
     public readonly List<ZoneGate> gates = new List<ZoneGate>();
     readonly Dictionary<string, Survivor> survivors = new Dictionary<string, Survivor>();
+    readonly Dictionary<string, Transform[]> levelVis = new Dictionary<string, Transform[]>();
     readonly List<Vector3> placed = new List<Vector3>(); // x, z, radius
     System.Random rng;
 
     GameManager G => GameManager.I;
 
-    public static int ZoneAt(float z) => Mathf.Clamp(Mathf.FloorToInt(z / ZoneLen), 0, 2);
+    public static int ZoneAt(float z) => Mathf.Clamp(Mathf.FloorToInt(z / ZoneLen), 0, ZoneCount - 1);
     public static Vector3 ZoneEntry(int i) => i == 0 ? new Vector3(0, 0, 6) : new Vector3(0, 0, i * ZoneLen + 4);
 
     public static bool InBase(Vector3 p, float extra = 0)
@@ -59,8 +63,18 @@ public class World : MonoBehaviour
         BuildGates();
         BuildSurvivors();
         BuildNotes();
-        foreach (var d in G.S.decor) SpawnDecor(d.type, new Vector3(d.x, 0, d.z), d.rot, false);
+
+        // content update: separate seed so the first three zones keep their layout
+        rng = new System.Random(5678);
+        BuildNorthGround();
+        BuildFrozen();
+        BuildHollow();
+        BuildNorthGates();
+        BuildNorthStory();
+
+        foreach (var d in G.S.decor) SpawnDecor(d, false);
         for (int i = 1; i <= G.S.robots; i++) SpawnRobot("robot" + i);
+        foreach (var id in levelVis.Keys) RefreshBuilding(id);
     }
 
     // placement -----------------------------------------------------------
@@ -97,7 +111,8 @@ public class World : MonoBehaviour
         Vector3[] keep =
         {
             new Vector3(-18, 0, 50), new Vector3(14, 0, 42), new Vector3(12, 0, 46), new Vector3(18, 0, 100), new Vector3(-14, 0, 122),
-            new Vector3(-20, 0, 108), new Vector3(-20, 0, 160), new Vector3(20, 0, 178), new Vector3(5, 0, 184)
+            new Vector3(-20, 0, 108), new Vector3(-20, 0, 160), new Vector3(20, 0, 178), new Vector3(5, 0, 184),
+            new Vector3(-24, 0, 40), new Vector3(22, 0, 152)
         };
         foreach (var k in keep) Mark(k, 2.5f);
         Mark(CraterCenter, 9f);
@@ -113,12 +128,12 @@ public class World : MonoBehaviour
             gr.name = "Ground " + ZoneNames[i];
         }
         Art.P(PrimitiveType.Cube, Root, new Vector3(0, -0.5f, -15), new Vector3(HalfW * 2 + 50, 1, 30), g[0]);
-        Art.P(PrimitiveType.Cube, Root, new Vector3(0, -0.5f, 225), new Vector3(HalfW * 2 + 50, 1, 30), g[2]);
 
-        Wall(new Vector3(-HalfW - 0.5f, 2, 105), new Vector3(1, 4, 220));
-        Wall(new Vector3(HalfW + 0.5f, 2, 105), new Vector3(1, 4, 220));
+        float len = WorldEnd + 2;
+        Wall(new Vector3(-HalfW - 0.5f, 2, len / 2 - 1), new Vector3(1, 4, len));
+        Wall(new Vector3(HalfW + 0.5f, 2, len / 2 - 1), new Vector3(1, 4, len));
         Wall(new Vector3(0, 2, -1), new Vector3(HalfW * 2, 4, 1));
-        Wall(new Vector3(0, 2, 211), new Vector3(HalfW * 2, 4, 1));
+        Wall(new Vector3(0, 2, WorldEnd + 1), new Vector3(HalfW * 2, 4, 1));
 
         // roads
         Color asphalt = Art.Hex("#5B5E63");
@@ -128,7 +143,7 @@ public class World : MonoBehaviour
         Art.P(PrimitiveType.Cube, Root, new Vector3(0, 0.01f, 175), new Vector3(8, 0.02f, 70), asphalt);
         for (float z = 142; z < 210; z += 4) Art.P(PrimitiveType.Cube, Root, new Vector3(0, 0.025f, z), new Vector3(0.2f, 0.02f, 1.6f), Art.Hex("#E8D36A"));
 
-        // border scenery outside the walls
+        // border scenery outside the walls (first three zones)
         for (float z = -4; z < 214; z += 6f)
         {
             int zone = ZoneAt(Mathf.Clamp(z, 0, 209));
@@ -139,6 +154,32 @@ public class World : MonoBehaviour
                 if (zone == 1) Models.PineTree(t, false);
                 else if (zone == 2) Models.Building(Root, t.position + new Vector3(side * 4, 0, 0), new Vector3(6, R(8, 16), 5), 0);
                 else Models.RoundTree(t, false);
+            }
+        }
+    }
+
+    void BuildNorthGround()
+    {
+        Art.P(PrimitiveType.Cube, Root, new Vector3(0, -0.5f, 3 * ZoneLen + ZoneLen / 2), new Vector3(HalfW * 2 + 50, 1, ZoneLen), Models.Snow, true).name = "Ground Frozen";
+        Art.P(PrimitiveType.Cube, Root, new Vector3(0, -0.5f, 4 * ZoneLen + ZoneLen / 2), new Vector3(HalfW * 2 + 50, 1, ZoneLen), Art.Hex("#5A5068"), true).name = "Ground Hollow";
+        Art.P(PrimitiveType.Cube, Root, new Vector3(0, -0.5f, WorldEnd + 15), new Vector3(HalfW * 2 + 50, 1, 30), Art.Hex("#5A5068"));
+        Art.P(PrimitiveType.Cube, Root, new Vector3(0, 0.01f, 245), new Vector3(4, 0.02f, 70), Art.Hex("#B9CAD6"));
+        Art.P(PrimitiveType.Cube, Root, new Vector3(0, 0.01f, 315), new Vector3(3, 0.02f, 70), Art.Hex("#3E3550"));
+        // glowing crystal veins in the hollow ground
+        for (int i = 0; i < 26; i++)
+        {
+            var p = new Vector3(R(-HalfW + 2, HalfW - 2), 0.02f, R(4 * ZoneLen + 4, WorldEnd - 4));
+            Art.P(PrimitiveType.Cube, Root, p, new Vector3(R(0.1f, 0.2f), 0.02f, R(2f, 6f)), new Vector3(0, R(0, 180), 0), Models.Crystal, false, 0.8f);
+        }
+        for (float z = 214; z < WorldEnd + 4; z += 6f)
+        {
+            int zone = ZoneAt(z);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var t = Art.Node("Border", Root, new Vector3(side * (HalfW + 3 + R(0, 4)), 0, z + R(-2, 2)));
+                t.localScale = Vector3.one * R(1.1f, 1.7f);
+                if (zone == 3) Models.SnowPine(t, false);
+                else Models.Spire(t, false, false);
             }
         }
     }
@@ -163,19 +204,36 @@ public class World : MonoBehaviour
             Models.Fence(Root, p, -i * 22.5f + 90);
         }
 
-        // stash
+        // stash (upgradable)
         var st = Art.Node("Stash", Root, new Vector3(0, 0, 9));
         Models.Crate(st, Art.Hex("#C08A4E"));
         st.gameObject.AddComponent<Stash>().range = 2.8f;
         spots["stash"] = st.position;
+        var s2 = Art.Node("lv2", st, Vector3.zero);
+        Models.Crate(Art.Node("c", s2, new Vector3(1.2f, 0, 0.2f)), Art.Hex("#B07A45"));
+        Models.Barrel(s2, new Vector3(-1.1f, 0, 0.3f), Art.Hex("#6B8E4E"));
+        var s3 = Art.Node("lv3", st, Vector3.zero);
+        Art.P(PrimitiveType.Cube, s3, new Vector3(0, 2.3f, -0.2f), new Vector3(3.6f, 0.12f, 2f), new Vector3(-10, 0, 0), Art.Hex("#8E4B3A"));
+        Art.P(PrimitiveType.Cube, s3, new Vector3(-1.7f, 1.1f, -1f), new Vector3(0.12f, 2.2f, 0.12f), Models.DarkWood);
+        Art.P(PrimitiveType.Cube, s3, new Vector3(1.7f, 1.1f, -1f), new Vector3(0.12f, 2.2f, 0.12f), Models.DarkWood);
+        Art.P(PrimitiveType.Cube, s3, new Vector3(-1.7f, 1.25f, 0.6f), new Vector3(0.12f, 2.5f, 0.12f), Models.DarkWood);
+        Art.P(PrimitiveType.Cube, s3, new Vector3(1.7f, 1.25f, 0.6f), new Vector3(0.12f, 2.5f, 0.12f), Models.DarkWood);
+        levelVis["stash"] = new[] { s2, s3 };
 
         var tent = Art.Node("TentSpot", Root, new Vector3(7, 0, 5));
         Models.Tent(tent);
         spots["tent"] = tent.position;
 
+        // main campfire = cooking station
         var fire = Art.Node("Fire", Root, BaseCenter);
         var cf = fire.gameObject.AddComponent<Campfire>();
         cf.fireLight = Models.Campfire(fire, Vector3.zero);
+        cf.station = true;
+        cf.range = 2.6f;
+        spots["campfire"] = BaseCenter;
+        var pot = Art.Node("lv2", fire, Vector3.zero);
+        Models.CookingPot(pot);
+        levelVis["campfire"] = new[] { pot, null };
 
         // lived-in clutter
         Models.Barrel(Root, new Vector3(-2.4f, 0, 8.2f), Art.Hex("#4F7CAC"));
@@ -202,25 +260,32 @@ public class World : MonoBehaviour
         DayNight.NightLights.Add(Art.PointLight(Models.LampPost(Root, new Vector3(3.5f, 0, 24)), new Vector3(0, 2.6f, 0), Art.Hex("#FFE0A0"), 10, 2));
 
         Ruin("workbench", "Workbench", new Vector3(-6, 0, 16), 0, Data.C(wood: 10, stone: 5), 2.4f, 1.4f,
-            t => Models.Workbench(t), true, StationType.Workbench, null, null, null, null);
+            t => Models.Workbench(t), true, StationType.Workbench, null, null, null, null,
+            t => Models.Anvil(t, new Vector3(1.8f, 0, 0.3f)), t => Models.CrystalLamp(t, new Vector3(-0.8f, 0.92f, 0.2f)));
         Ruin("house1", "House", new Vector3(9, 0, 19), -30, Data.C(wood: 20, stone: 12, scrap: 4), 4.2f, 3.6f,
             t => Models.Cabin(t, Art.Hex("#C0504D")), false, StationType.Workbench, null, null, null,
-            () => G.Toast("Room for 2 more survivors!"));
+            () => G.Toast("Room for 2 more survivors!"), t => Models.Porch(t), null);
         Ruin("house2", "House", new Vector3(13, 0, 9), -80, Data.C(wood: 25, stone: 15, scrap: 8), 4.2f, 3.6f,
             t => Models.Cabin(t, Art.Hex("#4F81BD")), false, StationType.Workbench, null, () => G.Built("house1"), "Rebuild the first house first",
-            () => G.Toast("Room for 2 more survivors!"));
+            () => G.Toast("Room for 2 more survivors!"), t => Models.Porch(t), null);
         Ruin("gunsmith", "Gunsmith Stand", new Vector3(-11, 0, 8), 60, Data.C(wood: 15, stone: 5, scrap: 10), 3f, 1.8f,
-            t => Models.Stall(t, Art.Hex("#B03A2E")), true, StationType.Gunsmith, "rook", null, null, null);
+            t => Models.Stall(t, Art.Hex("#B03A2E")), true, StationType.Gunsmith, "rook", null, null, null,
+            t => Models.TargetBoard(t, new Vector3(-2f, 0, 0.4f)), null);
         Ruin("workshop", "Workshop", new Vector3(-10, 0, 21), 30, Data.C(wood: 20, stone: 10, scrap: 20), 3f, 1.8f,
-            t => Models.Stall(t, Art.Hex("#2E86C1")), true, StationType.Workshop, "ada", null, null, null);
+            t => Models.Stall(t, Art.Hex("#2E86C1")), true, StationType.Workshop, "ada", null, null, null,
+            t => Models.Antenna(t, new Vector3(1.6f, 0, -0.4f)), null);
         Ruin("radio", "Radio Mast", new Vector3(3, 0, 26), 0, Data.C(wood: 10, stone: 5, scrap: 15), 0, 0,
             null, false, StationType.Workbench, null, () => G.S.zonesUnlocked >= 2, "Explore further first",
-            () => G.Toast("Map unlocked! Press M (or the Map button) to fast travel."));
+            () => G.Toast("Map unlocked! Press M (or the Map button) to fast travel."), null, null);
+        Ruin("lab", "Lab", new Vector3(-3.5f, 0, 26.5f), 0, Data.C(wood: 25, stone: 25, scrap: 30, crystal: 10), 3.6f, 3.6f,
+            t => Models.Lab(t), true, StationType.Lab, "ilse", () => SurvivorById("ilse") != null && SurvivorById("ilse").Recruited,
+            "Find someone who understands the crystal", null, null, null);
     }
 
     void Ruin(string id, string title, Vector3 pos, float rot, int[] cost, float w, float d,
         System.Func<Transform, Transform> built, bool station, StationType type, string survivor,
-        System.Func<bool> canBuild, string reason, System.Action onBuilt)
+        System.Func<bool> canBuild, string reason, System.Action onBuilt,
+        System.Action<Transform> lv2, System.Action<Transform> lv3)
     {
         var t = Art.Node(title, Root, pos);
         t.localEulerAngles = new Vector3(0, rot, 0);
@@ -233,6 +298,19 @@ public class World : MonoBehaviour
         rb.ruinVis = ruinT.gameObject; rb.builtVis = builtT.gameObject;
         rb.Refresh();
         spots[id] = pos + t.forward * 1.6f;
+        Transform l2 = null, l3 = null;
+        if (lv2 != null) { l2 = Art.Node("lv2", builtT, Vector3.zero); lv2(l2); }
+        if (lv3 != null) { l3 = Art.Node("lv3", builtT, Vector3.zero); lv3(l3); }
+        levelVis[id] = new[] { l2, l3 };
+    }
+
+    // shows the extra bits a building gets as it levels up
+    public void RefreshBuilding(string id)
+    {
+        if (!levelVis.TryGetValue(id, out var v)) return;
+        int lvl = G.BLevel(id);
+        if (v[0] != null) v[0].gameObject.SetActive(lvl >= 2);
+        if (v[1] != null) v[1].gameObject.SetActive(lvl >= 3);
     }
 
     // zones ---------------------------------------------------------------
@@ -324,15 +402,79 @@ public class World : MonoBehaviour
         {
             float a = i * (360f / 7) * Mathf.Deg2Rad;
             Vector3 p = CraterCenter + new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * 5f;
-            var go = new GameObject("Crystal node");
-            go.transform.SetParent(Root);
-            go.transform.position = p;
-            var vis = Models.CrystalCluster(go.transform);
-            go.AddComponent<ResourceNode>().Init(Res.Crystal, 3, 2, vis, 0.8f, false);
+            CrystalNode(p, 2);
         }
         Crate(new Vector3(-24, 0, 150));
         Crate(new Vector3(25, 0, 165));
         Crate(new Vector3(-6, 0, 200));
+    }
+
+    void CrystalNode(Vector3 p, int zone)
+    {
+        var go = new GameObject("Crystal node");
+        go.transform.SetParent(Root);
+        go.transform.position = p;
+        var vis = Models.CrystalCluster(go.transform);
+        go.AddComponent<ResourceNode>().Init(Res.Crystal, 3, zone, vis, 0.8f, false);
+    }
+
+    void BuildFrozen()
+    {
+        const int Z = 3;
+        // research station in the middle
+        Models.Dome(Root, new Vector3(9, 0, 252), 7f);
+        Models.Dome(Root, new Vector3(16, 0, 244), 5f);
+        Models.Dish(Root, new Vector3(20, 0, 256));
+        Models.Container(Root, new Vector3(4, 0, 244), 90, Art.Hex("#C0504D"));
+        Models.Container(Root, new Vector3(-8, 0, 262), 10, Art.Hex("#4F81BD"));
+        Models.Container(Root, new Vector3(-12, 0, 230), 70, Art.Hex("#E0B040"));
+        foreach (var p in new[] { new Vector3(9, 0, 252), new Vector3(16, 0, 244), new Vector3(20, 0, 256), new Vector3(4, 0, 244), new Vector3(-8, 0, 262), new Vector3(-12, 0, 230) })
+            Mark(p, 4f);
+        Mark(new Vector3(-18, 0, 248), 2.5f);
+        Mark(new Vector3(12, 0, 247), 2f);
+        DayNight.NightLights.Add(Art.PointLight(Models.LampPost(Root, new Vector3(5, 0, 249)), new Vector3(0, 2.6f, 0), Art.Hex("#BFE3FF"), 10, 2));
+
+        for (int i = 0; i < 18; i++) Node(Z, Res.Wood, 10, 0.6f, t => Models.SnowPine(t));
+        for (int i = 0; i < 10; i++) Node(Z, Res.Stone, 8, 0.9f, t => Models.SnowRock(t));
+        for (int i = 0; i < 10; i++) Node(Z, Res.Scrap, 7, 0.9f, t => Models.ScrapPile(t));
+        for (int i = 0; i < 5; i++) Node(Z, Res.Fiber, 6, 0.5f, t => Models.FiberBush(t));
+        for (int i = 0; i < 4; i++) if (TryPlace(Z, 0.8f, out var cp)) CrystalNode(cp, Z);
+        Scatter(Z, 18, 1f, p => Models.SnowPile(Root, p, R(0.8f, 1.8f)));
+        Crate(new Vector3(-25, 0, 270));
+        Crate(new Vector3(26, 0, 226));
+    }
+
+    void BuildHollow()
+    {
+        const int Z = 4;
+        // the heart's arena
+        Mark(HeartCenter, 10f);
+        var arena = Art.Node("HeartArena", Root, HeartCenter);
+        Art.P(PrimitiveType.Cylinder, arena, new Vector3(0, 0.02f, 0), new Vector3(18, 0.03f, 18), Art.Hex("#2E2438"));
+        for (int i = 0; i < 10; i++)
+        {
+            float a = i * 36f * Mathf.Deg2Rad;
+            var t = Art.Node("ArenaSpire", arena, new Vector3(Mathf.Sin(a) * 10.5f, 0, Mathf.Cos(a) * 10.5f));
+            t.localScale = Vector3.one * R(1.2f, 1.8f);
+            Models.Spire(t, true, i % 3 == 0);
+        }
+        Art.P(PrimitiveType.Cylinder, arena, new Vector3(0, 0.3f, 0), new Vector3(5, 0.3f, 5), Art.Hex("#3E3550"), true);
+        spots["heart"] = HeartCenter;
+
+        // overgrown hospital
+        Models.Hospital(Root, new Vector3(-17, 0, 302));
+        Mark(new Vector3(-17, 0, 302), 7f);
+        Models.Car(Root, new Vector3(-9, 0, 296), 120, Color.white);
+        Mark(new Vector3(-9, 0, 296), 2f);
+        Mark(new Vector3(9, 0, 312), 2f);
+
+        Scatter(Z, 12, 1.5f, p => { var t = Art.Node("Spire", Root, p); t.localScale = Vector3.one * R(0.8f, 1.5f); Models.Spire(t, true, false); });
+        for (int i = 0; i < 12; i++) if (TryPlace(Z, 0.8f, out var cp)) CrystalNode(cp, Z);
+        for (int i = 0; i < 7; i++) Node(Z, Res.Wood, 6, 0.5f, t => Models.DeadTree(t));
+        for (int i = 0; i < 8; i++) Node(Z, Res.Stone, 8, 0.9f, t => Models.Rock(t));
+        for (int i = 0; i < 8; i++) Node(Z, Res.Scrap, 7, 0.9f, t => Models.ScrapPile(t));
+        for (int i = 0; i < 4; i++) Node(Z, Res.Fiber, 5, 0.5f, t => Models.FiberBush(t));
+        Crate(new Vector3(24, 0, 300));
     }
 
     void Crate(Vector3 p)
@@ -347,32 +489,59 @@ public class World : MonoBehaviour
 
     void BuildGates()
     {
-        // gate into the forest: fallen trees
+        // gate into the forest: fallen trees, guarded by the Alpha Wolf
         var g1 = Art.Node("Gate Forest", Root, new Vector3(0, 0, ZoneLen));
         var b1 = Art.Node("blocker", g1, Vector3.zero);
         for (int i = -3; i <= 3; i++) Models.Log(b1, new Vector3(i * 9.5f, 0, R(-0.5f, 0.5f)), R(-10, 10), 10f);
         Models.Log(b1, new Vector3(0, 0.6f, 0), 10, 8f);
         b1.gameObject.AddComponent<BoxCollider>().size = new Vector3(HalfW * 2, 4, 2);
-        MakeGate(g1, b1, 1, 10, "Fallen trees block the road. Help out around camp first.", "Chop through the fallen trees");
+        MakeGate(g1, b1, 1, 10, "Fallen trees block the road. Help out around camp first.", "Chop through the fallen trees", EnemyKind.AlphaWolf);
 
-        // gate into the city: rubble + crashed bus
+        // gate into the city: rubble + crashed bus, guarded by Brick
         var g2 = Art.Node("Gate City", Root, new Vector3(0, 0, ZoneLen * 2));
         var b2 = Art.Node("blocker", g2, Vector3.zero);
         for (int i = -6; i <= 6; i++) Models.Rubble(b2, new Vector3(i * 5f, 0, R(-1, 1)), rng);
         Models.Car(b2, new Vector3(-2, 0, 0), 90, Art.Hex("#E0B040"));
         Models.Car(b2, new Vector3(2, 0, 0.3f), 95, Art.Hex("#E0B040"));
         b2.gameObject.AddComponent<BoxCollider>().size = new Vector3(HalfW * 2, 4, 2.5f);
-        MakeGate(g2, b2, 2, 18, "A wall of rubble. Maybe a radio can find another way...", "Clear the rubble (Rook shows you the weak spot)");
+        MakeGate(g2, b2, 2, 18, "A wall of rubble. Maybe a radio can find another way...", "Clear the rubble (Rook shows you the weak spot)", EnemyKind.RaiderBoss);
     }
 
-    void MakeGate(Transform t, Transform blocker, int index, int quest, string blocked, string open)
+    void BuildNorthGates()
+    {
+        // city -> frozen station: a wall of crystal
+        var g3 = Art.Node("Gate Frozen", Root, new Vector3(0, 0, ZoneLen * 3));
+        var b3 = Art.Node("blocker", g3, Vector3.zero);
+        for (int i = -10; i <= 10; i++)
+        {
+            var t = Art.Node("pillar", b3, new Vector3(i * 3.1f, 0, R(-0.6f, 0.6f)));
+            t.localScale = Vector3.one * R(0.7f, 1.1f);
+            Models.Spire(t, false, false);
+        }
+        Art.PointLight(b3, new Vector3(0, 2, -2), Models.Crystal, 14, 2);
+        b3.gameObject.AddComponent<BoxCollider>().size = new Vector3(HalfW * 2, 5, 2.5f);
+        MakeGate(g3, b3, 3, QuestManager.NorthPassStep, "A wall of living crystal. Ada might know how to get through.", "Shatter the crystal wall", EnemyKind.CrystalBrute);
+
+        // frozen station -> hollow: ice wall
+        var g4 = Art.Node("Gate Hollow", Root, new Vector3(0, 0, ZoneLen * 4));
+        var b4 = Art.Node("blocker", g4, Vector3.zero);
+        for (int i = -11; i <= 11; i++)
+            Art.P(PrimitiveType.Cube, b4, new Vector3(i * 2.9f, R(0.8f, 1.4f), R(-0.5f, 0.5f)), new Vector3(2.8f, R(1.8f, 3.2f), 1.8f), new Vector3(R(-5, 5), R(-10, 10), R(-5, 5)), Models.Ice);
+        b4.gameObject.AddComponent<BoxCollider>().size = new Vector3(HalfW * 2, 5, 2.5f);
+        var gate = MakeGate(g4, b4, 4, QuestManager.HollowGateStep, "Solid ice. Dr. Ilse says a Crystal Lantern can melt a path.", "Melt a path with the Crystal Lantern", EnemyKind.FrostStalker);
+        gate.extraReq = () => G.Has(Item.CrystalLantern);
+        gate.extraReqText = "You need a Crystal Lantern (crafted at the Lab)";
+    }
+
+    ZoneGate MakeGate(Transform t, Transform blocker, int index, int quest, string blocked, string open, EnemyKind boss)
     {
         var gate = Art.Node("GateInteract", t, new Vector3(0, 0, -2f)).gameObject.AddComponent<ZoneGate>();
         gate.index = index; gate.requiredQuest = quest; gate.blockedText = blocked; gate.openText = open;
-        gate.blocker = blocker.gameObject; gate.range = 5f;
+        gate.blocker = blocker.gameObject; gate.range = 5f; gate.boss = boss;
         gate.Refresh();
         gates.Add(gate);
         spots["gate" + index] = gate.transform.position;
+        return gate;
     }
 
     // survivors -----------------------------------------------------------
@@ -404,8 +573,10 @@ public class World : MonoBehaviour
         var s = go.AddComponent<Survivor>();
         s.id = id; s.displayName = name; s.special = special; s.stationId = stationId; s.intro = intro; s.taskText = task;
         s.taskMet = met; s.taskPay = pay; s.foundPos = pos;
-        if (special) s.station = id == "rook" ? StationType.Gunsmith : StationType.Workshop;
-        s.BuildModel(Models.Character(go.transform, Models.Skins[skin % Models.Skins.Length], Models.Shirts[shirt % Models.Shirts.Length],
+        if (special) s.station = id == "rook" ? StationType.Gunsmith : id == "ilse" ? StationType.Lab : StationType.Workshop;
+        s.shirtColor = Models.Shirts[shirt % Models.Shirts.Length];
+        s.skinColor = Models.Skins[skin % Models.Skins.Length];
+        s.BuildModel(Models.Character(go.transform, s.skinColor, s.shirtColor,
             Models.Pants[pants % Models.Pants.Length], Models.Hairs[hair % Models.Hairs.Length]));
         survivors[id] = s;
         G.survivors.Add(s);
@@ -418,8 +589,12 @@ public class World : MonoBehaviour
         go.transform.SetParent(Root);
         go.transform.position = BaseCenter + new Vector3(Random.Range(-3f, 3f), 0, Random.Range(-3f, 3f));
         var s = go.AddComponent<Survivor>();
-        s.id = id; s.displayName = "Robot #" + id.Substring(5); s.robot = true; s.foundPos = go.transform.position;
-        s.BuildModel(Models.Robot(go.transform));
+        s.id = id; s.robot = true; s.foundPos = go.transform.position;
+        int role = G.GetSurvivor(id).role;
+        s.displayName = GameManager.RobotNames[Mathf.Clamp(role, 0, 2)] + " #" + id.Substring(5);
+        s.shirtColor = new Color(0.62f, 0.7f, 0.78f);
+        s.skinColor = new Color(0.36f, 0.95f, 1f);
+        s.BuildModel(Models.Robot(go.transform, role));
         survivors[id] = s;
         G.survivors.Add(s);
         s.PlaceFromSave();
@@ -436,6 +611,19 @@ public class World : MonoBehaviour
             "It isn't a mineral.\nThe crystal reacts to heat, to sound... to us. It is ALIVE, and it is spreading out from the crater.\nThe meteor wasn't the disaster. What it carried is.\nIf anyone finds this: don't let it reach the forest.");
     }
 
+    void BuildNorthStory()
+    {
+        AddSurvivor("ilse", "Dr. Ilse", new Vector3(-18, 0, 248), true, "lab", 1, 0, 4, 0,
+            new[] { "You... you read my logs? Then you know what's in that crater.", "I haven't had a warm meal in weeks. Cook me something and I'll tell you how to stop it." },
+            "Bring 3 Cooked Meat", () => G.S.items[(int)Item.CookedMeat] >= 3, () => G.S.items[(int)Item.CookedMeat] -= 3);
+        Note("note4", "Research log #7", new Vector3(12, 0, 247),
+            "The fragments in the city are only roots.\nThe core - we call it the Heart - burrowed north into the old hospital grounds. Everything the crystal touches, it listens through.\nIt feeds on warmth. That's why it froze this station solid.\nA lantern made of tuned crystal can quiet it long enough to get close.");
+        Note("note5", "Research log #9 (final)", new Vector3(9, 0, 312),
+            "If the Heart breaks, the network goes dark. The crystals will stop growing.\nThe mutated animals might even recover. People too, maybe.\nI'm out of time. Whoever finds this - finish it.\n- Ilse");
+        QuestPickup("locket", "Mara's locket", new Vector3(-24, 0, 40));
+        QuestPickup("stash", "Raider stash", new Vector3(22, 0, 152));
+    }
+
     void Note(string id, string title, Vector3 pos, string body)
     {
         var t = Art.Node("Note " + id, Root, pos);
@@ -445,6 +633,18 @@ public class World : MonoBehaviour
         var n = t.gameObject.AddComponent<NotePickup>();
         n.id = id; n.title = title; n.body = body; n.range = 2.4f;
         spots[id] = pos;
+    }
+
+    void QuestPickup(string id, string title, Vector3 pos)
+    {
+        var t = Art.Node("QuestItem " + id, Root, pos);
+        var vis = Art.Node("vis", t, new Vector3(0, 0.6f, 0));
+        Art.P(PrimitiveType.Sphere, vis, Vector3.zero, Vector3.one * 0.35f, Models.GoldC, false, 1.2f);
+        Art.P(PrimitiveType.Cube, vis, Vector3.zero, new Vector3(0.5f, 0.06f, 0.06f), new Vector3(0, 0, 45), Color.white, false, 1.5f);
+        Art.PointLight(t, new Vector3(0, 1, 0), Models.GoldC, 4, 1.5f);
+        var q = t.gameObject.AddComponent<QuestItem>();
+        q.id = id; q.title = title; q.range = 2.4f;
+        spots["pick_" + id] = pos;
     }
 
     // runtime spawns ------------------------------------------------------
@@ -460,20 +660,57 @@ public class World : MonoBehaviour
 
     public bool CanPlaceDecor(Vector3 p) => InBase(p, -1.5f) && (p - BaseCenter).magnitude > 2.5f;
 
-    public void SpawnDecor(int type, Vector3 p, float rot, bool save)
+    public bool DecorUnlocked(int type, out string why)
     {
-        switch (type)
+        why = null;
+        var b = Data.DecorNeedsBuilding[type];
+        if (b == null) return true;
+        if (G.BLevel(b) >= Data.DecorNeedsLevel[type]) return true;
+        why = $"Needs {Data.Buildings[b].title} level {Data.DecorNeedsLevel[type]}";
+        return false;
+    }
+
+    public void PlaceDecor(int type, Vector3 p, float rot)
+    {
+        var d = new DecorSave { type = type, x = p.x, z = p.z, rot = rot };
+        G.S.decor.Add(d);
+        SpawnDecor(d, true);
+    }
+
+    void SpawnDecor(DecorSave d, bool fresh)
+    {
+        var p = new Vector3(d.x, 0, d.z);
+        Transform t = null;
+        switch (d.type)
         {
             case 0:
                 var fire = Art.Node("Fire", Root, p);
                 fire.gameObject.AddComponent<Campfire>().fireLight = Models.Campfire(fire, Vector3.zero);
                 break;
-            case 1: Models.Fence(Root, p, rot); break;
+            case 1: t = Models.Fence(Root, p, d.rot); break;
             case 2: DayNight.NightLights.Add(Art.PointLight(Models.LampPost(Root, p), new Vector3(0, 2.6f, 0), Art.Hex("#FFE0A0"), 10, 2)); break;
             case 3: Models.Planter(Root, p); break;
-            case 4: Models.Bench(Root, p, rot); break;
+            case 4: Models.Bench(Root, p, d.rot); break;
+            case 5: t = Models.WallSegment(Root, p, d.rot); break;
+            case 6: Models.Spikes(Root, p).gameObject.AddComponent<SpikeTrap>(); break;
+            case 7:
+                var head = Models.Turret(Root, p, out var tr);
+                tr.gameObject.AddComponent<Turret>().head = head;
+                break;
         }
-        if (save) G.S.decor.Add(new DecorSave { type = type, x = p.x, z = p.z, rot = rot });
+        if (t != null)
+        {
+            var b = t.gameObject.AddComponent<Barrier>();
+            b.save = d;
+            b.maxHp = b.hp = d.type == 5 ? 160 : 50;
+            b.halfLen = 1.1f;
+        }
+        if (fresh) Fx.Burst(p + Vector3.up * 0.3f, new Color(0.8f, 0.7f, 0.5f), 14, 3f);
+    }
+
+    public Enemy SpawnBoss(EnemyKind k, Vector3 pos)
+    {
+        return Enemy.Spawn(k, pos, ZoneAt(pos.z), false);
     }
 }
 
@@ -491,6 +728,7 @@ public class ZoneManager : MonoBehaviour
         Current = z;
         if (first) return;
         g.Toast("Entering the " + World.ZoneNames[z]);
+        g.S.AddStat("zone_" + z);
         g.ads.Interstitial();
     }
 }

@@ -14,7 +14,7 @@ public class Player : MonoBehaviour
     Models.Rig rig;
     GameObject held;
     string heldKey = "";
-    float vy, attackCd, gatherTimer, swing, deadTimer, animT;
+    float vy, attackCd, gatherTimer, swing, deadTimer, animT, hurtT, recoil, lean;
 
     GameManager G => GameManager.I;
     public Item Weapon => (Item)G.S.weapon;
@@ -68,7 +68,7 @@ public class Player : MonoBehaviour
             if (GameInput.InteractDown && focusInteract != null) focusInteract.Interact(this);
             if (GameInput.WeaponNextDown) CycleWeapon();
             if (GameInput.HealDown) UseHeal();
-            for (int i = 0; i < 5; i++) if (GameInput.Down(KeyCode.Alpha1 + i)) SelectWeapon(Data.Weapons[i]);
+            for (int i = 0; i < Data.Weapons.Length; i++) if (GameInput.Down(KeyCode.Alpha1 + i)) SelectWeapon(Data.Weapons[i]);
 
             bool overUI = !GameInput.UsingTouch && G.hud.PointerOverUI(GameInput.MousePos);
             bool attack = GameInput.AttackHeld && !overUI;
@@ -177,8 +177,9 @@ public class Player : MonoBehaviour
         {
             if (G.S.items[(int)w.ammo] <= 0) { G.hud.ToastOnce($"Out of {Data.Name(w.ammo)}! Rook can make more."); return; }
             G.S.items[(int)w.ammo]--;
-            Color c = w.ammo == Item.Arrow ? Art.Hex("#E8D8B0") : Art.Hex("#FFD24A");
-            Projectile.Spawn(transform.position + Vector3.up * 0.9f + aimDir * 0.7f, aimDir, w.projSpeed, w.dmg, w.range, c);
+            Color c = w.ammo == Item.Arrow ? Art.Hex("#E8D8B0") : w.ammo == Item.CrystalCell ? Models.Crystal : Art.Hex("#FFD24A");
+            Projectile.Spawn(transform.position + Vector3.up * 0.9f + aimDir * 0.7f, aimDir, w.projSpeed, w.dmg, w.range, c, w.crystal);
+            recoil = 1f;
             Sfx.Play(Sfx.Shoot, 0.45f);
             return;
         }
@@ -232,7 +233,8 @@ public class Player : MonoBehaviour
     {
         if (dead || G.Blocked) return;
         health -= dmg;
-        G.cam.Shake(0.15f);
+        hurtT = 1f;
+        G.cam.Shake(Settings.Shake ? 0.15f : 0f);
         G.hud.Hurt();
         Sfx.Play(Sfx.Hurt, 0.5f);
         G.hud.Popup(transform.position, "-" + Mathf.RoundToInt(dmg), new Color(1f, 0.3f, 0.3f));
@@ -274,16 +276,32 @@ public class Player : MonoBehaviour
     {
         bool moving = move.sqrMagnitude > 0.01f;
         Vector3 face = gathering || !moving || GameInput.AttackHeld || !GameInput.UsingTouch ? aimDir : move;
+        lean = Mathf.Lerp(lean, moving ? 7f : 0f, 10f * dt);
+        hurtT = Mathf.Max(0, hurtT - dt * 4f);
+        recoil = Mathf.Max(0, recoil - dt * 6f);
         if (face.sqrMagnitude > 0.001f)
-            rig.root.rotation = Quaternion.Slerp(rig.root.rotation, Quaternion.LookRotation(face), 15f * dt);
+        {
+            var yaw = Quaternion.Slerp(Quaternion.Euler(0, rig.root.eulerAngles.y, 0), Quaternion.LookRotation(face), 15f * dt);
+            rig.root.rotation = yaw * Quaternion.Euler(lean - hurtT * 14f - recoil * 6f, 0, 0);
+        }
 
         float sw = moving ? Mathf.Sin(animT * 12f) * 35f : 0f;
         rig.legL.localEulerAngles = new Vector3(sw, 0, 0);
         rig.legR.localEulerAngles = new Vector3(-sw, 0, 0);
-        rig.armL.localEulerAngles = new Vector3(-sw, 0, 0);
-        swing = Mathf.Max(0, swing - dt * 4f);
-        float arm = swing > 0 ? -150f * swing + 20f : (Weapon != Item.None && !gathering ? -70f : sw);
+        rig.armL.localEulerAngles = new Vector3(-sw * 0.8f, 0, moving ? 0 : -4f);
+        swing = Mathf.Max(0, swing - dt * 3.5f);
+        float arm;
+        if (swing > 0)
+        {
+            // wind up, then a fast eased strike
+            float ph = 1f - swing;
+            if (ph < 0.25f) arm = Mathf.Lerp(-40f, -165f, ph / 0.25f);
+            else { float k = (ph - 0.25f) / 0.75f; k = 1f - (1f - k) * (1f - k) * (1f - k); arm = Mathf.Lerp(-165f, 25f, k); }
+        }
+        else arm = Weapon != Item.None && !gathering ? -70f - recoil * 25f : sw * 0.8f;
         rig.armR.localEulerAngles = new Vector3(arm, 0, 0);
+        float breathe = moving ? 1f : 1f + Mathf.Sin(animT * 2.2f) * 0.015f;
+        rig.body.localScale = new Vector3(0.62f, 0.56f * breathe, 0.4f);
         rig.root.localPosition = new Vector3(0, moving ? Mathf.Abs(Mathf.Sin(animT * 12f)) * 0.07f : 0, 0);
 
         // what's in our hand

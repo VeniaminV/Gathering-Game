@@ -1,0 +1,173 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+public class SideQuest
+{
+    public string id, giver, title, offer, thanks, rewardText, requires, pickup, statKey;
+    public int statNeed;
+    public Func<bool> ready;      // extra completion check (items in hand etc.)
+    public Func<string> progress; // optional custom progress text
+    public Action consume, reward;
+}
+
+// personal quests each survivor gives once they live at your camp
+public class SideQuests : MonoBehaviour
+{
+    public readonly List<SideQuest> all = new List<SideQuest>();
+    GameManager G => GameManager.I;
+    SaveData S => G.S; // property, not a captured local: survives new game / save import
+
+    void Awake()
+    {
+        Add(new SideQuest
+        {
+            id = "mara_locket", giver = "mara", title = "Mara's Locket",
+            offer = "My sister gave me a locket before she left. I dropped it in the ruined houses on the west side when the wolves chased me...",
+            thanks = "You found it! I can't... thank you. I'll work twice as hard, I promise.",
+            pickup = "locket", rewardText = "Mara gathers 50% faster, +30 gold",
+            reward = () => { G.SetFlag("bonus_mara"); S.coins += 30; }
+        });
+        Add(new SideQuest
+        {
+            id = "mara_garden", giver = "mara", title = "A Garden for Mara", requires = "mara_locket",
+            offer = "This camp needs some color. Could you put down a flower planter? (Build menu)",
+            thanks = "Look at that! Our camp finally feels like home.",
+            statKey = "decor_3", statNeed = 1, rewardText = "2 Medkits, +20 gold",
+            reward = () => { S.items[(int)Item.Medkit] += 2; S.coins += 20; }
+        });
+        Add(new SideQuest
+        {
+            id = "tobi_wolves", giver = "tobi", title = "Wolf Trouble",
+            offer = "The wolf packs keep getting bolder. Thin them out a bit - six should do.",
+            thanks = "The woods are quieter already. Here, take these.",
+            statKey = "kill_Wolf", statNeed = 6, rewardText = "Tobi gathers 50% faster, 20 Arrows",
+            reward = () => { G.SetFlag("bonus_tobi"); S.items[(int)Item.Arrow] += 20; }
+        });
+        Add(new SideQuest
+        {
+            id = "tobi_feast", giver = "tobi", title = "Hunter's Feast", requires = "tobi_wolves",
+            offer = "I haven't had a proper meal in two winters. Cook me 3 pieces of meat?",
+            thanks = "Best thing I've eaten since... ever. Thanks, boss.",
+            ready = () => S.items[(int)Item.CookedMeat] >= 3, progress = () => $"{Mathf.Min(3, S.items[(int)Item.CookedMeat])}/3 Cooked Meat",
+            consume = () => S.items[(int)Item.CookedMeat] -= 3, rewardText = "2 Hearty Stew, +40 gold",
+            reward = () => { S.items[(int)Item.Stew] += 2; S.coins += 40; }
+        });
+        Add(new SideQuest
+        {
+            id = "rook_parts", giver = "rook", title = "Spare Parts",
+            offer = "My stand is held together with hope. Bring me 25 scrap and I'll make it proper.",
+            thanks = "Now THAT'S a workshop. Pistols are on the menu, friend.",
+            ready = () => G.Total(Res.Scrap) >= 25, progress = () => $"{Mathf.Min(25, G.Total(Res.Scrap))}/25 Scrap",
+            consume = () => G.Pay(Data.C(scrap: 25)), rewardText = "Free Gunsmith upgrade, 20 Bullets",
+            reward = () => { if (G.BLevel("gunsmith") < 2) S.Set(S.levels, "gunsmith", 2); G.world.RefreshBuilding("gunsmith"); S.items[(int)Item.Bullet] += 20; }
+        });
+        Add(new SideQuest
+        {
+            id = "ada_samples", giver = "ada", title = "Crystal Samples",
+            offer = "I need clean samples to study. 10 crystals - and please don't lick them.",
+            thanks = "Fascinating... they resonate at the same frequency. They really are one organism.",
+            ready = () => G.Total(Res.Crystal) >= 10, progress = () => $"{Mathf.Min(10, G.Total(Res.Crystal))}/10 Crystal",
+            consume = () => G.Pay(Data.C(crystal: 10)), rewardText = "2 Medkits, +60 gold",
+            reward = () => { S.items[(int)Item.Medkit] += 2; S.coins += 60; }
+        });
+        Add(new SideQuest
+        {
+            id = "lena_stash", giver = "lena", title = "The Raider Stash",
+            offer = "The raiders hid what they took from me near the east side of the city. Get it back?",
+            thanks = "My list! My tins! Oh, I could hug you. I'm working double shifts from now on.",
+            pickup = "stash", rewardText = "Lena gathers 50% faster, 5 Canned Food, +40 gold",
+            reward = () => { G.SetFlag("bonus_lena"); S.items[(int)Item.CannedFood] += 5; S.coins += 40; }
+        });
+        Add(new SideQuest
+        {
+            id = "ilse_warm", giver = "ilse", title = "Warm Hands",
+            offer = "I've been cold for a year. Two bowls of hearty stew and I'll share my best recipe.",
+            thanks = "Warmth... I'd forgotten. Here - my tonic formula, and some cells for your rifle.",
+            ready = () => S.items[(int)Item.Stew] >= 2, progress = () => $"{Mathf.Min(2, S.items[(int)Item.Stew])}/2 Hearty Stew",
+            consume = () => S.items[(int)Item.Stew] -= 2, rewardText = "2 Crystal Tonics, 15 Crystal Cells",
+            reward = () => { S.items[(int)Item.Tonic] += 2; S.items[(int)Item.CrystalCell] += 15; }
+        });
+    }
+
+    void Add(SideQuest q) { all.Add(q); }
+
+    public bool IsOn(SideQuest q) => G.HasFlag("sq_on_" + q.id) && !IsDone(q);
+    public bool IsDone(SideQuest q) => G.HasFlag("sq_done_" + q.id);
+    public int DoneCount { get { int n = 0; foreach (var q in all) if (IsDone(q)) n++; return n; } }
+
+    public bool CanOffer(SideQuest q)
+    {
+        var s = G.world.SurvivorById(q.giver);
+        if (s == null || !s.Recruited || G.HasFlag("sq_on_" + q.id)) return false;
+        return string.IsNullOrEmpty(q.requires) || G.HasFlag("sq_done_" + q.requires);
+    }
+
+    public void Accept(SideQuest q)
+    {
+        G.SetFlag("sq_on_" + q.id);
+        if (q.statKey != null) G.S.Set(G.S.marks, "sq_" + q.id, G.S.Stat(q.statKey));
+        G.Toast("New side quest: " + q.title);
+        Sfx.Play(Sfx.Click);
+    }
+
+    public int StatProgress(SideQuest q) => q.statKey == null ? 0 : Mathf.Max(0, G.S.Stat(q.statKey) - G.S.Get(G.S.marks, "sq_" + q.id));
+
+    public bool Ready(SideQuest q)
+    {
+        if (!IsOn(q)) return false;
+        if (q.pickup != null && !G.HasFlag("pick_" + q.pickup)) return false;
+        if (q.statKey != null && StatProgress(q) < q.statNeed) return false;
+        return q.ready == null || q.ready();
+    }
+
+    public string Progress(SideQuest q)
+    {
+        if (q.progress != null) return q.progress();
+        if (q.pickup != null) return G.HasFlag("pick_" + q.pickup) ? "Found it - return to " + Giver(q) : "Find it";
+        if (q.statKey != null) return $"{Mathf.Min(q.statNeed, StatProgress(q))}/{q.statNeed}";
+        return "";
+    }
+
+    public string Giver(SideQuest q) { var s = G.world.SurvivorById(q.giver); return s != null ? s.displayName : q.giver; }
+
+    public void TurnIn(SideQuest q)
+    {
+        if (!Ready(q)) return;
+        q.consume?.Invoke();
+        q.reward?.Invoke();
+        G.SetFlag("sq_done_" + q.id);
+        G.S.AddStat("sidequests");
+        G.Toast($"Side quest complete: {q.title}!");
+        Sfx.Play(Sfx.Quest, 0.8f);
+        Fx.Burst(G.player.transform.position + Vector3.up, Models.GoldC, 20, 4f);
+    }
+
+    public bool WantsPickup(string pickupId)
+    {
+        if (G.HasFlag("pick_" + pickupId)) return false;
+        foreach (var q in all) if (q.pickup == pickupId && IsOn(q)) return true;
+        return false;
+    }
+
+    public List<SideQuest> Active()
+    {
+        var list = new List<SideQuest>();
+        foreach (var q in all) if (IsOn(q)) list.Add(q);
+        return list;
+    }
+
+    public List<SideQuest> ForGiver(string id)
+    {
+        var list = new List<SideQuest>();
+        foreach (var q in all) if (q.giver == id && (IsOn(q) || CanOffer(q))) list.Add(q);
+        return list;
+    }
+
+    public Vector3? Target(SideQuest q)
+    {
+        if (q.pickup != null && !G.HasFlag("pick_" + q.pickup)) return G.world.Spot("pick_" + q.pickup);
+        if (Ready(q)) { var s = G.world.SurvivorById(q.giver); if (s != null) return s.transform.position; }
+        return null;
+    }
+}

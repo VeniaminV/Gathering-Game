@@ -10,6 +10,7 @@ public class Fx : MonoBehaviour
     {
         var g = GameManager.I;
         if (g == null || g.world == null || g.world.Root == null) return;
+        n = Mathf.Max(1, Mathf.RoundToInt(n * Settings.ParticleMult));
         for (int i = 0; i < n; i++)
         {
             float sz = Random.Range(0.08f, 0.2f);

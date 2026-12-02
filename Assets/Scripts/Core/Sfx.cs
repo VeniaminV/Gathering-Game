@@ -81,6 +81,6 @@ public static class Sfx
     {
         if (src == null || c == null || Muted) return;
         src.pitch = 1f + UnityEngine.Random.Range(-0.07f, 0.07f);
-        src.PlayOneShot(c, vol);
+        src.PlayOneShot(c, vol * Settings.SfxVol);
     }
 }

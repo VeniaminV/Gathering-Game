@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 
 // basic survivors = workers you assign to a resource. special survivors run a station at your base.
+// robots: role 0 = worker, 1 = hauler (follows you, beams loot home), 2 = guard (patrols camp, shoots raiders)
 // state: 0 = not recruited yet, 1 = recruited, 2 = (special only) moved into their station
 public class Survivor : Interactable
 {
@@ -12,15 +13,18 @@ public class Survivor : Interactable
     public Func<bool> taskMet;
     public Action taskPay;
     public Vector3 foundPos;
+    public Color shirtColor, skinColor;
 
     Models.Rig rig;
     ResourceNode target;
-    float retarget, prodAcc, animT;
-    bool working;
+    float retarget, prodAcc, animT, actionCd, sitBlend;
+    bool working, sitting;
 
     public SurvivorSave Save => G.GetSurvivor(id);
     public bool Recruited => Save.state >= 1;
-    public bool IsWorker => !special && Recruited;
+    public int Role => robot ? Save.role : 0;
+    public bool IsWorker => !special && Recruited && Role == 0;
+    public bool Bonus => G.HasFlag("bonus_" + id);
 
     public override string Prompt
     {
@@ -28,7 +32,8 @@ public class Survivor : Interactable
         {
             var s = Save;
             if (s.state == 0) return $"Talk to {displayName}";
-            if (special) return s.state == 1 ? $"Talk to {displayName}" : $"Trade with {displayName}";
+            if (special) return s.state == 1 ? $"Talk to {displayName}" : $"Talk / trade with {displayName}";
+            if (robot && Role != 0) return displayName;
             return $"Manage {displayName}";
         }
     }
@@ -47,12 +52,23 @@ public class Survivor : Interactable
         else transform.position = foundPos;
     }
 
+    int Hash => Mathf.Abs((id ?? "x").GetHashCode());
+
     Vector3 HomeSpot
     {
         get
         {
-            float a = (Mathf.Abs(id.GetHashCode()) % 360) * Mathf.Deg2Rad;
+            float a = (Hash % 360) * Mathf.Deg2Rad;
             return World.BaseCenter + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 5f;
+        }
+    }
+
+    Vector3 Seat
+    {
+        get
+        {
+            float a = (Hash % 12) * 30f * Mathf.Deg2Rad;
+            return World.BaseCenter + new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * 2.6f;
         }
     }
 
@@ -62,13 +78,15 @@ public class Survivor : Interactable
         if (!taskMet()) { G.Toast("You don't have that yet"); return false; }
         if (!special && !robot && G.UsedHousing >= G.HousingSlots)
         {
-            G.Toast("No room at camp! Rebuild a House first.");
+            G.Toast("No room at camp! Rebuild or upgrade a House first.");
             return false;
         }
         taskPay();
         Save.state = 1;
+        G.S.AddStat("recruited");
         G.Toast($"{displayName} joined your camp!");
         Sfx.Play(Sfx.Quest, 0.7f);
+        Fx.Burst(transform.position + Vector3.up, Models.GoldC, 16, 3f);
         if (special)
         {
             if (G.Built(stationId)) MoveToStation();
@@ -93,7 +111,7 @@ public class Survivor : Interactable
         G.Toast(res < 0 ? $"{displayName} is taking a break" : $"{displayName} will gather {Data.ResNames[res]}");
     }
 
-    public float RatePerMin(int res) => Data.WorkerRate[res] * G.WorkerMult * (robot ? 1.5f : 1f);
+    public float RatePerMin(int res) => Data.WorkerRate[res] * G.WorkerMult * (robot ? 1.5f : 1f) * (Bonus ? 1.5f : 1f);
 
     void Update()
     {
@@ -102,13 +120,21 @@ public class Survivor : Interactable
         float dt = G.Blocked ? 0 : Time.deltaTime;
         animT += dt;
         working = false;
+        sitting = false;
+        actionCd -= dt;
 
         if (special && s.state == 1 && G.Built(stationId)) MoveToStation();
 
         Vector3 vel = Vector3.zero;
-        if (IsWorker && s.assigned >= 0)
+        bool talking = G.hud.TalkingTo == this;
+        if (talking)
         {
-            // production (always ticks while you're playing)
+            Face(G.player.transform.position - transform.position);
+        }
+        else if (robot && Role == 1) vel = HaulerUpdate();
+        else if (robot && Role == 2) vel = GuardUpdate();
+        else if (IsWorker && s.assigned >= 0)
+        {
             prodAcc += RatePerMin(s.assigned) / 60f * Time.deltaTime;
             if (prodAcc >= 1f)
             {
@@ -117,25 +143,37 @@ public class Survivor : Interactable
                 G.AddStored((Res)s.assigned, n);
             }
 
-            // walk to the nearest node of that type and look busy
-            retarget -= dt;
-            if (target == null || !target.Active || retarget <= 0)
+            if (G.dayNight.IsNight && !robot) vel = GoSit();
+            else
             {
-                target = ResourceNode.Nearest(HomeSpot, (Res)s.assigned, G.S.zonesUnlocked - 1);
-                retarget = 10f;
-            }
-            if (target != null)
-            {
-                Vector3 to = target.transform.position - transform.position; to.y = 0;
-                float stop = target.radius + 1.0f;
-                if (to.magnitude > stop) vel = to.normalized * 3.5f;
-                else { working = true; Face(to); }
+                retarget -= dt;
+                if (target == null || !target.Active || retarget <= 0)
+                {
+                    target = ResourceNode.Nearest(HomeSpot, (Res)s.assigned, G.S.zonesUnlocked - 1);
+                    retarget = 10f;
+                }
+                if (target != null)
+                {
+                    Vector3 to = target.transform.position - transform.position; to.y = 0;
+                    float stop = target.radius + 1.0f;
+                    if (to.magnitude > stop) vel = to.normalized * 3.5f;
+                    else { working = true; Face(to); }
+                }
             }
         }
-        else if (IsWorker)
+        else if (IsWorker || (special && s.state == 2))
         {
-            Vector3 to = HomeSpot - transform.position; to.y = 0;
-            if (to.magnitude > 0.5f) vel = to.normalized * 3f;
+            if (G.dayNight.IsNight && !robot && !special) vel = GoSit();
+            else if (!special)
+            {
+                Vector3 to = HomeSpot - transform.position; to.y = 0;
+                if (to.magnitude > 0.5f) vel = to.normalized * 3f;
+            }
+            else
+            {
+                Vector3 to = G.player.transform.position - transform.position; to.y = 0;
+                if (to.magnitude < 6f) Face(to);
+            }
         }
         else
         {
@@ -149,24 +187,89 @@ public class Survivor : Interactable
             transform.position += vel * dt;
             Face(vel);
         }
-        Animate(vel.magnitude > 0.1f, dt);
+        sitBlend = Mathf.MoveTowards(sitBlend, sitting ? 1f : 0f, dt * 3f);
+        Animate(vel.magnitude > 0.1f, talking);
+    }
+
+    Vector3 GoSit()
+    {
+        Vector3 to = Seat - transform.position; to.y = 0;
+        if (to.magnitude > 0.3f) return to.normalized * 3.2f;
+        sitting = true;
+        Face(World.BaseCenter - transform.position);
+        return Vector3.zero;
+    }
+
+    Vector3 HaulerUpdate()
+    {
+        var p = G.player;
+        Vector3 behind = p.transform.position - p.aimDir * 2.2f + new Vector3(1.2f, 0, 0);
+        Vector3 to = behind - transform.position; to.y = 0;
+        if (to.magnitude > 25f) { transform.position = behind; return Vector3.zero; }
+        if (actionCd <= 0 && G.CarriedCount > 0 && !p.dead)
+        {
+            actionCd = 15f;
+            int beamed = 0;
+            for (int i = 0; i < Data.ResCount && beamed < 12; i++)
+            {
+                int n = Mathf.Min(G.S.carried[i], 12 - beamed);
+                G.S.carried[i] -= n;
+                G.S.stored[i] += n;
+                beamed += n;
+            }
+            if (beamed > 0)
+            {
+                G.S.AddStat("deposited", beamed);
+                G.hud.Popup(transform.position, $"Beamed {beamed} home", new Color(0.4f, 0.95f, 1f));
+                Fx.Burst(transform.position + Vector3.up, new Color(0.4f, 0.95f, 1f), 10, 3f);
+                Sfx.Play(Sfx.Coin, 0.35f);
+            }
+        }
+        if (to.magnitude < 1.2f) { Face(p.transform.position - transform.position); return Vector3.zero; }
+        return to.normalized * Mathf.Min(8f, to.magnitude * 2.5f);
+    }
+
+    Vector3 GuardUpdate()
+    {
+        var e = Enemy.NearestTo(transform.position, 14f);
+        if (e != null && World.InBase(e.transform.position, 12f))
+        {
+            Vector3 d = e.transform.position - transform.position; d.y = 0;
+            Face(d);
+            if (actionCd <= 0)
+            {
+                actionCd = 1.1f;
+                Projectile.Spawn(transform.position + Vector3.up * 1.05f + d.normalized * 0.6f, d.normalized, 30f, 14f, 16f, Art.Hex("#FF5A3C"));
+                Sfx.Play(Sfx.Shoot, 0.3f);
+            }
+            return d.magnitude > 7f ? d.normalized * 3f : Vector3.zero;
+        }
+        float a = animT * 0.25f + Hash % 6;
+        Vector3 post = World.BaseCenter + new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * 9f;
+        Vector3 to = post - transform.position; to.y = 0;
+        return to.magnitude > 0.4f ? to.normalized * 2.4f : Vector3.zero;
     }
 
     void Face(Vector3 dir)
     {
+        dir.y = 0;
         if (dir.sqrMagnitude < 0.001f) return;
         rig.root.rotation = Quaternion.Slerp(rig.root.rotation, Quaternion.LookRotation(dir), 8f * Time.deltaTime);
     }
 
-    void Animate(bool moving, float dt)
+    void Animate(bool moving, bool talking)
     {
         float sw = moving ? Mathf.Sin(animT * 10f) * 30f : 0f;
-        rig.legL.localEulerAngles = new Vector3(sw, 0, 0);
-        rig.legR.localEulerAngles = new Vector3(-sw, 0, 0);
-        rig.armL.localEulerAngles = new Vector3(-sw, 0, 0);
+        float sit = sitBlend;
+        rig.legL.localEulerAngles = new Vector3(Mathf.Lerp(sw, -80f, sit), 0, 0);
+        rig.legR.localEulerAngles = new Vector3(Mathf.Lerp(-sw, -80f, sit), 0, 0);
+        rig.armL.localEulerAngles = new Vector3(Mathf.Lerp(-sw, -30f, sit), 0, 0);
         if (working) rig.armR.localEulerAngles = new Vector3(-60 - Mathf.Abs(Mathf.Sin(animT * 6f)) * 70f, 0, 0);
+        else if (talking) rig.armR.localEulerAngles = new Vector3(-40 + Mathf.Sin(animT * 5f) * 15f, 0, 10);
         else if (Save.state == 0) rig.armR.localEulerAngles = new Vector3(0, 0, 140 + Mathf.Sin(animT * 6f) * 20f); // waving
-        else rig.armR.localEulerAngles = new Vector3(sw, 0, 0);
-        rig.root.localPosition = new Vector3(0, moving ? Mathf.Abs(Mathf.Sin(animT * 10f)) * 0.06f : 0, 0);
+        else rig.armR.localEulerAngles = new Vector3(Mathf.Lerp(sw, -30f, sit), 0, 0);
+        float bob = moving ? Mathf.Abs(Mathf.Sin(animT * 10f)) * 0.06f : Mathf.Sin(animT * 2f) * 0.012f;
+        if (talking && !robot && rig.head != null) rig.head.localPosition = new Vector3(0, 1.28f + Mathf.Abs(Mathf.Sin(animT * 9f)) * 0.03f, 0);
+        rig.root.localPosition = new Vector3(0, bob - 0.32f * sit, 0);
     }
 }

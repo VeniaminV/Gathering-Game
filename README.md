@@ -1,9 +1,9 @@
 # Survival Craft (working title)
 
 A cozy post-apocalyptic gathering + building game for mobile and Steam, made in Unity.
-A meteor brought a living alien crystal to Earth. You wake up alone in an overgrown suburb, gather, rebuild a camp, recruit survivors and slowly find out what happened.
+A meteor brought a living alien crystal to Earth. You wake up alone in an overgrown suburb, gather, rebuild a camp, recruit survivors and slowly find out what the crystal is.
 
-This repo is a **playable prototype of the demo** (3 zones, ~1-2 hours). Everything (world, characters, UI) is built from code out of simple shapes, so there are no scenes or prefabs to set up.
+This repo is a **playable prototype of the full story** (5 zones, a few hours). Everything (world, characters, UI, music) is built from code out of simple shapes, so there are no scenes or prefabs to set up.
 
 ## How to open and play
 
@@ -22,56 +22,71 @@ Progress saves automatically (every 20s and on quit). To start over: **Menu → 
 | Aim | mouse | right joystick |
 | Attack | left click | drag the right joystick |
 | Gather | hold Space, or click a tree/rock | hold the green Gather button |
-| Use / talk / rebuild | E | blue Use button |
-| Swap weapon | Q / mouse wheel / 1-5 | Swap button |
+| Use / talk / rebuild / upgrade | E | blue Use button |
+| Swap weapon | Q / mouse wheel / 1-6 | Swap button |
 | Heal (food, meds) | F | Heal button |
-| Bag, Build, Map, Shop, Menu | I, B, M, G, Esc | buttons in the top right |
+| Bag, Build, Map, Journal, Tasks, Shop, Menu | I, B, M, J, T, G, Esc | buttons in the top right |
 
-**F1** turns on touch controls in the editor so you can test the mobile layout with the mouse. Touch mode also turns on the placeholder ads. **H** hides the controls hint. Sound can be muted from the Menu.
+**F1** turns on touch controls in the editor so you can test the mobile layout with the mouse (touch mode also turns on the placeholder ads). **H** hides the controls hint.
 
-The HUD has a minimap (bottom-right), a weapon hotbar (click a slot or press 1-5), a quest card with a marker pointing where to go, and pop-up toasts. Sound effects are generated in code (`Core/Sfx.cs`), so there are no audio files to import; swap in real clips whenever you like.
+## What's in the game
 
-## What's in the demo
-
-- **3 zones** that unlock in story order: Overgrown Suburb → Whispering Forest → City Ruins. A permanent map with fast travel unlocks once you rebuild the Radio Mast.
-- **Gathering:** wood, stone, scrap, fiber, alien crystal, plus berries. The resource panel only shows what you've discovered. The backpack has a cap, so you drop resources off at the camp Stash (walking up to it auto-deposits). Better tools and higher skill levels make gathering faster.
-- **Base:** one main camp. Ruins get rebuilt (Workbench, 2 Houses, Gunsmith Stand, Workshop, Radio Mast), and decor is placed freely (campfire heals you, lamps light up at night, fences, planters, benches).
-- **Crafting** at stations. Simple items are instant; special items take real time, and gold coins skip the wait.
+- **5 zones** that unlock in story order: Overgrown Suburb → Whispering Forest → City Ruins → Frozen Research Station → Crystal Hollow. Each gate is guarded by a **boss** (Alpha Wolf, Brick the raider boss, Crystal Brute, Frost Stalker) and the story ends at the Crystal Heart. A map with fast travel unlocks once you rebuild the Radio Mast.
+- **Gathering:** wood, stone, scrap, fiber, crystal, plus berries and raw meat from animals. Only discovered resources show up. The backpack has a cap, so you drop things off at the Stash.
+- **Base:** one main camp. Ruins get rebuilt (Workbench, 2 Houses, Gunsmith Stand, Workshop, Radio Mast, Lab) and then **upgraded** to level 2-3 (walk up and press E). Upgrades unlock recipes, beds, faster crafting and longer offline gathering, and the buildings visibly grow.
+- **Build menu:** campfire, fences, lamps, planters, benches, plus **defenses** (walls, spike traps, turrets).
+- **Night raids:** every third night (after the forest opens) crystal-crazed mutants attack camp and try to steal from the Stash. Walls, traps, turrets and Guard Bots help. A clean defense pays out gold and crystal.
+- **Cooking:** raw meat → Cooked Meat, meat + berries → Hearty Stew at the campfire.
 - **Survivors:**
-  - Basic workers (Mara, Tobi, Lena): you do a small task to recruit them, they need a bed, then you assign them to any resource. Valuable resources come in slower. They keep gathering while you're offline, up to a cap, and you can upgrade or boost them.
-  - Special survivors (Rook the gunsmith, Ada the engineer): they wait where you found them until you build their station, then move in. Rook crafts ammo and trades. Ada builds Helper Robots, which work like extra workers.
-- **Combat:** fists, bat, bow, pistol and crystal blade. Bows and guns need ammo crafted by Rook. Melee is weak against mutants (except the crystal blade). Enemies are wolves, boars, raiders, mutated people and mutated boars. Nights are dangerous: more enemies, and mutants come out.
-- **Death:** you drop the resources you were carrying and half your ammo in a loot bag you can go back for. Tools and weapons are never lost.
-- **Story:** a 26-step main quest chain with a quest marker, survivor side quests, 3 found notes, and short intro and ending cutscenes.
-- **Monetization placeholders:**
-  - Gold coins, a test shop (coin packs, starter pack, ad-free pass, resource crates, worker boost, a cosmetic outfit).
-  - Forced ads on mobile only, on zone change (with a 3-minute cooldown) and after major story events.
-  - Rewarded ads (double offline earnings, worker boost, +10 gold).
-  - Nothing is real yet. See "Plugging in real ads/IAP" below.
+  - Basic workers (Mara, Tobi, Lena) gather any resource you assign them, also while you're offline (capped).
+  - Special survivors (Rook the gunsmith, Ada the engineer, Dr. Ilse the scientist) wait where you find them until you build their station.
+  - Ada builds **robots with jobs**: Helper (worker), Hauler (follows you and beams your backpack home), Guard (patrols camp and shoots).
+  - Each survivor has a **side-quest chain** with its own reward.
+- **Combat:** fists, bat, bow, pistol, crystal blade, crystal rifle. Ranged weapons need ammo. Melee is weak against mutants (except crystal weapons).
+- **Journal (J):** story progress and found notes, people bios, a bestiary, resource tips, achievements and side quests.
+- **Daily/weekly tasks + 7-day login calendar (T)** with gold rewards.
+- **27 achievements**, with Steam hookup ready (see below).
+- **Settings:** music/sound volume, graphics quality, UI size, screen shake, minimap, touch controls, and a save-transfer code to move progress between phone and PC.
+- **Music** composed in code with day, night, danger and eerie moods that crossfade, plus weather (snow up north, crystal motes in the Hollow, fireflies at night).
+
+## Adding real 3D art
+
+Every major prop can be swapped for a real model without touching code. Put a prefab at
+`Assets/Resources/SurvivalCraft/<key>.prefab` and it replaces the built-in shape version (keep the pivot at the base, about the same size).
+
+Keys: `RoundTree`, `PineTree`, `SnowPine`, `DeadTree`, `Rock`, `SnowRock`, `ScrapPile`, `FiberBush`, `BerryBush`, `CrystalCluster`, `RuinedHouse`, `Car`, `Building`, `Spire`, `Dome`, `Container`, `Hospital`.
+
+Good free sources for a matching low-poly style: Kenney, Quaternius and Synty (paid).
+
+## Ads, IAP, Steam and cloud save (what still needs your accounts)
+
+These run as **test versions** right now so the whole game is playable. Going live needs your own accounts and IDs:
+
+- **Ads** (`Core/Ads.cs`): placeholder ads with the real rules already in place (mobile only, zone-change cooldown, after big events, ad-free pass, rewarded ads). Next step: install the **Ads Mediation (LevelPlay)** package, make an app in the LevelPlay dashboard and swap in its App Key / ad unit IDs.
+- **In-app purchases** (`Core/Store.cs`): a test store with product IDs `coins_100`, `coins_550`, `coins_1200`, `starter_pack`, `ad_free`. Next step: install **Unity IAP 5**, create the same IDs in Google Play / App Store Connect, and set `TestMode = false`.
+- **Steam achievements** (`Gameplay/Achievements.cs`): install **Steamworks.NET** (`com.rlabrecque.steamworks.net`) and create achievements with the same IDs in Steamworks. The code turns on by itself once the package is there.
+- **Cloud save** (`Core/CloudSync.cs`): works today as a copy/paste save code. Unity Cloud Save can plug in later using the same save data.
 
 ## Code map (`Assets/Scripts`)
 
 | File | What it does |
 | --- | --- |
-| `Core/GameManager.cs` | boots the game on Play, holds the save, resources, crafting, workers, offline earnings |
-| `Core/Data.cs` | items, recipes, weapon stats, worker rates. **Tune the balance here.** |
-| `Core/SaveData.cs` | save format (JSON in `Application.persistentDataPath`) |
+| `Core/GameManager.cs` | boots the game, holds the save, resources, crafting, building levels, workers, offline earnings |
+| `Core/Data.cs` | items, recipes, buildings, weapons, enemies, decor, bios. **Tune the balance here.** |
+| `Core/SaveData.cs` | save format (JSON in `Application.persistentDataPath`) + transfer codes |
 | `Core/GameInput.cs` | input for old Input Manager *and* new Input System, plus touch |
-| `Core/DayNight.cs`, `CameraRig.cs`, `Ads.cs`, `Art.cs` | lighting cycle, follow camera, ad placeholder, material/primitive helpers |
-| `World/World.cs` | builds the zones, base, ruins, survivors, notes, gates |
-| `World/Models.cs` | every chunky model (characters, trees, cars, buildings...) |
-| `World/Interactables.cs`, `ResourceNode.cs` | stash, ruins, notes, crates, gates, gatherable nodes |
-| `Gameplay/Player.cs`, `Enemy.cs`, `Survivor.cs` | the player, enemies + spawner + projectiles, survivors/workers/robots |
-| `Gameplay/QuestManager.cs`, `Cutscene.cs` | the main story chain and cutscenes |
+| `Core/Settings.cs`, `Music.cs`, `Sfx.cs` | settings menu values, generated music and sound effects |
+| `Core/Store.cs`, `Ads.cs`, `CloudSync.cs` | store, ads and save transfer (test mode) |
+| `World/World.cs`, `Models.cs` | builds the 5 zones, camp, ruins, survivors; every chunky model + art override hook |
+| `World/Interactables.cs`, `ResourceNode.cs`, `Weather.cs` | stash, ruins, gates, crates, defenses, gatherable nodes, ambient particles |
+| `Gameplay/Player.cs`, `Enemy.cs`, `Survivor.cs` | player, enemies + bosses + projectiles, survivors/workers/robots |
+| `Gameplay/QuestManager.cs`, `SideQuests.cs`, `Cutscene.cs` | main story, side quests, cutscenes |
+| `Gameplay/Raids.cs`, `Tasks.cs`, `Achievements.cs` | night raids, daily/weekly tasks + login calendar, achievements |
 | `UI/HUD.cs`, `MobileControls.cs` | all UI (IMGUI) and the Brawl Stars-style touch controls |
-
-## Plugging in real ads/IAP later
-
-- Ads: replace `Ads.Show()` in `Core/Ads.cs` with Unity LevelPlay (or Unity Ads) calls. The cooldown and ad-free rules are already in place.
-- IAP: replace `HUD.Buy()` in `UI/HUD.cs` with Unity IAP purchase callbacks.
 
 ## Notes for building to a device
 
 - The art uses runtime materials (`Shader.Find`). For builds, add **Standard** (Built-in) or **Universal Render Pipeline/Lit** (URP) to *Project Settings → Graphics → Always Included Shaders*, or the world renders pink.
 - URP is optional. The code detects whichever pipeline is active.
 - Mobile: *File → Build Profiles* → switch to Android/iOS. Touch controls turn on automatically on phones.
+- Old saves keep working: new content is added on top.

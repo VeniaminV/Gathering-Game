@@ -5,10 +5,11 @@ using UnityEngine;
 // all the UI, drawn with IMGUI (zero scene setup). rounded cards, cozy palette.
 public class HUD : MonoBehaviour
 {
-    public enum Win { None, Inventory, Craft, Survivor, Note, Map, Build, Shop, Pause, Customize, Offline }
+    public enum Win { None, Inventory, Craft, Survivor, Note, Map, Build, Shop, Pause, Customize, Offline, Building, Journal, Tasks, Settings }
     public Win win;
 
     public bool Modal => win != Win.None || (G.ads != null && G.ads.Showing);
+    public Survivor TalkingTo => win == Win.Survivor ? survivor : null;
 
     GameManager G => GameManager.I;
 
@@ -16,7 +17,8 @@ public class HUD : MonoBehaviour
     public static readonly Color PanelC = new Color(0.15f, 0.12f, 0.1f, 0.9f), Panel2 = new Color(0.24f, 0.2f, 0.16f, 0.96f), Line = new Color(1, 1, 1, 0.08f),
         Cream = new Color(1f, 0.96f, 0.88f), Muted = new Color(0.8f, 0.72f, 0.62f), Accent = new Color(0.96f, 0.64f, 0.26f),
         Good = new Color(0.5f, 0.82f, 0.45f), Bad = new Color(0.93f, 0.4f, 0.33f), Gold = new Color(1f, 0.83f, 0.38f),
-        Blue = new Color(0.38f, 0.68f, 0.92f), ShadowC = new Color(0, 0, 0, 0.35f);
+        Blue = new Color(0.38f, 0.68f, 0.92f), Purple = new Color(0.72f, 0.45f, 1f), ShadowC = new Color(0, 0, 0, 0.35f),
+        Dim = new Color(0.36f, 0.31f, 0.26f), GoldBtn = new Color(0.85f, 0.6f, 0.15f);
 
     class Toaster { public string text; public float t; }
     class PopupText { public Vector3 pos; public string text; public Color c; public float t; }
@@ -26,16 +28,16 @@ public class HUD : MonoBehaviour
     readonly Dictionary<string, float> onceTimes = new Dictionary<string, float>();
 
     StationType craftStation;
-    string craftTitle;
+    string craftTitle, buildingId;
     Survivor survivor;
-    string noteTitle, noteBody;
+    string noteTitle, noteBody, talkReply;
     int[] offline;
     float offlineSecs, hurt, openedAt, playTime;
-    bool confirmNew, showHelp = true;
+    bool confirmNew, showHelp = true, dailyShown;
+    int tab;
     Vector2 scroll;
 
-    float s, VW;
-    const float VH = 720f;
+    float s, VW, VH = 720f;
     bool init;
     GUIStyle h1, h2, body, small, tiny, centerS, bigS;
 
@@ -60,10 +62,11 @@ public class HUD : MonoBehaviour
 
     public void Hurt() { hurt = 1f; }
 
-    public void Open(Win w) { win = w; scroll = Vector2.zero; confirmNew = false; openedAt = Time.unscaledTime; Sfx.Play(Sfx.Click); }
+    public void Open(Win w) { win = w; scroll = Vector2.zero; confirmNew = false; tab = 0; talkReply = null; openedAt = Time.unscaledTime; Sfx.Play(Sfx.Click); }
     public void OpenCraft(StationType st, string t) { craftStation = st; craftTitle = t; Open(Win.Craft); }
     public void OpenSurvivor(Survivor sv) { survivor = sv; Open(Win.Survivor); }
     public void OpenNote(string t, string b) { noteTitle = t; noteBody = b; Open(Win.Note); }
+    public void OpenBuilding(string id) { buildingId = id; Open(Win.Building); }
     public void ShowOffline(int[] got, float secs) { offline = got; offlineSecs = secs; Open(Win.Offline); }
 
     // screenPos = pixels, bottom-left origin (like Input.mousePosition)
@@ -91,7 +94,17 @@ public class HUD : MonoBehaviour
         if (GameInput.Down(KeyCode.B)) Toggle(Win.Build);
         if (GameInput.Down(KeyCode.M)) Toggle(Win.Map);
         if (GameInput.Down(KeyCode.G)) Toggle(Win.Shop);
+        if (GameInput.Down(KeyCode.J)) Toggle(Win.Journal);
+        if (GameInput.Down(KeyCode.T)) Toggle(Win.Tasks);
         if (GameInput.Down(KeyCode.H)) showHelp = !showHelp;
+
+        // first visit of the day: show the login calendar once
+        if (!dailyShown && win == Win.None && !G.S.loginClaimed && playTime > 2f && G.HasFlag("customized"))
+        {
+            dailyShown = true;
+            Open(Win.Tasks);
+            tab = 2;
+        }
     }
 
     void Toggle(Win w) { if (win == w) Close(); else Open(w); }
@@ -180,7 +193,7 @@ public class HUD : MonoBehaviour
         Reg(r);
         bool hover = enabled && r.Contains(Event.current.mousePosition);
         Color fill = !enabled ? new Color(0.35f, 0.32f, 0.3f, 0.9f) : hover ? Color.Lerp(c, Color.white, 0.15f) : c;
-        RR(new Rect(r.x, r.y + 3, r.width, r.height), new Color(c.r * 0.55f, c.g * 0.55f, c.b * 0.55f, enabled ? 1f : 0.5f), 10);
+        RR(new Rect(r.x, r.y + 3, r.width, r.height), new Color(c.r * 0.55f, c.g * 0.55f, c.b * 0.55f, (enabled ? 1f : 0.5f) * c.a), 10);
         RR(r, fill, 10);
         RR(new Rect(r.x + 4, r.y + 3, r.width - 8, r.height * 0.35f), new Color(1, 1, 1, enabled ? 0.15f : 0.05f), 8);
         Txt(r, label, st ?? centerS, enabled ? Color.white : new Color(1, 1, 1, 0.45f), enabled);
@@ -196,7 +209,7 @@ public class HUD : MonoBehaviour
         return false;
     }
 
-    // a full-width button inside GUILayout areas
+    // a button inside GUILayout areas
     bool LBtn(string label, Color c, bool enabled = true, float w = 0, float h = 36)
     {
         Rect r = w > 0 ? GUILayoutUtility.GetRect(w, h, GUILayout.Width(w), GUILayout.Height(h)) : GUILayoutUtility.GetRect(10, h, GUILayout.ExpandWidth(true), GUILayout.Height(h));
@@ -212,6 +225,7 @@ public class HUD : MonoBehaviour
     }
 
     void Header(string t) { GUILayout.Space(4); GUILayout.Label(t.ToUpper(), tiny); GUILayout.Space(2); }
+    void Line1(string t, GUIStyle st = null, Color? c = null) { Txt(GUILayoutUtility.GetRect(10, 22, GUILayout.ExpandWidth(true)), t, st ?? small, c); }
 
     bool ToGui(Vector3 world, out Vector2 p)
     {
@@ -223,7 +237,7 @@ public class HUD : MonoBehaviour
     Rect Center(float w, float h) => new Rect((VW - w) / 2, (VH - h) / 2, w, h);
 
     // cost chips: colored dot + amount, red when you don't have enough of that one
-    void CostChips(float x, float y, int[] cost)
+    float CostChips(float x, float y, int[] cost, Item needItem = Item.None, int needCount = 0, Item needItem2 = Item.None, int needCount2 = 0)
     {
         bool any = false;
         for (int i = 0; i < Data.ResCount; i++)
@@ -239,7 +253,22 @@ public class HUD : MonoBehaviour
             Txt(new Rect(x + 25, y + 3, w - 26, 20), t, small, ok ? Cream : new Color(1f, 0.8f, 0.75f));
             x += w + 6;
         }
+        x = ItemChip(x, y, needItem, needCount, ref any);
+        x = ItemChip(x, y, needItem2, needCount2, ref any);
         if (!any) Txt(new Rect(x, y + 3, 100, 20), "free", small, Muted);
+        return x;
+    }
+
+    float ItemChip(float x, float y, Item it, int n, ref bool any)
+    {
+        if (n <= 0) return x;
+        any = true;
+        bool ok = G.S.items[(int)it] >= n;
+        string t = $"{n} {Data.Name(it)}";
+        float w = 22 + t.Length * 7f;
+        RR(new Rect(x, y, w, 24), ok ? new Color(0.3f, 0.45f, 0.28f, 0.8f) : new Color(0.5f, 0.22f, 0.2f, 0.8f), 12);
+        Txt(new Rect(x + 11, y + 3, w - 12, 20), t, small, ok ? Cream : new Color(1f, 0.8f, 0.75f));
+        return x + w + 6;
     }
 
     // main ------------------------------------------------------------------
@@ -248,8 +277,9 @@ public class HUD : MonoBehaviour
         if (G == null || G.player == null) return;
         Init();
         if (Repaint) uiRects.Clear();
-        s = Screen.height / VH;
+        s = Screen.height / 720f * Settings.UiScale;
         VW = Screen.width / s;
+        VH = Screen.height / s;
         GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(s, s, 1));
 
         if (G.cutscene.Playing) { DrawCutscene(); return; }
@@ -258,7 +288,9 @@ public class HUD : MonoBehaviour
         DrawWorldMarkers();
         DrawHUD();
         DrawQuestMarker();
+        DrawBossBar();
         DrawToasts();
+        DrawAchievement();
         if (G.player.dead)
         {
             RR(new Rect(0, 0, VW, VH), new Color(0.1f, 0, 0, 0.35f), 0);
@@ -289,7 +321,6 @@ public class HUD : MonoBehaviour
     void DrawWorldMarkers()
     {
         if (!Repaint) return;
-        // floating numbers
         for (int i = popups.Count - 1; i >= 0; i--)
         {
             var pt = popups[i];
@@ -298,31 +329,48 @@ public class HUD : MonoBehaviour
             if (!ToGui(pt.pos + Vector3.up * age * 1.2f, out var p)) continue;
             float pop = 1f + Mathf.Max(0, 0.25f - age) * 2f;
             var st = new GUIStyle(centerS) { fontSize = Mathf.RoundToInt(17 * pop) };
-            Txt(new Rect(p.x - 70, p.y - 14, 140, 28), pt.text, st, new Color(pt.c.r, pt.c.g, pt.c.b, 1f - age / 1.1f), true);
+            Txt(new Rect(p.x - 80, p.y - 14, 160, 28), pt.text, st, new Color(pt.c.r, pt.c.g, pt.c.b, 1f - age / 1.1f), true);
         }
 
-        // enemy health bars (above the head, mutants are taller)
         foreach (var e in Enemy.All)
         {
-            if (e.hp >= e.maxHp) continue;
-            float hgt = e.kind == EnemyKind.Mutant ? 2.6f : e.kind == EnemyKind.Raider ? 2.2f : 1.6f;
+            if (e.hp >= e.maxHp || e.boss) continue;
+            float hgt = e.kind == EnemyKind.Mutant ? 2.6f : e.kind == EnemyKind.Raider ? 2.2f : e.kind == EnemyKind.Crawler ? 1.1f : 1.6f;
             if (!ToGui(e.transform.position + Vector3.up * hgt, out var p)) continue;
             var r = new Rect(p.x - 28, p.y, 56, 8);
             RR(new Rect(r.x - 2, r.y - 2, r.width + 4, r.height + 4), new Color(0, 0, 0, 0.5f), 6);
-            Bar(r, e.hp / e.maxHp, e.IsMutant ? new Color(0.75f, 0.45f, 1f) : Bad);
+            Bar(r, e.hp / e.maxHp, e.IsMutant ? Purple : Bad);
         }
 
-        // survivors waiting for help get a speech bubble
+        // barrier health while a raid is on
+        if (G.raids.Active)
+            foreach (var b in Barrier.All)
+            {
+                if (b.hp >= b.maxHp) continue;
+                if (!ToGui(b.transform.position + Vector3.up * 2.2f, out var p)) continue;
+                Bar(new Rect(p.x - 22, p.y, 44, 6), b.hp / b.maxHp, Accent);
+            }
+
+        // survivors with something to say
         foreach (var sv in G.survivors)
         {
-            if (sv.Save.state != 0) continue;
+            bool waiting = sv.Save.state == 0;
+            bool hasQuest = !waiting && (G.quests.TalkStepFor(sv.id) != null || HasSideNews(sv.id));
+            if (!waiting && !hasQuest) continue;
             if (Vector3.Distance(sv.transform.position, G.player.transform.position) > 30f) continue;
             if (!ToGui(sv.transform.position + Vector3.up * 2.4f, out var p)) continue;
             p.y += Mathf.Sin(Time.time * 4f) * 4f;
             Dot(p + new Vector2(0, 2), 15, ShadowC);
-            Dot(p, 15, Gold);
-            Txt(new Rect(p.x - 15, p.y - 15, 30, 30), "!", new GUIStyle(centerS) { fontSize = 20 }, new Color(0.35f, 0.22f, 0.05f));
+            Dot(p, 15, hasQuest ? Blue : Gold);
+            Txt(new Rect(p.x - 15, p.y - 15, 30, 30), hasQuest ? "?" : "!", new GUIStyle(centerS) { fontSize = 20 }, hasQuest ? Color.white : new Color(0.35f, 0.22f, 0.05f));
         }
+    }
+
+    bool HasSideNews(string id)
+    {
+        foreach (var q in G.sideQuests.ForGiver(id))
+            if (G.sideQuests.CanOffer(q) || G.sideQuests.Ready(q)) return true;
+        return false;
     }
 
     void DrawQuestMarker()
@@ -334,8 +382,7 @@ public class HUD : MonoBehaviour
         if (dist <= 3f) return;
         bool front = ToGui(tgt.Value + Vector3.up * 2.8f, out var p);
         if (!front) p = new Vector2(VW - p.x, VH - p.y);
-        // keep it inside the play area, clear of the side panels
-        float minX = 300, maxX = VW - 340, minY = 90, maxY = VH - 150;
+        float minX = 300, maxX = VW - 340, minY = 100, maxY = VH - 160;
         bool off = !front || p.x < minX || p.x > maxX || p.y < minY || p.y > maxY;
         p.x = Mathf.Clamp(p.x, minX, maxX);
         p.y = Mathf.Clamp(p.y, minY, maxY);
@@ -348,6 +395,33 @@ public class HUD : MonoBehaviour
         var dr = new Rect(p.x - 28, p.y + 19, 56, 20);
         RR(dr, new Color(0, 0, 0, 0.5f), 10);
         Txt(dr, Mathf.RoundToInt(dist) + " m", new GUIStyle(centerS) { fontSize = 12 }, Gold);
+    }
+
+    void DrawBossBar()
+    {
+        var b = Enemy.ActiveBoss;
+        var r = new Rect(VW / 2 - 230, 74, 460, 46);
+        if (b != null && Vector3.Distance(b.transform.position, G.player.transform.position) < 45f)
+        {
+            Card(r, 14);
+            Txt(new Rect(r.x + 16, r.y + 5, 300, 20), Data.Enemy(b.kind).name.ToUpper(), new GUIStyle(small) { fontStyle = FontStyle.Bold }, b.IsMutant ? Purple : Bad);
+            Txt(new Rect(r.xMax - 116, r.y + 5, 100, 20), $"{Mathf.CeilToInt(b.hp)}", new GUIStyle(small) { alignment = TextAnchor.UpperRight }, Muted);
+            Bar(new Rect(r.x + 16, r.y + 26, r.width - 32, 12), b.hp / b.maxHp, b.IsMutant ? Purple : Bad);
+            return;
+        }
+        if (G.raids.Active)
+        {
+            float pulse = 0.75f + Mathf.Sin(Time.time * 5f) * 0.25f;
+            Card(r, 14, new Color(0.35f, 0.1f, 0.1f, 0.92f));
+            Txt(r, $"RAID ON CAMP  ·  {G.raids.Remaining} raiders left", centerS, new Color(1f, 0.8f, 0.7f, pulse));
+            return;
+        }
+        if (G.raids.RaidTonight && !G.dayNight.IsNight && G.S.time > 0.6f)
+        {
+            var rr = new Rect(VW / 2 - 150, 74, 300, 32);
+            Card(rr, 16, new Color(0.3f, 0.12f, 0.12f, 0.9f));
+            Txt(rr, "Raid tonight - build defenses!", new GUIStyle(centerS) { fontSize = 13 }, new Color(1f, 0.8f, 0.7f));
+        }
     }
 
     void DrawHUD()
@@ -388,47 +462,64 @@ public class HUD : MonoBehaviour
             y += 26;
         }
 
-        // zone + clock pill (top-center)
-        var zr = new Rect(VW / 2 - 120, 12, 240, 54);
+        // zone + clock pill
+        var zr = new Rect(card.xMax + 12, 12, 236, 54);
         Card(zr, 27);
         bool night = G.dayNight.IsNight;
         var ic = new Vector2(zr.x + 30, zr.y + 27);
         if (night) { Dot(ic, 11, new Color(0.9f, 0.92f, 1f)); Dot(ic + new Vector2(5, -4), 10, PanelC); }
         else { Dot(ic, 12, new Color(1f, 0.85f, 0.35f, 0.35f)); Dot(ic, 9, new Color(1f, 0.8f, 0.3f)); }
         Txt(new Rect(zr.x + 50, zr.y + 8, 180, 22), World.ZoneNames[Mathf.Max(0, G.zones.Current)], h2);
-        Txt(new Rect(zr.x + 50, zr.y + 30, 180, 18), G.dayNight.Clock, small, Muted);
+        string sub = G.dayNight.Clock;
+        if (G.raids.NightsUntil == 0 && !G.raids.Active) sub += "  ·  <color=#ff9a8a>raid tonight</color>";
+        Txt(new Rect(zr.x + 50, zr.y + 30, 180, 18), sub, small, Muted);
 
         // gold + menu buttons (top-right)
         float bx = VW - 12;
-        string[] names = { "Menu", "Shop", "Map", "Build", "Bag" };
-        string[] keys = { "Esc", "G", "M", "B", "I" };
-        Win[] wins = { Win.Pause, Win.Shop, Win.Map, Win.Build, Win.Inventory };
+        string[] names = { "Menu", "Shop", "Tasks", "Journal", "Map", "Build", "Bag" };
+        string[] keys = { "Esc", "G", "T", "J", "M", "B", "I" };
+        Win[] wins = { Win.Pause, Win.Shop, Win.Tasks, Win.Journal, Win.Map, Win.Build, Win.Inventory };
         for (int i = 0; i < names.Length; i++)
         {
-            bx -= 66;
-            var br = new Rect(bx, 12, 60, 46);
-            if (Button(br, "", i == 1 ? new Color(0.85f, 0.6f, 0.15f) : new Color(0.32f, 0.27f, 0.22f, 0.95f))) Toggle(wins[i]);
-            Txt(new Rect(br.x, br.y + 7, br.width, 20), names[i], new GUIStyle(centerS) { fontSize = 14 }, Color.white);
+            bx -= 62;
+            var br = new Rect(bx, 12, 58, 46);
+            if (Button(br, "", i == 1 ? GoldBtn : new Color(0.32f, 0.27f, 0.22f, 0.95f))) Toggle(wins[i]);
+            Txt(new Rect(br.x, br.y + 7, br.width, 20), names[i], new GUIStyle(centerS) { fontSize = 13 }, Color.white);
             if (!touch) Txt(new Rect(br.x, br.y + 26, br.width, 16), keys[i], new GUIStyle(centerS) { fontSize = 10, fontStyle = FontStyle.Normal }, new Color(1, 1, 1, 0.55f));
+            if (wins[i] == Win.Tasks && G.tasks.AnythingToClaim) Dot(new Vector2(br.xMax - 6, br.y + 6), 6, Bad);
         }
-        var gr = new Rect(bx - 112, 12, 104, 46);
+        var gr = new Rect(bx - 110, 12, 102, 46);
         Card(gr, 23);
         Dot(new Vector2(gr.x + 24, gr.y + 23), 11, new Color(0.85f, 0.6f, 0.1f));
         Dot(new Vector2(gr.x + 24, gr.y + 22), 9, Gold);
         Txt(new Rect(gr.x + 20, gr.y + 14, 10, 18), "$", new GUIStyle(centerS) { fontSize = 11 }, new Color(0.55f, 0.35f, 0.05f));
         Txt(new Rect(gr.x + 42, gr.y + 12, 60, 22), $"<b>{S.coins}</b>", h2, Gold);
 
-        // quest card
+        // quest card + side quests
+        float qy = 70;
         var q = G.quests.Current;
         if (q != null)
         {
-            var qr = new Rect(VW - 332, 70, 320, 98);
+            var qr = new Rect(VW - 332, qy, 320, 98);
             Card(qr);
             RR(new Rect(qr.x, qr.y, 6, qr.height), Accent, 3);
             Txt(new Rect(qr.x + 20, qr.y + 10, 200, 16), $"QUEST  {Mathf.Min(S.quest + 1, G.quests.steps.Count)}/{G.quests.steps.Count}", tiny, Accent);
             string extra = S.quest == 9 ? $"  ({S.stepKills}/3)" : "";
             Txt(new Rect(qr.x + 20, qr.y + 26, 290, 24), q.title + extra, h2);
             Txt(new Rect(qr.x + 20, qr.y + 52, 290, 44), q.hint, small, Muted);
+            qy = qr.yMax + 8;
+        }
+        var act = G.sideQuests.Active();
+        for (int i = 0; i < act.Count && i < 2; i++)
+        {
+            var sq = act[i];
+            var sr = new Rect(VW - 332, qy, 320, 46);
+            Card(sr, 12);
+            RR(new Rect(sr.x, sr.y, 5, sr.height), Blue, 3);
+            bool ready = G.sideQuests.Ready(sq);
+            Txt(new Rect(sr.x + 18, sr.y + 6, 290, 18), sq.title, new GUIStyle(small) { fontStyle = FontStyle.Bold });
+            Txt(new Rect(sr.x + 18, sr.y + 24, 290, 18), ready ? $"<color=#9be37a>Done! Return to {G.sideQuests.Giver(sq)}</color>" : G.sideQuests.Progress(sq), tiny);
+            qy = sr.yMax + 6;
         }
 
         // interaction prompt
@@ -437,7 +528,7 @@ public class HUD : MonoBehaviour
         else if (p.focusNode != null) { key = touch ? "Gather" : "Space"; prompt = p.focusNode.berries ? "Pick berries" : "Gather " + Data.ResNames[(int)p.focusNode.res]; }
         if (prompt != null)
         {
-            float w = Mathf.Min(560, 90 + prompt.Length * 8.2f);
+            float w = Mathf.Min(580, 90 + prompt.Length * 8.2f);
             var pr = new Rect(VW / 2 - w / 2, VH - (touch ? 130 : 150), w, 42);
             Card(pr, 21);
             float kw = key.Length * 9 + 22;
@@ -451,10 +542,10 @@ public class HUD : MonoBehaviour
         if (!touch)
         {
             DrawHotbar();
-            DrawMinimap();
+            if (Settings.Minimap) DrawMinimap(VW - 184, VH - 184);
             if (showHelp && playTime < 120f)
             {
-                float hw = Mathf.Min(400, VW / 2 - 220);
+                float hw = Mathf.Min(390, VW / 2 - 250);
                 var hr = new Rect(12, VH - 64, hw, 52);
                 RR(hr, new Color(0, 0, 0, 0.35f), 12);
                 Txt(new Rect(hr.x + 12, hr.y + 7, hr.width - 24, 44), "WASD move · mouse aim · click attack/gather · Space gather · E use · Q swap · F heal · H hide help · F1 touch mode", tiny, new Color(1, 1, 1, 0.8f));
@@ -462,12 +553,12 @@ public class HUD : MonoBehaviour
         }
         else
         {
-            // weapon + heal info for phones (no hotbar)
             var w = Data.Weapon(p.Weapon);
             string ammo = w.ranged ? $"  ·  {S.items[(int)w.ammo]} {Data.Name(w.ammo)}" : "";
             var wr = new Rect(12, card.yMax + 10, 268, 32);
             Card(wr, 16);
             Txt(new Rect(wr.x + 14, wr.y + 7, 250, 20), $"<b>{Data.Name(p.Weapon)}</b>{ammo}  ·  {HealCount()} heals", small);
+            if (Settings.Minimap) DrawMinimap(12, wr.yMax + 8, 130);
         }
     }
 
@@ -487,6 +578,7 @@ public class HUD : MonoBehaviour
             case Item.Bow: return "Bow";
             case Item.Pistol: return "Gun";
             case Item.CrystalBlade: return "Blade";
+            case Item.CrystalRifle: return "Rifle";
         }
         return "?";
     }
@@ -494,9 +586,9 @@ public class HUD : MonoBehaviour
     void DrawHotbar()
     {
         var S = G.S;
-        float slot = 58, gap = 6;
-        float total = Data.Weapons.Length * (slot + gap) + 74;
-        float x = VW / 2 - total / 2, y = VH - 82;
+        float slot = 56, gap = 6;
+        float total = Data.Weapons.Length * (slot + gap) + 72;
+        float x = VW / 2 - total / 2, y = VH - 80;
         var bg = new Rect(x - 8, y - 8, total + 10, slot + 16);
         Card(bg, 18);
         for (int i = 0; i < Data.Weapons.Length; i++)
@@ -507,15 +599,16 @@ public class HUD : MonoBehaviour
             var r = new Rect(x, y, slot, slot);
             RR(r, sel ? new Color(0.45f, 0.32f, 0.16f) : new Color(1, 1, 1, owned ? 0.07f : 0.03f), 12);
             if (sel) Outline(r, Accent, 2.5f, 12);
+            var info = Data.Weapon(it);
+            if (info.crystal && owned) Dot(new Vector2(r.xMax - 9, r.y + 9), 4, Purple);
             Txt(new Rect(r.x + 6, r.y + 3, 20, 14), (i + 1).ToString(), tiny, sel ? Gold : Muted);
             Txt(new Rect(r.x, r.y + 16, slot, 22), owned ? Abbrev(it) : "-", new GUIStyle(centerS) { fontSize = 14 }, owned ? Cream : new Color(1, 1, 1, 0.25f));
-            var info = Data.Weapon(it);
             if (owned && info.ranged)
                 Txt(new Rect(r.x, r.y + 37, slot, 16), S.items[(int)info.ammo].ToString(), new GUIStyle(centerS) { fontSize = 11, fontStyle = FontStyle.Normal }, S.items[(int)info.ammo] > 0 ? Muted : Bad);
             if (owned && Hit(r)) G.player.SelectWeapon(it);
             x += slot + gap;
         }
-        var hr = new Rect(x + 4, y, 64, slot);
+        var hr = new Rect(x + 4, y, 62, slot);
         RR(hr, new Color(0.25f, 0.45f, 0.28f, 0.9f), 12);
         Txt(new Rect(hr.x + 6, hr.y + 3, 20, 14), "F", tiny, Good);
         Txt(new Rect(hr.x, hr.y + 16, hr.width, 22), "Heal", new GUIStyle(centerS) { fontSize = 14 }, Cream);
@@ -523,14 +616,14 @@ public class HUD : MonoBehaviour
         if (Hit(hr)) G.player.UseHeal();
     }
 
-    void DrawMinimap()
+    void DrawMinimap(float x, float y, float size = 170)
     {
-        float size = 170, range = 40f;
-        var r = new Rect(VW - size - 14, VH - size - 14, size, size);
+        float range = 40f;
+        var r = new Rect(x, y, size, size);
         Card(r, 18);
         if (!Repaint) return;
         var inner = new Rect(r.x + 6, r.y + 6, size - 12, size - 12);
-        Color[] ground = { new Color(0.48f, 0.68f, 0.33f), new Color(0.3f, 0.52f, 0.28f), new Color(0.5f, 0.5f, 0.48f) };
+        Color[] ground = { new Color(0.48f, 0.68f, 0.33f), new Color(0.3f, 0.52f, 0.28f), new Color(0.5f, 0.5f, 0.48f), new Color(0.82f, 0.88f, 0.92f), new Color(0.35f, 0.3f, 0.42f) };
         var pp = G.player.transform.position;
         RR(inner, ground[World.ZoneAt(pp.z)], 13);
         float k = inner.width / (range * 2);
@@ -538,13 +631,12 @@ public class HUD : MonoBehaviour
         bool In(Vector2 v) => v.x > inner.x + 3 && v.x < inner.xMax - 3 && v.y > inner.y + 3 && v.y < inner.yMax - 3;
 
         var bc = map(World.BaseCenter);
-        float br = World.BaseRadius * k;
-        if (In(bc)) Dot(bc, Mathf.Min(br, 30), new Color(0.85f, 0.7f, 0.45f, 0.8f));
+        if (In(bc)) Dot(bc, Mathf.Min(World.BaseRadius * k, 30), new Color(0.85f, 0.7f, 0.45f, 0.8f));
         foreach (var n in ResourceNode.All)
         {
             if (!n.Active) continue;
             var v = map(n.transform.position);
-            if (In(v)) Dot(v, 2.2f, n.berries ? new Color(0.9f, 0.25f, 0.3f) : Data.ResColors[(int)n.res]);
+            if (In(v)) Dot(v, 2f, n.berries ? new Color(0.9f, 0.25f, 0.3f) : Data.ResColors[(int)n.res]);
         }
         foreach (var sv in G.survivors)
         {
@@ -554,7 +646,16 @@ public class HUD : MonoBehaviour
         foreach (var e in Enemy.All)
         {
             var v = map(e.transform.position);
-            if (In(v)) Dot(v, 3.5f, e.IsMutant ? new Color(0.8f, 0.45f, 1f) : Bad);
+            if (In(v)) Dot(v, e.boss ? 6f : 3.5f, e.IsMutant ? Purple : Bad);
+        }
+        foreach (var sq in G.sideQuests.Active())
+        {
+            var t = G.sideQuests.Target(sq);
+            if (!t.HasValue) continue;
+            var v = map(t.Value);
+            v.x = Mathf.Clamp(v.x, inner.x + 6, inner.xMax - 6);
+            v.y = Mathf.Clamp(v.y, inner.y + 6, inner.yMax - 6);
+            Dot(v, 4.5f, Blue);
         }
         var q = G.quests.Current;
         var tgt = q != null && q.target != null ? q.target() : null;
@@ -576,12 +677,9 @@ public class HUD : MonoBehaviour
 
     void DrawToasts()
     {
-        float y = 76;
+        float y = Enemy.ActiveBoss != null || G.raids.Active ? 128 : 78;
         for (int i = toasts.Count - 1; i >= 0; i--)
-        {
-            float age = Time.unscaledTime - toasts[i].t;
-            if (age > 4f) { toasts.RemoveAt(i); continue; }
-        }
+            if (Time.unscaledTime - toasts[i].t > 4f) toasts.RemoveAt(i);
         foreach (var t in toasts)
         {
             float age = Time.unscaledTime - t.t;
@@ -597,13 +695,30 @@ public class HUD : MonoBehaviour
         }
     }
 
+    void DrawAchievement()
+    {
+        var a = G.achievements.lastUnlocked;
+        if (a == null) return;
+        float age = Time.unscaledTime - G.achievements.lastUnlockTime;
+        if (age > 4.5f) return;
+        float k = Mathf.Clamp01(age * 5f) * Mathf.Clamp01((4.5f - age) * 3f);
+        var r = new Rect(VW / 2 - 190, VH - 230 + (1f - k) * 30f, 380, 70);
+        Card(r, 18, new Color(0.3f, 0.22f, 0.08f, 0.95f * k));
+        Outline(r, new Color(Gold.r, Gold.g, Gold.b, k), 2f, 18);
+        Dot(new Vector2(r.x + 36, r.y + 35), 20, new Color(Gold.r, Gold.g, Gold.b, k));
+        Txt(new Rect(r.x + 16, r.y + 15, 40, 40), "★", new GUIStyle(centerS) { fontSize = 22 }, new Color(0.45f, 0.28f, 0.02f, k));
+        Txt(new Rect(r.x + 68, r.y + 10, 300, 16), "ACHIEVEMENT UNLOCKED", tiny, new Color(Gold.r, Gold.g, Gold.b, k));
+        Txt(new Rect(r.x + 68, r.y + 26, 300, 22), a.name, h2, new Color(1, 1, 1, k));
+        Txt(new Rect(r.x + 68, r.y + 48, 300, 18), a.desc + (a.gold > 0 ? $"  ·  +{a.gold} gold" : ""), small, new Color(Muted.r, Muted.g, Muted.b, k));
+    }
+
     void DrawAd()
     {
         RR(new Rect(0, 0, VW, VH), new Color(0.03f, 0.03f, 0.06f, 0.96f), 0);
         var r = Center(460, 220);
         Card(r, 20, Panel2);
         Txt(new Rect(r.x, r.y + 30, r.width, 34), G.ads.ShowingRewarded ? "Rewarded ad" : "Advertisement", bigS, Cream);
-        Txt(new Rect(r.x + 30, r.y + 80, r.width - 60, 40), "Placeholder - plug in Unity LevelPlay / Unity Ads here", new GUIStyle(small) { alignment = TextAnchor.UpperCenter }, Muted);
+        Txt(new Rect(r.x + 30, r.y + 80, r.width - 60, 40), "Placeholder - the real ad SDK plugs into Ads.cs", new GUIStyle(small) { alignment = TextAnchor.UpperCenter }, Muted);
         float f = 1f - G.ads.TimeLeft / Ads.AdLength;
         Bar(new Rect(r.x + 40, r.y + 130, r.width - 80, 10), f, Accent);
         Txt(new Rect(r.x, r.y + 150, r.width, 20), $"closes in {Mathf.CeilToInt(G.ads.TimeLeft)}", new GUIStyle(small) { alignment = TextAnchor.UpperCenter }, Muted);
@@ -613,8 +728,10 @@ public class HUD : MonoBehaviour
     // windows ---------------------------------------------------------------
     void DrawWindow()
     {
-        float w = 680, h = 560;
-        if (win == Win.Note || win == Win.Offline || win == Win.Pause || win == Win.Customize) { w = 520; h = 440; }
+        float w = 700, h = 580;
+        if (win == Win.Note || win == Win.Offline || win == Win.Pause || win == Win.Customize) { w = 520; h = 470; }
+        w = Mathf.Min(w, VW - 24);
+        h = Mathf.Min(h, VH - 24);
         float pop = Mathf.Clamp01((Time.unscaledTime - openedAt) * 7f);
         var r = Center(w, h);
         r.y += (1f - pop) * 18f;
@@ -640,6 +757,10 @@ public class HUD : MonoBehaviour
             case Win.Pause: DrawPause(); break;
             case Win.Customize: DrawCustomize(); break;
             case Win.Offline: DrawOffline(); break;
+            case Win.Building: DrawBuilding(); break;
+            case Win.Journal: DrawJournal(); break;
+            case Win.Tasks: DrawTasks(); break;
+            case Win.Settings: DrawSettings(); break;
         }
         GUILayout.EndArea();
     }
@@ -658,8 +779,24 @@ public class HUD : MonoBehaviour
             case Win.Pause: return "Paused";
             case Win.Customize: return "Create your survivor";
             case Win.Offline: return "Welcome back!";
+            case Win.Building: return Data.Buildings.TryGetValue(buildingId ?? "", out var d) ? d.title : "";
+            case Win.Journal: return "Journal";
+            case Win.Tasks: return "Daily & weekly";
+            case Win.Settings: return "Settings";
         }
         return "";
+    }
+
+    void Tabs(params string[] names)
+    {
+        var r = GUILayoutUtility.GetRect(10, 36, GUILayout.ExpandWidth(true));
+        float w = r.width / names.Length;
+        for (int i = 0; i < names.Length; i++)
+        {
+            var tr = new Rect(r.x + i * w + 2, r.y, w - 4, 32);
+            if (Button(tr, names[i], tab == i ? Accent : Dim, true, new GUIStyle(centerS) { fontSize = 13 })) { tab = i; scroll = Vector2.zero; }
+        }
+        GUILayout.Space(6);
     }
 
     void DrawInventory()
@@ -679,18 +816,18 @@ public class HUD : MonoBehaviour
             float into = Mathf.InverseLerp(8 * (lvl - 1) * (lvl - 1), 8 * lvl * lvl, S.xp[i]);
             Bar(new Rect(r.xMax - 100, r.y + 16, 84, 8), into, Gold);
         }
-        Txt(GUILayoutUtility.GetRect(10, 20), $"Backpack holds {S.backpackCap}. Upgrade it at the Workbench.", tiny);
+        Line1($"Backpack holds {S.backpackCap}. Upgrade it at the Workbench.", tiny);
 
         Header("Tools (used automatically)");
         bool anyTool = false;
-        foreach (var t in new[] { Item.StoneAxe, Item.StonePickaxe, Item.MetalAxe, Item.MetalPickaxe })
+        foreach (var t in new[] { Item.StoneAxe, Item.StonePickaxe, Item.MetalAxe, Item.MetalPickaxe, Item.CrystalLantern })
         {
             if (!G.Has(t)) continue;
             anyTool = true;
             var r = Row(36);
-            Txt(new Rect(r.x + 16, r.y + 8, 300, 22), Data.Name(t), body);
+            Txt(new Rect(r.x + 16, r.y + 8, 400, 22), Data.Name(t) + (t == Item.CrystalLantern ? "  <color=#c9b89e><size=12>quiets the crystal</size></color>" : ""), body);
         }
-        if (!anyTool) Txt(GUILayoutUtility.GetRect(10, 22), "None yet - craft some at the Workbench.", small, Muted);
+        if (!anyTool) Line1("None yet - craft some at the Workbench.", small, Muted);
 
         Header("Weapons");
         foreach (var wpn in Data.Weapons)
@@ -699,8 +836,9 @@ public class HUD : MonoBehaviour
             var r = Row(46);
             var info = Data.Weapon(wpn);
             Txt(new Rect(r.x + 16, r.y + 6, 200, 22), Data.Name(wpn), h2);
-            string extra = info.ranged ? $"ammo {S.items[(int)info.ammo]}" : wpn == Item.CrystalBlade ? "full damage vs mutants" : "weak vs mutants";
-            Txt(new Rect(r.x + 16, r.y + 26, 300, 18), $"damage {info.dmg:0}  ·  {extra}", small, Muted);
+            string extra = info.ranged ? $"ammo {S.items[(int)info.ammo]}" : "";
+            extra += info.crystal ? (extra.Length > 0 ? "  ·  " : "") + "full damage vs mutants" : !info.ranged ? "weak vs mutants" : "";
+            Txt(new Rect(r.x + 16, r.y + 26, 360, 18), $"damage {info.dmg:0}  ·  {extra}", small, Muted);
             if (G.player.Weapon == wpn) Txt(new Rect(r.xMax - 110, r.y + 13, 100, 20), "Equipped", new GUIStyle(small) { fontStyle = FontStyle.Bold }, Good);
             else if (Button(new Rect(r.xMax - 106, r.y + 7, 94, 32), "Equip", Accent)) G.player.SelectWeapon(wpn);
         }
@@ -715,24 +853,43 @@ public class HUD : MonoBehaviour
             Txt(new Rect(r.x + 16, r.y + 6, 250, 22), $"{Data.Name(it)}  <color=#c9b89e>x{S.items[(int)it]}</color>", h2);
             Txt(new Rect(r.x + 16, r.y + 26, 300, 18), $"+{Data.Heal(it)} health", small, Good);
             if (Button(new Rect(r.xMax - 106, r.y + 7, 94, 32), "Use", Good, G.player.health < G.player.maxHealth))
-            { S.items[(int)it]--; G.player.Heal(Data.Heal(it)); }
+            { S.items[(int)it]--; G.player.Heal(Data.Heal(it)); Sfx.Play(Sfx.Heal); }
         }
-        if (!anyHeal) Txt(GUILayoutUtility.GetRect(10, 22), "Pick berries or craft bandages.", small, Muted);
-
-        Header("Journal");
-        bool anyNote = false;
-        foreach (var n in FindObjectsByType<NotePickup>(FindObjectsSortMode.None))
+        if (G.Has(Item.RawMeat))
         {
-            if (!G.HasFlag(n.id)) continue;
-            anyNote = true;
-            if (LBtn("Read: " + n.title, new Color(0.35f, 0.3f, 0.25f))) OpenNote(n.title, n.body);
-            GUILayout.Space(4);
+            var r = Row(46);
+            Txt(new Rect(r.x + 16, r.y + 6, 250, 22), $"Raw Meat  <color=#c9b89e>x{S.items[(int)Item.RawMeat]}</color>", h2);
+            Txt(new Rect(r.x + 16, r.y + 26, 360, 18), "Cook it at the campfire in camp", small, Muted);
         }
-        if (!anyNote) Txt(GUILayoutUtility.GetRect(10, 22), "No notes found yet.", small, Muted);
+        if (!anyHeal && !G.Has(Item.RawMeat)) Line1("Pick berries, hunt animals for meat, or craft bandages.", small, Muted);
         GUILayout.EndScrollView();
     }
 
-    void DrawCraftList(StationType st)
+    void RecipeRow(int i, Recipe rc)
+    {
+        bool unlocked = G.Unlocked(rc);
+        bool owned = rc.single && rc.item != Item.None && G.Has(rc.item);
+        bool afford = G.HasIngredients(rc);
+        var r = Row(rc.desc != null ? 82 : 70);
+        var icon = new Rect(r.x + 12, r.y + 12, 46, 46);
+        RR(icon, !unlocked ? new Color(0.3f, 0.28f, 0.26f) : rc.time > 0 ? new Color(0.45f, 0.35f, 0.6f) : new Color(0.55f, 0.4f, 0.25f), 12);
+        string ab = rc.name.Length > 2 ? rc.name.Substring(0, 2) : rc.name;
+        Txt(icon, unlocked ? ab : "Lv" + rc.minLevel, new GUIStyle(centerS) { fontSize = unlocked ? 16 : 13 }, Color.white, true);
+        Txt(new Rect(r.x + 70, r.y + 8, 300, 22), rc.name, h2, unlocked ? Cream : Muted);
+        float t = G.CraftTime(rc);
+        Txt(new Rect(r.x + 70 + rc.name.Length * 9.5f + 10, r.y + 11, 120, 18), t > 0 ? $"{t:0}s" : "instant", small, t > 0 ? new Color(0.8f, 0.7f, 1f) : Muted);
+        if (!unlocked)
+        {
+            Txt(new Rect(r.x + 70, r.y + 38, 400, 20), $"Upgrade this station to level {rc.minLevel} to unlock", small, Muted);
+            return;
+        }
+        CostChips(r.x + 70, r.y + 36, rc.cost, rc.needItem, rc.needCount, rc.needItem2, rc.needCount2);
+        if (rc.desc != null) Txt(new Rect(r.x + 70, r.y + 62, 420, 18), rc.desc, tiny);
+        if (owned) Txt(new Rect(r.xMax - 110, r.y + 24, 100, 22), "Owned", new GUIStyle(body) { fontStyle = FontStyle.Bold }, Good);
+        else if (Button(new Rect(r.xMax - 112, r.y + 17, 100, 36), "Craft", Accent, afford)) G.Craft(i);
+    }
+
+    void DrawCraftList(StationType st, bool withScroll = true)
     {
         var job = G.JobAt(st);
         if (job != null)
@@ -741,47 +898,93 @@ public class HUD : MonoBehaviour
             var r = GUILayoutUtility.GetRect(10, 62, GUILayout.ExpandWidth(true));
             RR(r, new Color(0.3f, 0.24f, 0.14f), 12);
             Txt(new Rect(r.x + 16, r.y + 8, 300, 22), $"Crafting <b>{jr.name}</b>", body);
-            float total = Mathf.Max(1, jr.time);
+            float total = Mathf.Max(1, G.CraftTime(jr));
             Bar(new Rect(r.x + 16, r.y + 36, r.width - 260, 12), 1f - GameManager.Remaining(job) / total, Accent);
             Txt(new Rect(r.xMax - 236, r.y + 32, 60, 20), Mathf.CeilToInt(GameManager.Remaining(job)) + "s", small, Muted);
-            if (Button(new Rect(r.xMax - 170, r.y + 14, 156, 34), $"Finish · {GameManager.SkipCost(job)} gold", new Color(0.85f, 0.6f, 0.15f))) G.Skip(job);
+            if (Button(new Rect(r.xMax - 170, r.y + 14, 156, 34), $"Finish · {GameManager.SkipCost(job)} gold", GoldBtn)) G.Skip(job);
             GUILayout.Space(8);
         }
-        Txt(GUILayoutUtility.GetRect(10, 20), "Uses camp storage first, then your backpack. Simple items are instant; special items take time.", tiny);
-        GUILayout.Space(4);
-        scroll = GUILayout.BeginScrollView(scroll);
+        Line1("Uses camp storage first, then your backpack. Simple items are instant; special items take time.", tiny);
+        if (withScroll) scroll = GUILayout.BeginScrollView(scroll);
         for (int i = 0; i < Data.Recipes.Count; i++)
         {
             var rc = Data.Recipes[i];
             if (rc.station != st) continue;
             if (rc.show != null && !rc.show()) continue;
-            bool owned = rc.single && rc.item != Item.None && G.Has(rc.item);
-            bool afford = G.CanAfford(rc.cost);
-            var r = Row(70);
-            var icon = new Rect(r.x + 12, r.y + 12, 46, 46);
-            RR(icon, rc.time > 0 ? new Color(0.45f, 0.35f, 0.6f) : new Color(0.55f, 0.4f, 0.25f), 12);
-            string ab = rc.name.Length > 2 ? rc.name.Substring(0, 2) : rc.name;
-            Txt(icon, ab, new GUIStyle(centerS) { fontSize = 16 }, Color.white, true);
-            Txt(new Rect(r.x + 70, r.y + 8, 300, 22), rc.name, h2);
-            Txt(new Rect(r.x + 70 + rc.name.Length * 9.5f + 10, r.y + 11, 120, 18), rc.time > 0 ? $"{rc.time:0}s" : "instant", small, rc.time > 0 ? new Color(0.8f, 0.7f, 1f) : Muted);
-            CostChips(r.x + 70, r.y + 36, rc.cost);
-            if (owned) Txt(new Rect(r.xMax - 110, r.y + 24, 100, 22), "Owned", new GUIStyle(body) { fontStyle = FontStyle.Bold }, Good);
-            else if (Button(new Rect(r.xMax - 112, r.y + 17, 100, 36), "Craft", Accent, afford)) G.Craft(i);
+            RecipeRow(i, rc);
+        }
+        if (withScroll) GUILayout.EndScrollView();
+    }
+
+    // building window: level + upgrade, then whatever the building does
+    void DrawBuilding()
+    {
+        if (buildingId == null || !Data.Buildings.TryGetValue(buildingId, out var def)) { win = Win.None; return; }
+        scroll = GUILayout.BeginScrollView(scroll);
+        int lvl = G.BLevel(buildingId);
+        var r = Row(def.maxLevel > 1 ? 112 : 70);
+        Txt(new Rect(r.x + 16, r.y + 10, 300, 22), $"Level {lvl}" + (def.maxLevel > 1 ? $" / {def.maxLevel}" : ""), h2, Gold);
+        for (int i = 0; i < def.maxLevel; i++) Dot(new Vector2(r.x + 140 + i * 18, r.y + 21), 6, i < lvl ? Gold : new Color(1, 1, 1, 0.15f));
+        Txt(new Rect(r.x + 16, r.y + 36, r.width - 32, 20), def.effects[Mathf.Clamp(lvl - 1, 0, def.effects.Length - 1)], small, Muted);
+        if (G.CanUpgrade(buildingId, out var cost))
+        {
+            Txt(new Rect(r.x + 16, r.y + 58, r.width - 160, 20), $"<b>Next:</b> {def.effects[lvl]}", small);
+            CostChips(r.x + 16, r.y + 80, cost);
+            if (Button(new Rect(r.xMax - 132, r.y + 62, 118, 38), "Upgrade", Accent, G.CanAfford(cost)))
+                G.Upgrade(buildingId, G.world.Spot(buildingId));
+        }
+        else if (def.maxLevel > 1) Txt(new Rect(r.x + 16, r.y + 62, 300, 20), "Fully upgraded!", small, Good);
+
+        switch (buildingId)
+        {
+            case "stash":
+                Header("Camp storage");
+                for (int i = 0; i < Data.ResCount; i++)
+                {
+                    if (!G.S.discovered[i]) continue;
+                    var rr = Row(34);
+                    ResIcon(new Vector2(rr.x + 20, rr.y + 17), 8, i);
+                    Txt(new Rect(rr.x + 38, rr.y + 8, 200, 20), Data.ResNames[i], body);
+                    Txt(new Rect(rr.xMax - 116, rr.y + 8, 100, 20), $"<b>{G.S.stored[i]}</b>", new GUIStyle(body) { alignment = TextAnchor.UpperRight });
+                }
+                Line1($"Workers gather offline for up to {G.OfflineCapSeconds / 3600f:0} hours.", tiny);
+                break;
+            case "house1":
+            case "house2":
+                Line1($"Camp beds: {G.UsedHousing} used / {G.HousingSlots} total", body);
+                break;
+            case "radio":
+                if (LBtn("Open the map (fast travel)", Accent)) Open(Win.Map);
+                break;
+            default:
+                if (def.station.HasValue)
+                {
+                    string runner = buildingId == "gunsmith" ? "rook" : buildingId == "workshop" ? "ada" : buildingId == "lab" ? "ilse" : null;
+                    var sv = runner != null ? G.world.SurvivorById(runner) : null;
+                    Header("Crafting");
+                    if (runner != null && (sv == null || sv.Save.state < 2))
+                        Line1("Nobody's running this station yet. Find the right survivor and they'll move in.", small, Muted);
+                    else DrawCraftList(def.station.Value, false);
+                }
+                break;
         }
         GUILayout.EndScrollView();
     }
 
-    void Portrait(Rect r, string name)
+    void Portrait(Rect r, Survivor sv)
     {
         Dot(r.center, r.width / 2, Panel2);
-        Dot(r.center, r.width / 2 - 4, new Color(0.45f, 0.62f, 0.4f));
-        Txt(r, name.Substring(0, 1), new GUIStyle(centerS) { fontSize = 26 }, Color.white, true);
+        Dot(r.center, r.width / 2 - 3, sv.shirtColor);
+        Dot(r.center + new Vector2(0, -4), r.width * 0.3f, sv.skinColor);
+        var eye = sv.robot ? new Color(0.3f, 0.95f, 1f) : new Color(0.1f, 0.1f, 0.1f);
+        Dot(r.center + new Vector2(-5, -6), 2, eye);
+        Dot(r.center + new Vector2(5, -6), 2, eye);
     }
 
-    void Say(string who, string line)
+    void Say(Survivor sv, string line)
     {
         var r = GUILayoutUtility.GetRect(10, 70, GUILayout.ExpandWidth(true));
-        Portrait(new Rect(r.x, r.y + 6, 56, 56), who);
+        Portrait(new Rect(r.x, r.y + 6, 56, 56), sv);
         var b = new Rect(r.x + 70, r.y, r.width - 70, 66);
         RR(b, Panel2, 14);
         Txt(new Rect(b.x + 14, b.y + 10, b.width - 28, b.height - 16), line, body);
@@ -793,36 +996,83 @@ public class HUD : MonoBehaviour
         var sv = survivor;
         if (sv == null) { win = Win.None; return; }
         var save = sv.Save;
+        scroll = GUILayout.BeginScrollView(scroll);
+
+        if (talkReply != null) Say(sv, talkReply);
 
         if (save.state == 0)
         {
-            foreach (var l in sv.intro) Say(sv.displayName, l);
+            foreach (var l in sv.intro) Say(sv, l);
             GUILayout.Space(6);
             var r = Row(64);
             Txt(new Rect(r.x + 16, r.y + 8, 300, 20), "TASK", tiny, Accent);
             Txt(new Rect(r.x + 16, r.y + 26, 360, 24), sv.taskText, h2);
             bool met = sv.taskMet();
             Txt(new Rect(r.xMax - 190, r.y + 24, 180, 20), met ? "You have it!" : "Not yet", new GUIStyle(body) { fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperRight }, met ? Good : Bad);
-            if (!sv.special) Txt(GUILayoutUtility.GetRect(10, 22), $"Camp beds used: {G.UsedHousing}/{G.HousingSlots}", small, Muted);
+            if (!sv.special) Line1($"Camp beds used: {G.UsedHousing}/{G.HousingSlots}", small, Muted);
             GUILayout.Space(8);
             if (LBtn("Give it to " + sv.displayName, Good, met)) sv.TryRecruit();
+            GUILayout.EndScrollView();
             return;
+        }
+
+        // main-quest conversation
+        var talk = G.quests.TalkStepFor(sv.id);
+        if (talk != null && LBtn("» " + talk.talkButton, Blue)) { talkReply = talk.talkLine; G.quests.CompleteTalk(talk); }
+
+        // personal side quests
+        var mine = G.sideQuests.ForGiver(sv.id);
+        if (mine.Count > 0)
+        {
+            Header("Personal quest");
+            foreach (var q in mine)
+            {
+                if (!G.sideQuests.IsOn(q))
+                {
+                    if (talkReply == null) Say(sv, q.offer);
+                    var r = Row(46);
+                    Txt(new Rect(r.x + 16, r.y + 6, 300, 20), q.title, h2);
+                    Txt(new Rect(r.x + 16, r.y + 26, 360, 18), "Reward: " + q.rewardText, small, Gold);
+                    if (Button(new Rect(r.xMax - 112, r.y + 6, 100, 34), "Accept", Blue)) { G.sideQuests.Accept(q); talkReply = null; }
+                }
+                else
+                {
+                    bool ready = G.sideQuests.Ready(q);
+                    var r = Row(46);
+                    Txt(new Rect(r.x + 16, r.y + 6, 300, 20), q.title, h2);
+                    Txt(new Rect(r.x + 16, r.y + 26, 360, 18), ready ? "Ready to hand in!" : G.sideQuests.Progress(q), small, ready ? Good : Muted);
+                    if (Button(new Rect(r.xMax - 112, r.y + 6, 100, 34), "Hand in", Good, ready)) { talkReply = q.thanks; G.sideQuests.TurnIn(q); }
+                }
+            }
         }
 
         if (sv.special)
         {
             if (save.state == 1)
             {
-                string stationName = sv.station == StationType.Gunsmith ? "Gunsmith Stand" : "Workshop";
-                Say(sv.displayName, $"Thanks, friend. Build me a {stationName} at your camp and I'll move in and set up shop.");
-                return;
+                string stationName = sv.station == StationType.Gunsmith ? "Gunsmith Stand" : sv.station == StationType.Lab ? "Lab" : "Workshop";
+                Say(sv, $"Thanks, friend. Build me a {stationName} at your camp and I'll move in and set up shop.");
             }
-            Say(sv.displayName, sv.station == StationType.Gunsmith ? "What can I make for you?" : "Let's build something incredible.");
-            DrawCraftList(sv.station);
+            else
+            {
+                if (talkReply == null && mine.Count == 0) Say(sv, sv.station == StationType.Gunsmith ? "What can I make for you?" : sv.station == StationType.Lab ? "The crystal can be tuned... let me show you." : "Let's build something incredible.");
+                Header($"{Data.Buildings[Data.StationBuilding(sv.station)].title} (level {G.StationLevel(sv.station)})");
+                DrawCraftList(sv.station, false);
+            }
+            GUILayout.EndScrollView();
             return;
         }
 
-        Say(sv.displayName, sv.robot ? "Beep boop. Ready to work." : save.assigned >= 0 ? $"Gathering {Data.ResNames[save.assigned]}, boss. Want me on something else?" : "What should I work on, boss?");
+        if (sv.robot && sv.Role != 0)
+        {
+            Say(sv, sv.Role == 1 ? "HAULER ONLINE. I will follow you and beam your backpack home every 15 seconds." : "GUARD ONLINE. Patrolling camp. Hostiles in range will be engaged.");
+            GUILayout.EndScrollView();
+            return;
+        }
+
+        if (talkReply == null && mine.Count == 0)
+            Say(sv, sv.robot ? "Beep boop. Ready to work." : save.assigned >= 0 ? $"Gathering {Data.ResNames[save.assigned]}, boss. Want me on something else?" : "What should I work on, boss?");
+        if (sv.Bonus) Line1("<color=#9be37a>Motivated: gathers 50% faster</color>", small);
         Header("Assign to (per minute)");
         GUILayout.BeginHorizontal();
         for (int i = 0; i < Data.ResCount; i++)
@@ -845,19 +1095,20 @@ public class HUD : MonoBehaviour
         Txt(new Rect(wr.x + 16, wr.y + 28, 400, 18), $"Offline gathering up to {G.OfflineCapSeconds / 3600f:0}h", small, Muted);
         var cost = Data.C(wood: 15 * G.S.workerLevel, scrap: 10 * G.S.workerLevel);
         GUILayout.BeginHorizontal();
-        if (LBtn($"Upgrade ({Data.CostText(cost)})", Accent, G.CanAfford(cost), 300)) { G.Pay(cost); G.S.workerLevel++; Toast("Workers upgraded! They gather faster now."); }
+        if (LBtn($"Upgrade ({Data.CostText(cost)})", Accent, G.CanAfford(cost), 300)) { G.Pay(cost); G.S.workerLevel++; G.S.AddStat("upgrades"); Toast("Workers upgraded! They gather faster now."); }
         GUILayout.Space(8);
-        if (LBtn("Boost x2 · 10 min · 30 gold", new Color(0.85f, 0.6f, 0.15f)))
+        if (LBtn("Boost x2 · 10 min · 30 gold", GoldBtn))
         {
             if (G.S.coins >= 30) { G.S.coins -= 30; G.Boost(10); } else { Toast("Not enough gold"); Open(Win.Shop); }
         }
         GUILayout.EndHorizontal();
         if (Ads.Platform) { GUILayout.Space(6); if (LBtn("Watch ad: boost 5 min", Blue)) { win = Win.None; G.ads.Rewarded(() => G.Boost(5)); } }
+        GUILayout.EndScrollView();
     }
 
     void DrawNote()
     {
-        var r = GUILayoutUtility.GetRect(10, 270, GUILayout.ExpandWidth(true));
+        var r = GUILayoutUtility.GetRect(10, 290, GUILayout.ExpandWidth(true));
         RR(r, new Color(0.96f, 0.92f, 0.8f), 10);
         for (float y = r.y + 34; y < r.yMax - 8; y += 24) RR(new Rect(r.x + 14, y, r.width - 28, 1), new Color(0.6f, 0.7f, 0.85f, 0.4f), 0);
         Txt(new Rect(r.x + 20, r.y + 16, r.width - 40, r.height - 24), noteBody, new GUIStyle(body) { fontSize = 15 }, new Color(0.25f, 0.2f, 0.15f));
@@ -868,51 +1119,54 @@ public class HUD : MonoBehaviour
     void DrawMap()
     {
         bool canTravel = G.Built("radio");
-        Txt(GUILayoutUtility.GetRect(10, 22), canTravel ? "Pick a zone to travel there instantly." : "Rebuild the Radio Mast at camp to unlock fast travel.", small, canTravel ? Cream : Muted);
-        var area = GUILayoutUtility.GetRect(10, 420, GUILayout.ExpandWidth(true));
-        Color[] cols = { new Color(0.52f, 0.75f, 0.35f), new Color(0.3f, 0.55f, 0.32f), new Color(0.55f, 0.56f, 0.6f) };
-        float mw = 380;
-        for (int z = 2; z >= 0; z--)
+        Line1(canTravel ? "Pick a zone to travel there instantly." : "Rebuild the Radio Mast at camp to unlock fast travel.", small, canTravel ? Cream : Muted);
+        var area = GUILayoutUtility.GetRect(10, 440, GUILayout.ExpandWidth(true));
+        Color[] cols = { new Color(0.52f, 0.75f, 0.35f), new Color(0.3f, 0.55f, 0.32f), new Color(0.55f, 0.56f, 0.6f), new Color(0.82f, 0.88f, 0.92f), new Color(0.38f, 0.3f, 0.48f) };
+        float mw = 400, zh = 84;
+        for (int z = World.ZoneCount - 1; z >= 0; z--)
         {
-            var zr = new Rect(area.x, area.y + (2 - z) * 138, mw, 132);
+            var zr = new Rect(area.x, area.y + (World.ZoneCount - 1 - z) * (zh + 4), mw, zh);
             bool unlocked = G.S.zonesUnlocked > z;
             RR(zr, unlocked ? cols[z] : new Color(0.28f, 0.26f, 0.25f), 14);
-            Txt(new Rect(zr.x + 14, zr.y + 10, 300, 24), World.ZoneNames[z], h2, unlocked ? Color.white : Muted, true);
+            bool dark = z == 3 && unlocked;
+            Txt(new Rect(zr.x + 14, zr.y + 10, 300, 24), World.ZoneNames[z], h2, unlocked ? (dark ? new Color(0.2f, 0.25f, 0.3f) : Color.white) : Muted, !dark);
             if (!unlocked) Txt(new Rect(zr.x + 14, zr.y + 34, 300, 20), "locked", small, Muted);
-            if (z == 0) Dot(new Vector2(zr.center.x, zr.yMax - 42), 16, new Color(0.85f, 0.68f, 0.42f));
-            if (z == 2 && unlocked) Dot(new Vector2(zr.center.x, zr.y + 30), 9, Models.Crystal);
-            if (Button(new Rect(zr.xMax - 112, zr.yMax - 46, 100, 36), "Travel", Accent, canTravel && unlocked))
+            if (z == 0) Dot(new Vector2(zr.center.x - 30, zr.yMax - 24), 12, new Color(0.85f, 0.68f, 0.42f));
+            if (z == 2 && unlocked) Dot(new Vector2(zr.center.x, zr.y + 20), 7, Models.Crystal);
+            if (z == 4 && unlocked) Dot(new Vector2(zr.center.x, zr.center.y), 10, Models.Crystal);
+            if (Button(new Rect(zr.xMax - 106, zr.yMax - 44, 96, 34), "Travel", Accent, canTravel && unlocked))
             {
                 G.player.Teleport(World.ZoneEntry(z));
                 win = Win.None;
             }
         }
         var pp = G.player.transform.position;
-        float fx = Mathf.InverseLerp(-World.HalfW, World.HalfW, pp.x), fz = Mathf.InverseLerp(0, World.ZoneLen * 3, pp.z);
-        var pd = new Vector2(area.x + fx * mw, area.y + (1 - fz) * 410);
+        float fx = Mathf.InverseLerp(-World.HalfW, World.HalfW, pp.x), fz = Mathf.InverseLerp(0, World.WorldEnd, pp.z);
+        var pd = new Vector2(area.x + fx * mw, area.y + (1 - fz) * (World.ZoneCount * (zh + 4) - 4));
         Dot(pd, 8, Color.white);
         Dot(pd, 5, Blue);
-        var lg = new Rect(area.x + mw + 20, area.y, area.width - mw - 20, 200);
+        var lg = new Rect(area.x + mw + 20, area.y, area.width - mw - 20, 210);
         RR(lg, Panel2, 12);
-        Txt(new Rect(lg.x + 14, lg.y + 12, lg.width - 20, 180), "<b>Legend</b>\n\n<color=#61aeeb>●</color> you\n<color=#d9ad6b>●</color> your camp\n<color=#b565ff>●</color> the crater\n\nZones open as you follow the story.", small);
+        Txt(new Rect(lg.x + 14, lg.y + 12, lg.width - 20, 190), "<b>Legend</b>\n\n<color=#61aeeb>●</color> you\n<color=#d9ad6b>●</color> your camp\n<color=#b565ff>●</color> the crystal\n\nZones open as you follow the story. Each gate is guarded by a boss.", small);
     }
 
     void DrawBuild()
     {
         bool inCamp = G.world.CanPlaceDecor(G.player.transform.position + G.player.aimDir * 2f);
-        Txt(GUILayoutUtility.GetRect(10, 22), inCamp ? "Places the item in front of you." : "<color=#ff9a8a>Stand inside your camp (the dirt circle) to build.</color>", body);
-        Txt(GUILayoutUtility.GetRect(10, 20), "Big buildings (houses, stations) are rebuilt from the ruins around camp - walk up and press E.", tiny);
+        Line1(inCamp ? "Places the item in front of you (it faces the way you're aiming)." : "<color=#ff9a8a>Stand inside your camp (the dirt circle) to build.</color>", body);
+        Line1("Big buildings are rebuilt and upgraded from the ruins around camp - walk up and press E.", tiny);
         GUILayout.Space(6);
         scroll = GUILayout.BeginScrollView(scroll);
-        string[] notes = { "heals you nearby", "", "lights up at night", "", "" };
         for (int i = 0; i < Data.DecorNames.Length; i++)
         {
             var c = Data.DecorCosts[i];
+            bool unlocked = G.world.DecorUnlocked(i, out var why);
             var r = Row(70);
             var icon = new Rect(r.x + 12, r.y + 12, 46, 46);
-            RR(icon, new Color(0.4f, 0.55f, 0.35f), 12);
+            RR(icon, !unlocked ? new Color(0.3f, 0.28f, 0.26f) : i >= 5 ? new Color(0.6f, 0.35f, 0.3f) : new Color(0.4f, 0.55f, 0.35f), 12);
             Txt(icon, Data.DecorNames[i].Substring(0, 2), new GUIStyle(centerS) { fontSize = 16 }, Color.white, true);
-            Txt(new Rect(r.x + 70, r.y + 8, 300, 22), Data.DecorNames[i] + (notes[i] != "" ? $"  <color=#c9b89e><size=12>{notes[i]}</size></color>" : ""), h2);
+            Txt(new Rect(r.x + 70, r.y + 8, 440, 22), Data.DecorNames[i] + $"  <color=#c9b89e><size=12>{Data.DecorNotes[i]}</size></color>", h2, unlocked ? Cream : Muted);
+            if (!unlocked) { Txt(new Rect(r.x + 70, r.y + 38, 400, 20), why, small, Muted); continue; }
             CostChips(r.x + 70, r.y + 36, c);
             if (Button(new Rect(r.xMax - 112, r.y + 17, 100, 36), "Place", Accent, inCamp && G.CanAfford(c)))
             {
@@ -920,21 +1174,14 @@ public class HUD : MonoBehaviour
                 Vector3 pos = G.player.transform.position + G.player.aimDir * 2f;
                 pos = new Vector3(Mathf.Round(pos.x), 0, Mathf.Round(pos.z));
                 float rot = Mathf.Round(Quaternion.LookRotation(G.player.aimDir).eulerAngles.y / 90f) * 90f;
-                G.world.SpawnDecor(i, pos, rot, true);
-                Fx.Burst(pos + Vector3.up * 0.3f, new Color(0.8f, 0.7f, 0.5f), 14, 3f);
+                G.world.PlaceDecor(i, pos, rot);
+                G.S.AddStat("decor");
+                G.S.AddStat("decor_" + i);
                 Sfx.Play(Sfx.Build);
                 Toast(Data.DecorNames[i] + " placed!");
             }
         }
         GUILayout.EndScrollView();
-    }
-
-    // placeholder store: every "purchase" just grants the item. hook Unity IAP into Buy() later.
-    void Buy(string what, Action grant)
-    {
-        grant();
-        Sfx.Play(Sfx.Coin);
-        Toast("Purchased (test): " + what);
     }
 
     void ShopCard(Rect r, string title, string sub, string price, Color c, bool enabled, Action onBuy)
@@ -946,30 +1193,32 @@ public class HUD : MonoBehaviour
         if (Button(new Rect(r.x + 12, r.yMax - 46, r.width - 24, 34), price, c, enabled)) onBuy();
     }
 
+    void ProductCard(Rect r, string id, Color c)
+    {
+        var p = G.store.Get(id);
+        if (p == null) return;
+        bool owned = G.store.Owned(p);
+        ShopCard(r, p.title, p.desc, owned ? "Owned" : p.price, c, !owned, () => G.store.Purchase(id));
+    }
+
     void DrawShop()
     {
         var S = G.S;
-        Txt(GUILayoutUtility.GetRect(10, 24), $"You have <color=#ffd461><b>{S.coins}</b></color> gold   <color=#c9b89e><size=12>(test store - nothing is charged)</size></color>", body);
+        Line1($"You have <color=#ffd461><b>{S.coins}</b></color> gold" + (G.store.TestMode ? "   <color=#c9b89e><size=12>(test store - nothing is charged)</size></color>" : ""), body);
         scroll = GUILayout.BeginScrollView(scroll);
         Header("Gold coins");
         var row = GUILayoutUtility.GetRect(10, 130, GUILayout.ExpandWidth(true));
         float cw = (row.width - 20) / 3f;
-        Color gold = new Color(0.85f, 0.6f, 0.15f);
-        ShopCard(new Rect(row.x, row.y, cw, 126), "100 gold", "A little handful", "$0.99", gold, true, () => Buy("100 gold", () => S.coins += 100));
-        ShopCard(new Rect(row.x + cw + 10, row.y, cw, 126), "550 gold", "Most popular", "$4.99", gold, true, () => Buy("550 gold", () => S.coins += 550));
-        ShopCard(new Rect(row.x + (cw + 10) * 2, row.y, cw, 126), "1200 gold", "Best value", "$9.99", gold, true, () => Buy("1200 gold", () => S.coins += 1200));
+        ProductCard(new Rect(row.x, row.y, cw, 126), "coins_100", GoldBtn);
+        ProductCard(new Rect(row.x + cw + 10, row.y, cw, 126), "coins_550", GoldBtn);
+        ProductCard(new Rect(row.x + (cw + 10) * 2, row.y, cw, 126), "coins_1200", GoldBtn);
         if (Ads.Platform) { GUILayout.Space(4); if (LBtn("Watch an ad: +10 gold", Blue)) { win = Win.None; G.ads.Rewarded(() => { S.coins += 10; Toast("+10 gold"); }); } }
 
         Header("Packs & passes");
         row = GUILayoutUtility.GetRect(10, 130, GUILayout.ExpandWidth(true));
         float hw = (row.width - 10) / 2f;
-        bool starter = G.HasFlag("starter");
-        ShopCard(new Rect(row.x, row.y, hw, 126), "Starter Pack", "200 gold + 30 Wood & Stone, 15 Scrap & Fiber", starter ? "Owned" : "$1.99", Good, !starter, () => Buy("Starter Pack", () =>
-        {
-            G.SetFlag("starter"); S.coins += 200;
-            G.AddStored(Res.Wood, 30); G.AddStored(Res.Stone, 30); G.AddStored(Res.Scrap, 15); G.AddStored(Res.Fiber, 15);
-        }));
-        ShopCard(new Rect(row.x + hw + 10, row.y, hw, 126), "Ad-Free Pass", "Removes forced ads on mobile", S.adFree ? "Owned" : "$2.99", Blue, !S.adFree, () => Buy("Ad-Free Pass", () => S.adFree = true));
+        ProductCard(new Rect(row.x, row.y, hw, 126), "starter_pack", Good);
+        ProductCard(new Rect(row.x + hw + 10, row.y, hw, 126), "ad_free", Blue);
 
         Header("Spend gold");
         row = GUILayoutUtility.GetRect(10, 130, GUILayout.ExpandWidth(true));
@@ -984,32 +1233,238 @@ public class HUD : MonoBehaviour
         {
             S.coins -= 80; G.SetFlag("goldoutfit"); S.shirt = Models.GoldShirt; G.player.BuildModel(); Toast("Looking shiny!");
         });
+        GUILayout.Space(6);
+        if (LBtn("Restore purchases", Dim, true, 0, 30)) G.store.Restore();
+        GUILayout.EndScrollView();
+    }
+
+    void DrawTasks()
+    {
+        var tk = G.tasks;
+        Tabs("Daily", "Weekly", "Login calendar");
+        scroll = GUILayout.BeginScrollView(scroll);
+        if (tab == 2) DrawCalendar();
+        else
+        {
+            bool daily = tab == 0;
+            if (daily) { var span = Tasks.UntilTomorrow; Line1($"New tasks in {span.Hours}h {span.Minutes}m", tiny); }
+            else Line1("New tasks every Monday", tiny);
+            foreach (var t in daily ? tk.Daily() : tk.Weekly())
+            {
+                int pr = tk.Progress(t, daily);
+                bool claimed = tk.Claimed(t, daily);
+                var r = Row(62);
+                Txt(new Rect(r.x + 16, r.y + 8, 400, 22), t.text, h2, claimed ? Muted : Cream);
+                Bar(new Rect(r.x + 16, r.y + 38, r.width - 200, 10), pr / (float)t.need, claimed ? Good : Accent);
+                Txt(new Rect(r.xMax - 176, r.y + 33, 60, 20), $"{pr}/{t.need}", small, Muted);
+                if (claimed) Txt(new Rect(r.xMax - 108, r.y + 20, 96, 22), "Claimed", new GUIStyle(body) { fontStyle = FontStyle.Bold }, Good);
+                else if (Button(new Rect(r.xMax - 110, r.y + 13, 98, 36), $"+{t.gold} gold", GoldBtn, tk.CanClaim(t, daily))) tk.Claim(t, daily);
+            }
+        }
+        GUILayout.EndScrollView();
+    }
+
+    void DrawCalendar()
+    {
+        var S = G.S;
+        Line1($"Login streak: <b>{Mathf.Max(1, S.streak)}</b> day(s). Come back tomorrow to keep it going!", body);
+        GUILayout.Space(6);
+        var area = GUILayoutUtility.GetRect(10, 150, GUILayout.ExpandWidth(true));
+        float w = (area.width - 6 * 8) / 7f;
+        int day = G.tasks.LoginDay;
+        for (int i = 0; i < 7; i++)
+        {
+            var r = new Rect(area.x + i * (w + 8), area.y, w, 140);
+            bool past = i < day || (i == day && S.loginClaimed);
+            bool today = i == day && !S.loginClaimed;
+            RR(r, today ? new Color(0.45f, 0.32f, 0.12f) : past ? new Color(0.25f, 0.35f, 0.22f) : Panel2, 12);
+            if (today) Outline(r, Gold, 2.5f, 12);
+            Txt(new Rect(r.x, r.y + 10, w, 18), "DAY " + (i + 1), new GUIStyle(centerS) { fontSize = 12 }, today ? Gold : Muted);
+            Dot(new Vector2(r.center.x, r.y + 56), 18, i == 6 ? Purple : Gold);
+            Txt(new Rect(r.x, r.y + 44, w, 24), past ? "✓" : "", new GUIStyle(centerS) { fontSize = 18 }, Color.white);
+            Txt(new Rect(r.x + 4, r.y + 84, w - 8, 50), Tasks.LoginText[i], new GUIStyle(small) { alignment = TextAnchor.UpperCenter, fontSize = 11 });
+        }
+        GUILayout.Space(8);
+        if (LBtn(S.loginClaimed ? "Come back tomorrow!" : "Claim today's reward", GoldBtn, !S.loginClaimed)) G.tasks.ClaimLogin();
+    }
+
+    void DrawJournal()
+    {
+        Tabs("Story", "People", "Bestiary", "Resources", "Achievements");
+        scroll = GUILayout.BeginScrollView(scroll);
+        switch (tab)
+        {
+            case 0:
+                {
+                    var q = G.quests.Current;
+                    Header("Current goal");
+                    var r = Row(58);
+                    Txt(new Rect(r.x + 16, r.y + 8, 500, 22), q != null ? q.title : "-", h2);
+                    Txt(new Rect(r.x + 16, r.y + 30, r.width - 32, 24), q != null ? q.hint : "", small, Muted);
+                    Header($"Story progress  ·  {Mathf.Min(G.S.quest, G.quests.steps.Count)}/{G.quests.steps.Count} steps");
+                    for (int i = Mathf.Max(0, G.S.quest - 6); i < G.S.quest && i < G.quests.steps.Count; i++)
+                        Line1("<color=#9be37a>✓</color>  " + G.quests.steps[i].title, small, Muted);
+                    Header("Found notes");
+                    bool any = false;
+                    foreach (var n in FindObjectsByType<NotePickup>(FindObjectsSortMode.None))
+                    {
+                        if (!G.HasFlag(n.id)) continue;
+                        any = true;
+                        if (LBtn("Read: " + n.title, Dim, true, 0, 32)) OpenNote(n.title, n.body);
+                        GUILayout.Space(4);
+                    }
+                    if (!any) Line1("No notes found yet.", small, Muted);
+                    Header("Side quests");
+                    foreach (var sq in G.sideQuests.all)
+                    {
+                        bool done = G.sideQuests.IsDone(sq), on = G.sideQuests.IsOn(sq);
+                        if (!done && !on) continue;
+                        Line1((done ? "<color=#9be37a>✓</color>  " : "•  ") + $"{sq.title}  <color=#c9b89e>({G.sideQuests.Giver(sq)})</color>" + (on ? "  -  " + G.sideQuests.Progress(sq) : ""), small);
+                    }
+                    Line1($"{G.sideQuests.DoneCount}/{G.sideQuests.all.Count} side quests done", tiny);
+                    break;
+                }
+            case 1:
+                foreach (var sv in G.survivors)
+                {
+                    if (sv.robot) continue;
+                    bool met = sv.Save.state > 0 || G.HasFlag("seen_p_" + sv.id) || Vector3.Distance(sv.transform.position, G.player.transform.position) < 8f;
+                    var r = Row(78);
+                    Portrait(new Rect(r.x + 10, r.y + 10, 56, 56), sv);
+                    Txt(new Rect(r.x + 78, r.y + 8, 300, 22), met ? sv.displayName : "???", h2);
+                    Txt(new Rect(r.x + 78 + 160, r.y + 10, 200, 18), sv.Save.state > 0 ? (sv.special ? "runs a station" : "lives at camp") : met ? "met" : "not met yet", small, sv.Save.state > 0 ? Good : Muted);
+                    Txt(new Rect(r.x + 78, r.y + 32, r.width - 90, 44), met && Data.Bios.TryGetValue(sv.id, out var bio) ? bio : "Keep exploring to meet this survivor.", small, Muted);
+                }
+                if (G.S.robots > 0) Line1($"Robots built: {G.S.robots}", small);
+                break;
+            case 2:
+                foreach (EnemyKind k in Enum.GetValues(typeof(EnemyKind)))
+                {
+                    bool seen = G.HasFlag("seen_" + k) || G.S.Stat("kill_" + k) > 0;
+                    var info = Data.Enemy(k);
+                    var r = Row(58);
+                    RR(new Rect(r.x + 12, r.y + 12, 34, 34), seen ? (info.boss ? Bad : new Color(0.45f, 0.4f, 0.35f)) : new Color(0.25f, 0.23f, 0.21f), 10);
+                    Txt(new Rect(r.x + 12, r.y + 12, 34, 34), seen ? (info.boss ? "B" : info.name.Substring(0, 1)) : "?", centerS, Color.white);
+                    Txt(new Rect(r.x + 58, r.y + 6, 300, 22), seen ? info.name : "???", h2, info.boss && seen ? Gold : Cream);
+                    Txt(new Rect(r.xMax - 140, r.y + 8, 128, 20), seen ? $"defeated: {G.S.Stat("kill_" + k)}" : "", new GUIStyle(small) { alignment = TextAnchor.UpperRight }, Muted);
+                    Txt(new Rect(r.x + 58, r.y + 28, r.width - 70, 28), seen ? info.desc : "Not encountered yet.", small, Muted);
+                }
+                break;
+            case 3:
+                for (int i = 0; i < Data.ResCount; i++)
+                {
+                    bool d = G.S.discovered[i];
+                    var r = Row(58);
+                    if (d) ResIcon(new Vector2(r.x + 28, r.y + 29), 14, i); else Dot(new Vector2(r.x + 28, r.y + 29), 14, new Color(0.3f, 0.28f, 0.26f));
+                    Txt(new Rect(r.x + 56, r.y + 6, 300, 22), d ? Data.ResNames[i] : "???", h2);
+                    Txt(new Rect(r.xMax - 180, r.y + 8, 168, 20), d ? $"gathered {G.S.gathered[i]}  ·  Lv {G.Level((Res)i)}" : "", new GUIStyle(small) { alignment = TextAnchor.UpperRight }, Muted);
+                    Txt(new Rect(r.x + 56, r.y + 30, r.width - 70, 24), d ? Data.ResTips[i] : "Not discovered yet.", small, Muted);
+                }
+                break;
+            case 4:
+                Line1($"{G.achievements.UnlockedCount}/{G.achievements.all.Count} unlocked", body);
+                foreach (var a in G.achievements.all)
+                {
+                    bool u = G.achievements.IsUnlocked(a);
+                    var r = Row(50);
+                    Dot(new Vector2(r.x + 26, r.y + 25), 15, u ? Gold : new Color(0.3f, 0.28f, 0.26f));
+                    Txt(new Rect(r.x + 11, r.y + 10, 30, 30), u ? "★" : "", centerS, new Color(0.45f, 0.28f, 0.02f));
+                    Txt(new Rect(r.x + 52, r.y + 6, 320, 22), a.name, h2, u ? Cream : Muted);
+                    Txt(new Rect(r.x + 52, r.y + 27, 400, 20), a.desc, small, Muted);
+                    if (a.gold > 0) Txt(new Rect(r.xMax - 100, r.y + 15, 88, 20), $"+{a.gold} gold", new GUIStyle(small) { alignment = TextAnchor.UpperRight }, u ? Good : Gold);
+                }
+                break;
+        }
         GUILayout.EndScrollView();
     }
 
     void DrawPause()
     {
-        Color dim = new Color(0.36f, 0.31f, 0.26f);
         if (LBtn("Resume", Accent)) Close();
         GUILayout.Space(6);
-        if (LBtn("Customize character", dim)) Open(Win.Customize);
+        GUILayout.BeginHorizontal();
+        if (LBtn("Journal", Dim)) Open(Win.Journal);
         GUILayout.Space(6);
-        if (LBtn(GameInput.simulateTouch ? "Touch controls: ON" : "Touch controls: OFF", dim)) GameInput.simulateTouch = !GameInput.simulateTouch;
+        if (LBtn("Settings", Dim)) Open(Win.Settings);
+        GUILayout.EndHorizontal();
         GUILayout.Space(6);
-        if (LBtn(Sfx.Muted ? "Sound: OFF" : "Sound: ON", dim)) Sfx.Muted = !Sfx.Muted;
+        if (LBtn("Customize character", Dim)) Open(Win.Customize);
         GUILayout.Space(6);
-        if (LBtn("Save game", dim)) { G.Save(); Toast("Saved!"); }
+        if (LBtn("Save game", Dim)) { G.Save(); Toast("Saved!"); }
         GUILayout.Space(14);
         if (!confirmNew) { if (LBtn("New game (deletes save)", new Color(0.55f, 0.3f, 0.25f))) confirmNew = true; }
         else
         {
-            Txt(GUILayoutUtility.GetRect(10, 22), "Are you sure? All progress will be lost.", body, Bad);
+            Line1("Are you sure? All progress will be lost.", body, Bad);
             GUILayout.BeginHorizontal();
             if (LBtn("Yes, start over", Bad)) { win = Win.None; G.NewGame(); }
             GUILayout.Space(8);
-            if (LBtn("Cancel", dim)) confirmNew = false;
+            if (LBtn("Cancel", Dim)) confirmNew = false;
             GUILayout.EndHorizontal();
         }
+        GUILayout.Space(6);
+        if (LBtn("Quit", Dim)) { G.Save(); Application.Quit(); }
+    }
+
+    float Slider(string label, float v)
+    {
+        var r = GUILayoutUtility.GetRect(10, 40, GUILayout.ExpandWidth(true));
+        Txt(new Rect(r.x, r.y + 10, 140, 22), label, body);
+        var tr = new Rect(r.x + 150, r.y + 16, r.width - 220, 10);
+        Bar(tr, v, Accent);
+        Dot(new Vector2(tr.x + tr.width * v, tr.center.y), 11, Cream);
+        Txt(new Rect(r.xMax - 56, r.y + 10, 56, 22), Mathf.RoundToInt(v * 100) + "%", new GUIStyle(small) { alignment = TextAnchor.UpperRight }, Muted);
+        var e = Event.current;
+        var hit = new Rect(tr.x - 10, r.y, tr.width + 20, r.height);
+        if ((e.type == EventType.MouseDown || e.type == EventType.MouseDrag) && hit.Contains(e.mousePosition))
+        {
+            v = Mathf.Clamp01((e.mousePosition.x - tr.x) / tr.width);
+            e.Use();
+        }
+        return v;
+    }
+
+    int Choice(string label, int cur, string[] options)
+    {
+        var r = GUILayoutUtility.GetRect(10, 42, GUILayout.ExpandWidth(true));
+        Txt(new Rect(r.x, r.y + 10, 140, 22), label, body);
+        float w = (r.width - 150) / options.Length;
+        for (int i = 0; i < options.Length; i++)
+            if (Button(new Rect(r.x + 150 + i * w + 2, r.y + 4, w - 4, 34), options[i], cur == i ? Accent : Dim, true, new GUIStyle(centerS) { fontSize = 13 })) cur = i;
+        return cur;
+    }
+
+    void DrawSettings()
+    {
+        scroll = GUILayout.BeginScrollView(scroll);
+        Header("Sound");
+        float mv = Slider("Music", Settings.MusicVol), sv = Slider("Sound effects", Settings.SfxVol);
+        if (mv != Settings.MusicVol || sv != Settings.SfxVol) { Settings.MusicVol = mv; Settings.SfxVol = sv; Settings.SaveAndApply(); }
+        Header("Display");
+        int q = Choice("Graphics", Settings.Quality, Settings.QualityNames);
+        int ui = Choice("UI size", Settings.UiScaleIndex, new[] { "Small", "Normal", "Big" });
+        int sh = Choice("Screen shake", Settings.Shake ? 1 : 0, new[] { "Off", "On" });
+        int mm = Choice("Minimap", Settings.Minimap ? 1 : 0, new[] { "Off", "On" });
+        int tc = Choice("Touch controls", GameInput.UsingTouch ? 1 : 0, new[] { "Off", "On" });
+        Choice("Language", 0, new[] { "English" });
+        Line1("More languages are planned.", tiny);
+        if (q != Settings.Quality || ui != Settings.UiScaleIndex || sh != (Settings.Shake ? 1 : 0) || mm != (Settings.Minimap ? 1 : 0))
+        {
+            Settings.Quality = q; Settings.UiScaleIndex = ui; Settings.Shake = sh == 1; Settings.Minimap = mm == 1;
+            Settings.SaveAndApply();
+        }
+        if (!Application.isMobilePlatform) GameInput.simulateTouch = tc == 1;
+
+        Header("Move your save between devices");
+        Line1("Copy a save code here, then load it on your other device (phone <-> PC).", small, Muted);
+        Line1("Loading replaces the progress on that device.", small, Muted);
+        GUILayout.BeginHorizontal();
+        if (LBtn("Copy save code", Blue)) G.cloud.CopyCode();
+        GUILayout.Space(8);
+        if (!confirmNew) { if (LBtn("Load code from clipboard", Dim)) confirmNew = true; }
+        else if (LBtn("Tap again to load it", Bad)) { confirmNew = false; win = Win.None; G.cloud.LoadFromClipboard(); }
+        GUILayout.EndHorizontal();
+        GUILayout.EndScrollView();
     }
 
     void DrawCustomize()
@@ -1041,7 +1496,7 @@ public class HUD : MonoBehaviour
     void DrawOffline()
     {
         var t = TimeSpan.FromSeconds(offlineSecs);
-        Txt(GUILayoutUtility.GetRect(10, 26), $"You were away for {(int)t.TotalHours}h {t.Minutes}m. Your workers gathered:", body);
+        Line1($"You were away for {(int)t.TotalHours}h {t.Minutes}m. Your workers gathered:", body);
         GUILayout.Space(6);
         for (int i = 0; i < Data.ResCount; i++)
         {

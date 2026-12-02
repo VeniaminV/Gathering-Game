@@ -20,14 +20,27 @@ public class Cutscene : MonoBehaviour
         }, World.CraterCenter, true, () => { if (!G.HasFlag("customized")) G.hud.Open(HUD.Win.Customize); }));
     }
 
-    public void Ending()
+    public void Midpoint()
     {
         StartCoroutine(Run(new[]
         {
             "The crystal pulses. Slowly. Like a heartbeat.",
-            "It isn't a rock from space. It's alive - and it's growing.",
-            "TO BE CONTINUED  -  thanks for playing the Survival Craft demo!",
+            "It isn't a rock from space. It's alive - and this is only a root.",
+            "Something bigger is pulling the strings, somewhere up north...",
+            "Maybe Ada can make sense of the research log."
         }, World.CraterCenter, false, null));
+    }
+
+    public void Ending()
+    {
+        StartCoroutine(Run(new[]
+        {
+            "The Heart shatters into a thousand dull grey shards.",
+            "All across the land, the crystals go quiet. The humming stops.",
+            "The wolves' eyes stop glowing. The ice in the north starts to melt.",
+            "It will take years to rebuild. But for the first time, it feels possible.",
+            "THE END  -  thank you for playing Survival Craft!  (free play continues)"
+        }, World.HeartCenter, false, () => { G.SetFlag("ending"); G.Save(); }));
     }
 
     IEnumerator Run(string[] lines, Vector3 focus, bool meteor, Action done)

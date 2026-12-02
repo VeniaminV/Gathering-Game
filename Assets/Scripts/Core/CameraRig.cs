@@ -26,7 +26,7 @@ public class CameraRig : MonoBehaviour
         transform.rotation = Quaternion.LookRotation(-offset);
     }
 
-    public void Shake(float s) { shake = Mathf.Max(shake, s); }
+    public void Shake(float s) { if (Settings.Shake) shake = Mathf.Max(shake, s); }
 
     void LateUpdate()
     {

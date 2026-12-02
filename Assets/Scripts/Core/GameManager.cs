@@ -19,6 +19,14 @@ public class GameManager : MonoBehaviour
     public World world;
     public Cutscene cutscene;
     public MobileControls mobile;
+    public Raids raids;
+    public Tasks tasks;
+    public Achievements achievements;
+    public SideQuests sideQuests;
+    public Music music;
+    public Weather weather;
+    public Store store;
+    public CloudSync cloud;
     public readonly List<Survivor> survivors = new List<Survivor>();
 
     float saveTimer;
@@ -38,6 +46,7 @@ public class GameManager : MonoBehaviour
         Application.targetFrameRate = 60;
         QualitySettings.shadowDistance = 70f;
         Sfx.Init(gameObject);
+        Settings.Load();
         S = SaveSystem.Load();
         newGame = !HasFlag("intro");
 
@@ -54,6 +63,15 @@ public class GameManager : MonoBehaviour
         cutscene = gameObject.AddComponent<Cutscene>();
         hud = gameObject.AddComponent<HUD>();
         mobile = gameObject.AddComponent<MobileControls>();
+        raids = gameObject.AddComponent<Raids>();
+        tasks = gameObject.AddComponent<Tasks>();
+        achievements = gameObject.AddComponent<Achievements>();
+        sideQuests = gameObject.AddComponent<SideQuests>();
+        music = gameObject.AddComponent<Music>();
+        weather = gameObject.AddComponent<Weather>();
+        store = gameObject.AddComponent<Store>();
+        cloud = gameObject.AddComponent<CloudSync>();
+        Settings.Apply();
     }
 
     void SetupCamera()
@@ -68,6 +86,7 @@ public class GameManager : MonoBehaviour
         c.clearFlags = CameraClearFlags.SolidColor;
         c.fieldOfView = 45f;
         c.farClipPlane = 250f;
+        c.allowHDR = false;
         cam = c.gameObject.GetComponent<CameraRig>();
         if (cam == null) cam = c.gameObject.AddComponent<CameraRig>();
         cam.target = player.transform;
@@ -76,6 +95,7 @@ public class GameManager : MonoBehaviour
 
     void Start()
     {
+        tasks.OnLogin();
         GiveOfflineEarnings();
         if (newGame)
         {
@@ -119,10 +139,55 @@ public class GameManager : MonoBehaviour
         Destroy(gameObject);
     }
 
+    // load a save from a transfer code / the cloud and restart with it
+    public void LoadOther(SaveData d)
+    {
+        resetting = true;
+        SaveSystem.WriteRaw(d);
+        Destroy(world.Root.gameObject);
+        Destroy(player.gameObject);
+        new GameObject("Rebooter").AddComponent<GameRebooter>();
+        Destroy(gameObject);
+    }
+
     // flags & buildings -------------------------------------------------
     public bool HasFlag(string f) => S.flags.Contains(f);
     public void SetFlag(string f) { if (!S.flags.Contains(f)) S.flags.Add(f); }
     public bool Built(string id) => S.built.Contains(id);
+
+    // level 0 = not built. stash + campfire exist from the start
+    public int BLevel(string id)
+    {
+        bool exists = id == "stash" || id == "campfire" || Built(id);
+        return exists ? Mathf.Max(1, S.Get(S.levels, id)) : 0;
+    }
+
+    public int StationLevel(StationType st) => BLevel(Data.StationBuilding(st));
+
+    public bool CanUpgrade(string id, out int[] cost)
+    {
+        cost = null;
+        if (!Data.Buildings.TryGetValue(id, out var def)) return false;
+        int lvl = BLevel(id);
+        if (lvl <= 0 || lvl >= def.maxLevel) return false;
+        cost = def.upCost[lvl - 1];
+        return true;
+    }
+
+    public void Upgrade(string id, Vector3 where)
+    {
+        if (!CanUpgrade(id, out var cost)) return;
+        if (!CanAfford(cost)) { Toast("Need " + Data.CostText(cost)); return; }
+        Pay(cost);
+        int lvl = BLevel(id) + 1;
+        S.Set(S.levels, id, lvl);
+        S.AddStat("upgrades");
+        Fx.Burst(where + Vector3.up, new Color(1f, 0.85f, 0.4f), 26, 5f);
+        cam.Shake(0.25f);
+        Sfx.Play(Sfx.Build, 0.8f);
+        Toast($"{Data.Buildings[id].title} upgraded to level {lvl}!");
+        world.RefreshBuilding(id);
+    }
 
     // resources ---------------------------------------------------------
     public int Total(Res r) => S.stored[(int)r] + S.carried[(int)r];
@@ -144,6 +209,7 @@ public class GameManager : MonoBehaviour
         if (countAsGathered)
         {
             S.gathered[(int)r] += n;
+            S.AddStat("gather", n);
             int before = Level(r);
             S.xp[(int)r] += n;
             if (Level(r) > before) Toast($"{Data.ResNames[(int)r]} skill is now level {Level(r)}!");
@@ -172,6 +238,7 @@ public class GameManager : MonoBehaviour
         if (n > 0)
         {
             SetFlag("deposited");
+            S.AddStat("deposited", n);
             Sfx.Play(Sfx.Coin, 0.5f);
             Toast($"Dropped off {n} resources at the Stash");
         }
@@ -197,6 +264,15 @@ public class GameManager : MonoBehaviour
     }
 
     public bool Has(Item i) => S.items[(int)i] > 0;
+
+    public bool HasIngredients(Recipe r)
+    {
+        if (r.needCount > 0 && S.items[(int)r.needItem] < r.needCount) return false;
+        if (r.needCount2 > 0 && S.items[(int)r.needItem2] < r.needCount2) return false;
+        return CanAfford(r.cost);
+    }
+
+    public bool Unlocked(Recipe r) => StationLevel(r.station) >= r.minLevel;
     public int AxeTier => Has(Item.MetalAxe) ? 2 : Has(Item.StoneAxe) ? 1 : 0;
     public int PickTier => Has(Item.MetalPickaxe) ? 2 : Has(Item.StonePickaxe) ? 1 : 0;
 
@@ -211,24 +287,34 @@ public class GameManager : MonoBehaviour
     {
         var r = Data.Recipes[index];
         if (r.single && r.item != Item.None && Has(r.item)) { Toast("You already have one"); return; }
-        if (!CanAfford(r.cost)) { Toast("Need " + Data.CostText(r.cost)); return; }
-        if (r.time > 0)
+        if (!Unlocked(r)) { Toast($"Upgrade this station to level {r.minLevel} first"); return; }
+        if (!HasIngredients(r)) { Toast("Missing ingredients"); return; }
+        float time = CraftTime(r);
+        if (time > 0 && JobAt(r.station) != null) { Toast("This station is busy"); return; }
+        Pay(r.cost);
+        if (r.needCount > 0) S.items[(int)r.needItem] -= r.needCount;
+        if (r.needCount2 > 0) S.items[(int)r.needItem2] -= r.needCount2;
+        if (time > 0)
         {
-            if (JobAt(r.station) != null) { Toast("This station is busy"); return; }
-            Pay(r.cost);
-            S.jobs.Add(new CraftJob { recipe = index, endTicks = DateTime.UtcNow.AddSeconds(r.time).Ticks });
+            S.jobs.Add(new CraftJob { recipe = index, endTicks = DateTime.UtcNow.AddSeconds(time).Ticks });
             Toast($"Crafting {r.name}...");
         }
-        else
-        {
-            Pay(r.cost);
-            Give(r);
-        }
+        else Give(r);
+    }
+
+    public float CraftTime(Recipe r)
+    {
+        if (r.time <= 0) return 0;
+        return r.station == StationType.Workbench && StationLevel(StationType.Workbench) >= 3 ? r.time * 0.7f : r.time;
     }
 
     void Give(Recipe r)
     {
-        if (r.item != Item.None) S.items[(int)r.item] += r.count;
+        int count = r.count;
+        if (r.station == StationType.Gunsmith && (r.item == Item.Arrow || r.item == Item.Bullet) && StationLevel(StationType.Gunsmith) >= 2) count = Mathf.CeilToInt(count * 1.5f);
+        if (r.item != Item.None) S.items[(int)r.item] += count;
+        S.AddStat("crafted");
+        if (r.station == StationType.Campfire) S.AddStat("cooked");
         r.onCraft?.Invoke();
         Sfx.Play(Sfx.Craft);
         Toast($"Crafted {r.name}!");
@@ -266,7 +352,7 @@ public class GameManager : MonoBehaviour
         return n;
     }
 
-    public int HousingSlots => 1 + (Built("house1") ? 2 : 0) + (Built("house2") ? 2 : 0);
+    public int HousingSlots => 1 + (Built("house1") ? BLevel("house1") + 1 : 0) + (Built("house2") ? BLevel("house2") + 1 : 0);
 
     public int UsedHousing
     {
@@ -280,7 +366,7 @@ public class GameManager : MonoBehaviour
 
     public bool Boosted => DateTime.UtcNow.Ticks < S.boostEndTicks;
     public float WorkerMult => (1f + 0.5f * (S.workerLevel - 1)) * (Boosted ? 2f : 1f);
-    public float OfflineCapSeconds => 3600f * (1 + S.workerLevel);
+    public float OfflineCapSeconds => 3600f * (1 + S.workerLevel) + 7200f * (BLevel("stash") - 1);
 
     public void Boost(float minutes)
     {
@@ -289,13 +375,18 @@ public class GameManager : MonoBehaviour
         Toast($"Workers boosted x2 for {minutes:0} minutes!");
     }
 
-    public void AddRobot()
+    public static readonly string[] RobotNames = { "Helper Robot", "Hauler Bot", "Guard Bot" };
+
+    public void AddRobot(int role)
     {
         S.robots++;
         string id = "robot" + S.robots;
-        GetSurvivor(id).state = 1;
+        var sv = GetSurvivor(id);
+        sv.state = 1;
+        sv.role = role;
         world.SpawnRobot(id);
-        Toast("A Helper Robot is ready! Assign it from its menu.");
+        S.AddStat("robots");
+        Toast(role == 0 ? "A Helper Robot is ready! Assign it from its menu." : role == 1 ? "Hauler Bot online - it'll follow you and beam loot home." : "Guard Bot online - it patrols camp.");
     }
 
     void GiveOfflineEarnings()
@@ -309,8 +400,9 @@ public class GameManager : MonoBehaviour
         foreach (var sv in survivors)
         {
             var save = sv.Save;
-            if (sv.special || save.state < 1 || save.assigned < 0) continue;
-            int amt = Mathf.FloorToInt(Data.WorkerRate[save.assigned] / 60f * s * 0.5f * (1f + 0.5f * (S.workerLevel - 1)));
+            if (sv.special || save.state < 1 || save.assigned < 0 || (sv.robot && save.role != 0)) continue;
+            float bonus = HasFlag("bonus_" + sv.id) ? 1.5f : 1f;
+            int amt = Mathf.FloorToInt(Data.WorkerRate[save.assigned] / 60f * s * 0.5f * bonus * (1f + 0.5f * (S.workerLevel - 1)));
             if (amt <= 0) continue;
             got[save.assigned] += amt;
             any = true;
@@ -321,7 +413,14 @@ public class GameManager : MonoBehaviour
     // misc --------------------------------------------------------------
     public void Toast(string msg) { if (hud != null) hud.Toast(msg); }
 
-    public void OnEnemyKilled(EnemyKind k) { S.stepKills++; }
+    public void OnEnemyKilled(EnemyKind k)
+    {
+        S.stepKills++;
+        S.AddStat("kills");
+        S.AddStat("kill_" + k);
+        if (k == EnemyKind.Mutant || k == EnemyKind.MutantBoar || k == EnemyKind.Crawler) S.AddStat("mutantKills");
+        if (Data.Enemy(k).boss) S.AddStat("bosses");
+    }
 }
 
 // used by New Game: waits a frame for the old stuff to be destroyed, then boots a fresh game

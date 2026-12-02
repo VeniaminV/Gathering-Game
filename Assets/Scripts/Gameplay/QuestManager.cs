@@ -9,13 +9,16 @@ public class QuestStep
     public Func<Vector3?> target;
     public bool major;
     public Action onDone;
+    public string talkTo, talkButton, talkLine; // "go talk to X" steps
 }
 
-// the main story chain. side quests = the survivors' own tasks.
+// the main story chain. side quests live in SideQuests.cs
 public class QuestManager : MonoBehaviour
 {
+    public const int NorthPassStep = 26, HollowGateStep = 32, HeartStep = 35;
     public readonly List<QuestStep> steps = new List<QuestStep>();
     GameManager G => GameManager.I;
+    Enemy heart;
 
     public QuestStep Current => G.S.quest < steps.Count ? steps[G.S.quest] : null;
 
@@ -26,6 +29,7 @@ public class QuestManager : MonoBehaviour
         Func<string, Func<Vector3?>> at = id => () => w.Spot(id);
         Func<string, Func<Vector3?>> who = id => () => { var s = w.SurvivorById(id); return s != null ? s.transform.position : (Vector3?)null; };
 
+        // act 1: the suburb
         Add("Gather 10 Wood", "Walk up to a tree and hold Space / click it (or hold the Gather button).", () => S.gathered[(int)Res.Wood] >= 10, null);
         Add("Collect 8 Stone", "Rocks are all over the suburb. A pickaxe makes it faster.", () => S.gathered[(int)Res.Stone] >= 8, null);
         Add("Drop off at the Stash", "Your backpack has a limit. Walk to the crate in camp.", () => G.HasFlag("deposited"), at("stash"));
@@ -36,23 +40,45 @@ public class QuestManager : MonoBehaviour
         Add("Give Mara a job", "Talk to Mara at camp and assign her to a resource.", () => w.SurvivorById("mara").Save.assigned >= 0, who("mara"));
         Add("Craft a Bat", "Wolves are getting closer. A bat hits much harder than fists.", () => G.Has(Item.Bat), at("workbench"));
         Add("Defeat 3 wild animals", "Wolves roam the north end of the suburb. Left click / right stick to attack.", () => S.stepKills >= 3, null);
-        Add("Clear the road to the Forest", "Chop through the fallen trees at the end of the road.", () => S.zonesUnlocked >= 2, at("gate1"), true);
+        Add("Clear the road to the Forest", "The Alpha Wolf guards the fallen trees. Beat it to clear the road.", () => S.zonesUnlocked >= 2, at("gate1"), true);
+
+        // act 2: forest
         Add("Explore the Forest", "Head north past the fallen trees.", () => G.zones.Current >= 1, at("gate1"));
         Add("Find the gunsmith", "Someone's camping in the north-west of the forest.", () => w.SurvivorById("rook").Recruited, who("rook"));
         Add("Rebuild the Gunsmith Stand", "Rook needs a stand at your camp.", () => G.Built("gunsmith"), at("gunsmith"));
-        Add("Craft a Bow", "Workbench. Takes a little while to craft.", () => G.Has(Item.Bow), at("workbench"));
+        Add("Craft a Bow", "Upgrade the Workbench to level 2 (walk up, press E), then craft a Bow.", () => G.Has(Item.Bow), at("workbench"));
         Add("Get 10 Arrows from Rook", "Rook crafts ammo if you bring the materials.", () => S.items[(int)Item.Arrow] >= 10, at("gunsmith"));
         Add("Find the ranger's log", "There's an old ranger shack on the west side of the forest.", () => G.HasFlag("note2"), at("note2"), true);
         Add("Rebuild the Radio Mast", "Maybe someone in the city is still broadcasting...", () => G.Built("radio"), at("radio"));
-        Add("Get into the City Ruins", "Clear the rubble at the north end of the forest.", () => S.zonesUnlocked >= 3, at("gate2"), true);
+        Add("Get into the City Ruins", "Brick, the raider boss, guards the rubble. Step out of the red circles!", () => S.zonesUnlocked >= 3, at("gate2"), true);
+
+        // act 3: city
         Add("Explore the City Ruins", "Watch out for raiders. Mutants hate arrows.", () => G.zones.Current >= 2, at("gate2"));
         Add("Find the engineer", "The radio signal came from the west side of the city.", () => w.SurvivorById("ada").Recruited, who("ada"));
         Add("Rebuild the Workshop", "Ada needs a workshop at camp.", () => G.Built("workshop"), at("workshop"));
-        Add("Craft a Metal Pickaxe", "Workbench. You'll need lots of scrap.", () => G.Has(Item.MetalPickaxe), at("workbench"));
+        Add("Craft a Metal Pickaxe", "Workbench level 2. You'll need lots of scrap.", () => G.Has(Item.MetalPickaxe), at("workbench"));
         Add("Mine 5 Alien Crystal", "The crater is at the far end of the city.", () => S.gathered[(int)Res.Crystal] >= 5, () => World.CraterCenter);
-        var last = Add("Read the research log", "Someone left notes right by the crater.", () => G.HasFlag("note3"), at("note3"), true);
-        last.onDone = () => G.cutscene.Ending();
-        Add("To be continued...", "Demo complete! Keep upgrading your camp, recruit everyone and build robots.", () => false, null);
+        var log = Add("Read the research log", "Someone left notes right by the crater.", () => G.HasFlag("note3"), at("note3"), true);
+        log.onDone = () => G.cutscene.Midpoint();
+
+        // act 4: north
+        var talk = Add("Tell Ada what you found", "Ada is at her Workshop in camp.", () => G.HasFlag("talk_ada_heart"), who("ada"));
+        talk.talkTo = "ada"; talk.talkButton = "Show Ada the research log";
+        talk.talkLine = "'It feeds on warmth'... so the cold north is where it's hiding. There's a crystal wall past the crater. Something big guards it. Break through and find the station.";
+        Add("Break through the crystal wall", "A Crystal Brute guards the wall at the far end of the city.", () => S.zonesUnlocked >= 4, at("gate3"), true);
+        Add("Explore the Frozen Research Station", "Go north through the broken crystal wall.", () => G.zones.Current >= 3, at("gate3"));
+        Add("Find the scientist", "Someone is sheltering on the west side of the station. Bring cooked meat (cook raw meat at your campfire).", () => w.SurvivorById("ilse").Recruited, who("ilse"));
+        Add("Rebuild the Lab", "Dr. Ilse needs a lab at camp - it's the white ruin behind the radio mast.", () => G.Built("lab"), at("lab"));
+        Add("Read the station log", "Ilse's research notes are inside the station.", () => G.HasFlag("note4"), at("note4"));
+        Add("Craft a Crystal Lantern", "Dr. Ilse can make one at the Lab.", () => G.Has(Item.CrystalLantern), at("lab"));
+        Add("Melt the ice wall", "Use the lantern on the ice wall north of the station. Something is waiting there...", () => S.zonesUnlocked >= 5, at("gate4"), true);
+
+        // act 5: the hollow
+        Add("Enter the Crystal Hollow", "Past the ice wall. Stay close to the lantern light.", () => G.zones.Current >= 4, at("gate4"));
+        Add("Read Ilse's final log", "Near the old hospital.", () => G.HasFlag("note5"), at("note5"));
+        var boss = Add("Destroy the Crystal Heart", "The Heart sits in the middle of the Hollow. Crystal weapons do extra damage.", () => G.HasFlag("boss_Heart"), () => World.HeartCenter, true);
+        boss.onDone = () => G.cutscene.Ending();
+        Add("Free play", "You saved the world! Keep building, finish side quests and hunt achievements.", () => false, null);
     }
 
     QuestStep Add(string title, string hint, Func<bool> done, Func<Vector3?> target, bool major = false)
@@ -62,15 +88,40 @@ public class QuestManager : MonoBehaviour
         return q;
     }
 
+    // survivor window asks this to show a quest button
+    public QuestStep TalkStepFor(string survivorId)
+    {
+        var c = Current;
+        return c != null && c.talkTo == survivorId ? c : null;
+    }
+
+    public void CompleteTalk(QuestStep q)
+    {
+        G.SetFlag("talk_" + q.talkTo + "_heart");
+    }
+
     void Update()
     {
         var c = Current;
         if (c == null || G.Blocked) return;
+
+        // the Heart wakes up when you get close
+        if (G.S.quest == HeartStep && heart == null && !G.HasFlag("boss_Heart") && G.zones.Current == 4 &&
+            Vector3.Distance(G.player.transform.position, World.HeartCenter) < 24f)
+        {
+            heart = G.world.SpawnBoss(EnemyKind.Heart, World.HeartCenter + Vector3.up * 0.3f);
+            heart.bossFlag = "boss_Heart";
+            G.cam.Shake(0.8f);
+            G.Toast("The Crystal Heart awakens!");
+            Sfx.Play(Sfx.Hurt, 0.9f);
+        }
+
         if (!c.done()) return;
         G.S.quest++;
         G.S.stepKills = 0;
         G.Toast("Quest complete: " + c.title);
         Sfx.Play(Sfx.Quest, 0.7f);
+        G.S.coins += c.major ? 15 : 3;
         c.onDone?.Invoke();
         if (c.major) G.ads.Interstitial();
         G.Save();
