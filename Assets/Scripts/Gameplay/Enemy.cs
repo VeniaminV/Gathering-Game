@@ -134,6 +134,8 @@ public class Enemy : MonoBehaviour
         if (melee && !crystal) d *= meleeRes;
         hp -= d;
         punch = 0.6f;
+        Sfx.Play(Sfx.Hit, 0.55f);
+        Fx.Burst(transform.position + Vector3.up * 0.8f, IsMutant ? Models.Crystal : new Color(0.85f, 0.25f, 0.2f), 5, 3f);
         angry = true;
         G.hud.Popup(transform.position, Mathf.RoundToInt(d).ToString(), melee && meleeRes < 1f && !crystal ? new Color(0.7f, 0.7f, 0.7f) : Color.white);
         if (melee && meleeRes < 1f && !crystal) G.hud.ToastOnce("Melee barely hurts mutants - try a bow or gun!");
@@ -162,6 +164,7 @@ public class Enemy : MonoBehaviour
                 break;
         }
         G.OnEnemyKilled(kind);
+        Fx.Burst(transform.position + Vector3.up * 0.6f, IsMutant ? Models.Crystal : new Color(0.75f, 0.72f, 0.68f), 16, 4.5f);
         Destroy(gameObject);
     }
 }

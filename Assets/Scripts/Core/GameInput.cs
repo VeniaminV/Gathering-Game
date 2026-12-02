@@ -57,6 +57,7 @@ public static class GameInput
             case KeyCode.B: return Key.B;
             case KeyCode.M: return Key.M;
             case KeyCode.G: return Key.G;
+            case KeyCode.H: return Key.H;
             case KeyCode.Tab: return Key.Tab;
             case KeyCode.Space: return Key.Space;
             case KeyCode.Return: return Key.Enter;

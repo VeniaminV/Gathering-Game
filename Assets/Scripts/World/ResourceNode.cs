@@ -15,7 +15,7 @@ public class ResourceNode : MonoBehaviour
     Transform vis;
     Collider[] cols;
     Vector3 baseScale;
-    float respawnAt, wobble;
+    float respawnAt, wobble, grow = 1f;
 
     public bool Active => amount > 0;
 
@@ -47,6 +47,13 @@ public class ResourceNode : MonoBehaviour
             amount = maxAmount;
             vis.gameObject.SetActive(true);
             foreach (var c in cols) c.enabled = true;
+            grow = 0f;
+        }
+        if (grow < 1f)
+        {
+            grow = Mathf.Min(1f, grow + Time.deltaTime * 2f);
+            float g = 1f + 2.7f * Mathf.Pow(grow - 1f, 3) + 1.7f * Mathf.Pow(grow - 1f, 2); // ease out back
+            vis.localScale = baseScale * g;
         }
         if (wobble > 0)
         {

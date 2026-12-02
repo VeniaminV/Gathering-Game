@@ -27,7 +27,9 @@ Progress saves automatically (every 20s and on quit). To start over: **Menu → 
 | Heal (food, meds) | F | Heal button |
 | Bag, Build, Map, Shop, Menu | I, B, M, G, Esc | buttons in the top right |
 
-**F1** turns on touch controls in the editor so you can test the mobile layout with the mouse. Touch mode also turns on the placeholder ads.
+**F1** turns on touch controls in the editor so you can test the mobile layout with the mouse. Touch mode also turns on the placeholder ads. **H** hides the controls hint. Sound can be muted from the Menu.
+
+The HUD has a minimap (bottom-right), a weapon hotbar (click a slot or press 1-5), a quest card with a marker pointing where to go, and pop-up toasts. Sound effects are generated in code (`Core/Sfx.cs`), so there are no audio files to import; swap in real clips whenever you like.
 
 ## What's in the demo
 

@@ -94,6 +94,25 @@ public static class Art
         return t;
     }
 
+    static Texture2D vignette;
+    public static Texture2D Vignette
+    {
+        get
+        {
+            if (vignette != null) return vignette;
+            const int n = 128;
+            vignette = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x, y), new Vector2(n / 2f, n / 2f)) / (n / 2f);
+                vignette.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01((d - 0.55f) * 1.8f)));
+            }
+            vignette.Apply();
+            return vignette;
+        }
+    }
+
     static Texture2D circle;
     public static Texture2D Circle
     {

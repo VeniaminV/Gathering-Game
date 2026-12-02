@@ -177,6 +177,27 @@ public class World : MonoBehaviour
         var cf = fire.gameObject.AddComponent<Campfire>();
         cf.fireLight = Models.Campfire(fire, Vector3.zero);
 
+        // lived-in clutter
+        Models.Barrel(Root, new Vector3(-2.4f, 0, 8.2f), Art.Hex("#4F7CAC"));
+        Models.Barrel(Root, new Vector3(-3.2f, 0, 7.4f), Art.Hex("#B5533C"));
+        Models.WoodPile(Root, new Vector3(3.6f, 0, 16.2f), 20);
+        Models.Log(Root, new Vector3(0, 0, 17.3f), 0, 2.2f);
+        Models.Log(Root, new Vector3(-3.3f, 0, 14), 90, 2.2f);
+        Models.Stump(Root, new Vector3(6.5f, 0, 24.5f));
+        Models.Stump(Root, new Vector3(-14.5f, 0, 14.5f));
+        Models.Flowers(Root, new Vector3(5.5f, 0, 12.5f), 0);
+        Models.Flowers(Root, new Vector3(-5, 0, 10.5f), 1);
+        Models.Flowers(Root, new Vector3(1.5f, 0, 22), 2);
+        Models.Flowers(Root, new Vector3(12, 0, 14.5f), 3);
+        Models.Flowers(Root, new Vector3(-7.5f, 0, 25.5f), 1);
+        Models.Signpost(Root, new Vector3(3f, 0, 0.5f), 0);
+        var sc = Art.Node("Crates", Root, new Vector3(-8.8f, 0, 17.8f));
+        Models.Crate(sc, Art.Hex("#B08050"));
+        var sc2 = Art.Node("Crate2", sc, new Vector3(0.15f, 0.86f, 0.05f));
+        sc2.localEulerAngles = new Vector3(0, 20, 0);
+        sc2.localScale = Vector3.one * 0.75f;
+        Models.Crate(sc2, Art.Hex("#C8955D"));
+
         DayNight.NightLights.Add(Art.PointLight(Models.LampPost(Root, new Vector3(-3.5f, 0, 4)), new Vector3(0, 2.6f, 0), Art.Hex("#FFE0A0"), 10, 2));
         DayNight.NightLights.Add(Art.PointLight(Models.LampPost(Root, new Vector3(3.5f, 0, 24)), new Vector3(0, 2.6f, 0), Art.Hex("#FFE0A0"), 10, 2));
 
@@ -298,7 +319,7 @@ public class World : MonoBehaviour
                 new Vector3(R(-15, 15), -i * (360f / 14), R(-20, 20)), Art.Hex("#5A5060"), true);
         }
         Art.P(PrimitiveType.Sphere, crater, new Vector3(0, 0.3f, 0), new Vector3(3, 1.6f, 3), Art.Hex("#2E2438"));
-        Art.PointLight(crater, new Vector3(0, 2, 0), Models.Crystal, 16, 3);
+        Art.PointLight(crater, new Vector3(0, 2, 0), Models.Crystal, 16, 2);
         for (int i = 0; i < 7; i++)
         {
             float a = i * (360f / 7) * Mathf.Deg2Rad;

@@ -38,6 +38,10 @@ public class DayNight : MonoBehaviour
         }
         sun.shadows = LightShadows.Soft;
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.Linear;
+        RenderSettings.fogStartDistance = 42f;
+        RenderSettings.fogEndDistance = 100f;
         Apply();
     }
 
@@ -61,7 +65,9 @@ public class DayNight : MonoBehaviour
 
         RenderSettings.ambientLight = Color.Lerp(NightAmbient, DayAmbient, DayFactor);
         var cam = Camera.main;
-        if (cam != null) cam.backgroundColor = Color.Lerp(Color.Lerp(NightSky, DaySky, DayFactor), DuskSky, dusk * 0.5f);
+        var sky = Color.Lerp(Color.Lerp(NightSky, DaySky, DayFactor), DuskSky, dusk * 0.5f);
+        if (cam != null) cam.backgroundColor = sky;
+        RenderSettings.fogColor = sky;
 
         bool lightsOn = DayFactor < 0.5f;
         foreach (var l in NightLights) if (l != null) l.enabled = lightsOn;

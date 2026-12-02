@@ -70,6 +70,7 @@ public class QuestManager : MonoBehaviour
         G.S.quest++;
         G.S.stepKills = 0;
         G.Toast("Quest complete: " + c.title);
+        Sfx.Play(Sfx.Quest, 0.7f);
         c.onDone?.Invoke();
         if (c.major) G.ads.Interstitial();
         G.Save();

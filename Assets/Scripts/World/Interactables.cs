@@ -77,7 +77,9 @@ public class RuinBuilding : Interactable
         G.Pay(cost);
         G.S.built.Add(id);
         Refresh();
-        G.cam.Shake(0.2f);
+        G.cam.Shake(0.25f);
+        Fx.Burst(transform.position + Vector3.up * 0.5f, new Color(0.82f, 0.72f, 0.55f), 30, 5f);
+        Sfx.Play(Sfx.Build, 0.7f);
         G.Toast($"{title} rebuilt!");
         onBuilt?.Invoke();
     }
@@ -128,6 +130,7 @@ public class LootCrate : Interactable
         else if (rng < 0.9f && G.Has(Item.Pistol)) { G.S.items[(int)Item.Bullet] += 5; got = "5 Bullets"; }
         else { int n = UnityEngine.Random.Range(3, 7); G.AddCarried(Res.Scrap, n, false); got = $"{n} Scrap"; }
         G.Toast("Found " + got + "!");
+        Sfx.Play(Sfx.Coin);
         if (lid != null) lid.localEulerAngles = new Vector3(-60, 0, 0);
     }
 
@@ -184,6 +187,8 @@ public class ZoneGate : Interactable
         G.S.zonesUnlocked = Mathf.Max(G.S.zonesUnlocked, index + 1);
         Refresh();
         G.cam.Shake(0.4f);
+        Fx.Burst(transform.position + new Vector3(0, 0.5f, 2f), new Color(0.6f, 0.45f, 0.3f), 40, 6f);
+        Sfx.Play(Sfx.Build, 0.8f);
         G.Toast($"The way to the {World.ZoneNames[index]} is open!");
     }
 

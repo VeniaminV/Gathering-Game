@@ -36,6 +36,8 @@ public class GameManager : MonoBehaviour
     {
         I = this;
         Application.targetFrameRate = 60;
+        QualitySettings.shadowDistance = 70f;
+        Sfx.Init(gameObject);
         S = SaveSystem.Load();
         newGame = !HasFlag("intro");
 
@@ -160,6 +162,7 @@ public class GameManager : MonoBehaviour
         if (S.discovered[(int)r]) return;
         S.discovered[(int)r] = true;
         Toast($"New resource discovered: {Data.ResNames[(int)r]}");
+        Sfx.Play(Sfx.Quest, 0.5f);
     }
 
     public void DepositAll()
@@ -169,6 +172,7 @@ public class GameManager : MonoBehaviour
         if (n > 0)
         {
             SetFlag("deposited");
+            Sfx.Play(Sfx.Coin, 0.5f);
             Toast($"Dropped off {n} resources at the Stash");
         }
     }
@@ -226,6 +230,7 @@ public class GameManager : MonoBehaviour
     {
         if (r.item != Item.None) S.items[(int)r.item] += r.count;
         r.onCraft?.Invoke();
+        Sfx.Play(Sfx.Craft);
         Toast($"Crafted {r.name}!");
     }
 

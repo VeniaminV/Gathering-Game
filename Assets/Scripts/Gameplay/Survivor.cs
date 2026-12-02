@@ -68,6 +68,7 @@ public class Survivor : Interactable
         taskPay();
         Save.state = 1;
         G.Toast($"{displayName} joined your camp!");
+        Sfx.Play(Sfx.Quest, 0.7f);
         if (special)
         {
             if (G.Built(stationId)) MoveToStation();

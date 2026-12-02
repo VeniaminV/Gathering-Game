@@ -218,11 +218,11 @@ public static class Models
     public static Transform CrystalCluster(Transform p)
     {
         var v = Art.Node("vis", p, Vector3.zero);
-        Art.P(Cube, v, new Vector3(0, 0.8f, 0), new Vector3(0.5f, 1.6f, 0.5f), new Vector3(5, 45, 8), Crystal, true, 2f);
-        Art.P(Cube, v, new Vector3(0.45f, 0.5f, 0.2f), new Vector3(0.35f, 1f, 0.35f), new Vector3(-20, 10, -25), Crystal, false, 2f);
-        Art.P(Cube, v, new Vector3(-0.4f, 0.45f, -0.1f), new Vector3(0.3f, 0.9f, 0.3f), new Vector3(15, 70, 25), Art.Hex("#D59BFF"), false, 2f);
-        Art.P(Cube, v, new Vector3(0.1f, 0.3f, -0.45f), new Vector3(0.25f, 0.6f, 0.25f), new Vector3(30, 0, 10), Crystal, false, 2f);
-        Art.PointLight(v, new Vector3(0, 1.2f, 0), Crystal, 6f, 2f);
+        Art.P(Cube, v, new Vector3(0, 0.8f, 0), new Vector3(0.5f, 1.6f, 0.5f), new Vector3(5, 45, 8), Crystal, true, 0.9f);
+        Art.P(Cube, v, new Vector3(0.45f, 0.5f, 0.2f), new Vector3(0.35f, 1f, 0.35f), new Vector3(-20, 10, -25), Crystal, false, 0.9f);
+        Art.P(Cube, v, new Vector3(-0.4f, 0.45f, -0.1f), new Vector3(0.3f, 0.9f, 0.3f), new Vector3(15, 70, 25), Art.Hex("#D59BFF"), false, 0.9f);
+        Art.P(Cube, v, new Vector3(0.1f, 0.3f, -0.45f), new Vector3(0.25f, 0.6f, 0.25f), new Vector3(30, 0, 10), Art.Hex("#8E44D6"), false, 0.7f);
+        Art.PointLight(v, new Vector3(0, 1.2f, 0), Crystal, 6f, 1.4f);
         return v;
     }
 
@@ -430,6 +430,54 @@ public static class Models
         Art.P(Sphere, t, new Vector3(0, 6.6f, 0), Vector3.one * 0.3f, Art.Hex("#FF4040"), false, 3f);
         Art.P(Cube, t, new Vector3(0.9f, 0.8f, 0), new Vector3(0.8f, 0.6f, 0.6f), Art.Hex("#5A6B7A"));
         return t;
+    }
+
+    // camp clutter so the clearing feels lived in
+    public static void Barrel(Transform parent, Vector3 pos, Color c)
+    {
+        var t = Art.Node("Barrel", parent, pos);
+        Art.P(Cyl, t, new Vector3(0, 0.5f, 0), new Vector3(0.7f, 0.5f, 0.7f), c, true);
+        Art.P(Cyl, t, new Vector3(0, 0.25f, 0), new Vector3(0.72f, 0.03f, 0.72f), Art.Hex("#3D3D3D"));
+        Art.P(Cyl, t, new Vector3(0, 0.75f, 0), new Vector3(0.72f, 0.03f, 0.72f), Art.Hex("#3D3D3D"));
+    }
+
+    public static void WoodPile(Transform parent, Vector3 pos, float rot)
+    {
+        var t = Art.Node("WoodPile", parent, pos);
+        t.localEulerAngles = new Vector3(0, rot, 0);
+        for (int row = 0; row < 3; row++)
+            for (int i = 0; i < 3 - row; i++)
+                Art.P(Cyl, t, new Vector3(-0.3f + i * 0.3f + row * 0.15f, 0.15f + row * 0.26f, 0), new Vector3(0.28f, 0.6f, 0.28f), new Vector3(90, 0, 0), (i + row) % 2 == 0 ? Wood : DarkWood, row == 0);
+    }
+
+    public static void Flowers(Transform parent, Vector3 pos, int seed)
+    {
+        var t = Art.Node("Flowers", parent, pos);
+        Color[] f = { Art.Hex("#FF6F91"), Art.Hex("#FFD166"), Art.Hex("#FFFFFF"), Art.Hex("#B39DFF") };
+        for (int i = 0; i < 7; i++)
+        {
+            float a = (i * 137 + seed * 40) * Mathf.Deg2Rad, r = 0.2f + (i % 3) * 0.3f;
+            var p = new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r);
+            Art.P(Cube, t, p + new Vector3(0, 0.15f, 0), new Vector3(0.04f, 0.3f, 0.04f), Leaf);
+            Art.P(Sphere, t, p + new Vector3(0, 0.32f, 0), Vector3.one * 0.16f, f[(i + seed) % f.Length]);
+        }
+    }
+
+    public static void Stump(Transform parent, Vector3 pos)
+    {
+        var t = Art.Node("Stump", parent, pos);
+        Art.P(Cyl, t, new Vector3(0, 0.25f, 0), new Vector3(0.7f, 0.25f, 0.7f), Wood, true);
+        Art.P(Cyl, t, new Vector3(0, 0.51f, 0), new Vector3(0.6f, 0.01f, 0.6f), Art.Hex("#D9B27C"));
+        Art.P(Cube, t, new Vector3(0.1f, 0.62f, 0), new Vector3(0.08f, 0.25f, 0.5f), new Vector3(0, 30, 20), DarkWood);
+    }
+
+    public static void Signpost(Transform parent, Vector3 pos, float rot)
+    {
+        var t = Art.Node("Sign", parent, pos);
+        t.localEulerAngles = new Vector3(0, rot, 0);
+        Art.P(Cube, t, new Vector3(0, 0.8f, 0), new Vector3(0.12f, 1.6f, 0.12f), DarkWood, true);
+        Art.P(Cube, t, new Vector3(0, 1.4f, 0), new Vector3(1.2f, 0.4f, 0.08f), new Vector3(0, 0, -4), Art.Hex("#C9955B"));
+        Art.P(Cube, t, new Vector3(0, 1.4f, 0.05f), new Vector3(0.9f, 0.08f, 0.01f), Art.Hex("#6B4A2B"));
     }
 
     public static Transform Tent(Transform parent)

@@ -68,24 +68,29 @@ public class MobileControls : MonoBehaviour
         }
         else Circle(new Vector2(180 * U, 170 * U), 70 * U, new Color(1, 1, 1, 0.08f), "move");
 
-        Circle(AimCenter, AimR, new Color(1f, 0.5f, 0.4f, 0.18f));
-        Circle(AimCenter + GameInput.touchAim * AimR, 38 * U, new Color(1f, 0.55f, 0.45f, aimId != None ? 0.8f : 0.45f), Data.Name(g.player.Weapon));
-        Circle(GatherC, BtnR, new Color(0.5f, 0.9f, 0.4f, GameInput.touchGather ? 0.8f : 0.45f), g.player.focusNode != null ? "Gather" : "gather");
+        Circle(AimCenter, AimR, new Color(0.95f, 0.45f, 0.3f, 0.2f));
+        Circle(AimCenter + GameInput.touchAim * AimR, 38 * U, new Color(0.95f, 0.5f, 0.3f, aimId != None ? 0.9f : 0.6f), Data.Name(g.player.Weapon));
+        Circle(GatherC, BtnR, new Color(0.45f, 0.78f, 0.4f, GameInput.touchGather ? 0.95f : 0.6f), g.player.focusNode != null ? "Gather" : "gather");
         bool canInteract = g.player.focusInteract != null;
-        Circle(InteractC, BtnR, new Color(0.4f, 0.7f, 1f, canInteract ? 0.75f : 0.25f), "Use");
-        Circle(WeaponC, BtnR * 0.8f, new Color(1f, 1f, 1f, 0.35f), "Swap");
-        Circle(HealC, BtnR * 0.8f, new Color(0.4f, 1f, 0.6f, 0.35f), "Heal");
+        Circle(InteractC, BtnR, new Color(0.38f, 0.66f, 0.92f, canInteract ? 0.9f : 0.3f), "Use");
+        Circle(WeaponC, BtnR * 0.8f, new Color(0.25f, 0.2f, 0.17f, 0.75f), "Swap");
+        Circle(HealC, BtnR * 0.8f, new Color(0.3f, 0.6f, 0.38f, 0.8f), "Heal");
     }
 
     void Circle(Vector2 screenPos, float r, Color c, string label = null)
     {
         var rect = new Rect(screenPos.x - r, Screen.height - screenPos.y - r, r * 2, r * 2);
-        var old = GUI.color;
-        GUI.color = c;
-        GUI.DrawTexture(rect, Art.Circle);
-        GUI.color = old;
+        if (Event.current.type == EventType.Repaint)
+        {
+            var shadow = new Rect(rect.x, rect.y + 4 * U, rect.width, rect.height);
+            GUI.DrawTexture(shadow, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, new Color(0, 0, 0, c.a * 0.35f), 0, r);
+            GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, c, 0, r);
+            GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, new Color(1, 1, 1, Mathf.Min(0.6f, c.a + 0.15f)), 2.5f * U, r);
+        }
         if (label == null) return;
-        var st = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(16 * U), fontStyle = FontStyle.Bold };
+        var st = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(17 * U), fontStyle = FontStyle.Bold };
+        st.normal.textColor = new Color(0, 0, 0, 0.4f);
+        GUI.Label(new Rect(rect.x + 1, rect.y + 2, rect.width, rect.height), label, st);
         st.normal.textColor = Color.white;
         GUI.Label(rect, label, st);
     }

@@ -150,19 +150,21 @@ public class Player : MonoBehaviour
         gatherTimer = 0.6f;
         swing = 1f;
 
-        if (focusNode.berries)
-        {
-            G.S.items[(int)Item.Berries]++;
-            G.hud.Popup(transform.position, "+1 Berries", new Color(1f, 0.4f, 0.45f));
-            focusNode.Hit();
-            return;
-        }
-        if (!G.AddCarried(focusNode.res, 1))
+        if (!focusNode.berries && !G.AddCarried(focusNode.res, 1))
         {
             G.hud.ToastOnce("Backpack full! Drop it off at the Stash in camp.");
             return;
         }
-        G.hud.Popup(transform.position, "+1 " + Data.ResNames[(int)focusNode.res], Data.ResColors[(int)focusNode.res]);
+        Color chip = focusNode.berries ? new Color(0.9f, 0.2f, 0.3f) : Data.ResColors[(int)focusNode.res];
+        Fx.Burst(focusNode.transform.position + Vector3.up * 0.9f, chip, 4, 2.5f);
+        if (focusNode.amount == 1) Fx.Burst(focusNode.transform.position + Vector3.up * 0.8f, chip, 12, 4f);
+        Sfx.Play(focusNode.berries || focusNode.res == Res.Fiber ? Sfx.Pick : focusNode.res == Res.Wood ? Sfx.Chop : Sfx.Mine, 0.5f);
+        if (focusNode.berries)
+        {
+            G.S.items[(int)Item.Berries]++;
+            G.hud.Popup(transform.position, "+1 Berries", new Color(1f, 0.4f, 0.45f));
+        }
+        else G.hud.Popup(transform.position, "+1 " + Data.ResNames[(int)focusNode.res], Data.ResColors[(int)focusNode.res]);
         focusNode.Hit();
     }
 
@@ -177,16 +179,19 @@ public class Player : MonoBehaviour
             G.S.items[(int)w.ammo]--;
             Color c = w.ammo == Item.Arrow ? Art.Hex("#E8D8B0") : Art.Hex("#FFD24A");
             Projectile.Spawn(transform.position + Vector3.up * 0.9f + aimDir * 0.7f, aimDir, w.projSpeed, w.dmg, w.range, c);
+            Sfx.Play(Sfx.Shoot, 0.45f);
             return;
         }
         Vector3 c0 = transform.position + aimDir * (w.range * 0.55f);
+        bool hitAny = false;
         for (int i = Enemy.All.Count - 1; i >= 0; i--)
         {
             if (i >= Enemy.All.Count) continue;
             var e = Enemy.All[i];
             Vector3 d = e.transform.position - c0; d.y = 0;
-            if (d.magnitude <= w.range * 0.6f + e.radius) e.Damage(w.dmg, true, w.crystal);
+            if (d.magnitude <= w.range * 0.6f + e.radius) { e.Damage(w.dmg, true, w.crystal); hitAny = true; }
         }
+        if (!hitAny) Sfx.Play(Sfx.Swing, 0.35f);
     }
 
     public void SelectWeapon(Item i)
@@ -213,6 +218,8 @@ public class Player : MonoBehaviour
             if (!G.Has(it)) continue;
             G.S.items[(int)it]--;
             Heal(Data.Heal(it));
+            Sfx.Play(Sfx.Heal);
+            Fx.Burst(transform.position + Vector3.up, new Color(0.5f, 1f, 0.6f), 8, 2f);
             G.hud.Popup(transform.position, "+" + Data.Heal(it) + " HP", new Color(0.4f, 1f, 0.5f));
             return;
         }
@@ -226,6 +233,8 @@ public class Player : MonoBehaviour
         if (dead || G.Blocked) return;
         health -= dmg;
         G.cam.Shake(0.15f);
+        G.hud.Hurt();
+        Sfx.Play(Sfx.Hurt, 0.5f);
         G.hud.Popup(transform.position, "-" + Mathf.RoundToInt(dmg), new Color(1f, 0.3f, 0.3f));
         if (health <= 0) Die();
     }
