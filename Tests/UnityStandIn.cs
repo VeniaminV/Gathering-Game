@@ -281,7 +281,7 @@ namespace UnityEngine
     }
     public static class Debug { public static void Log(object o) { Console.WriteLine(o); } public static void LogWarning(object o) { Console.WriteLine("WARN " + o); } public static void LogException(Exception e) { Console.WriteLine(e); } }
     public static class JsonUtility { public static T FromJson<T>(string s) => default; public static string ToJson(object o) => null; }
-    public static class Application { public static bool isMobilePlatform; public static string persistentDataPath = "."; public static int targetFrameRate; public static void Quit() { } }
+    public static class Application { public static bool isMobilePlatform; public static string persistentDataPath = System.IO.Path.GetTempPath(); public static int targetFrameRate; public static void Quit() { } }
     public static class Screen { public static int width = 1280, height = 720; }
     public static class Time { public static float deltaTime = 1f / 60f, time, realtimeSinceStartup, unscaledDeltaTime = 1f / 60f, unscaledTime; public static int frameCount; }
     public static class Random

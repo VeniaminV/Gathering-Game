@@ -32,3 +32,4 @@ crashlytics-build.properties
 !Tests/SimTests.csproj
 Tests/bin/
 Tests/obj/
+Tests/*.json
