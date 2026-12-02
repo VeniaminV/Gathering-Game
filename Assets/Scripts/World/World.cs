@@ -359,18 +359,18 @@ public class World : MonoBehaviour
 
         Ruin("workbench", "Workbench", new Vector3(-6, 0, 16), 0, Data.C(wood: 10, stone: 5), 2.4f, 1.4f,
             t => Models.Workbench(t), true, StationType.Workbench, null, null, null, null,
-            t => Models.Anvil(t, new Vector3(1.8f, 0, 0.3f)), t => Models.CrystalLamp(t, new Vector3(-0.8f, 0.92f, 0.2f)));
+            t => Models.WorkbenchLv2(t), t => Models.WorkbenchLv3(t));
         Ruin("house1", "House", new Vector3(9, 0, 19), -30, Data.C(wood: 20, stone: 12, scrap: 4), 4.2f, 3.6f,
             t => Houses.CampHouse(t, Art.Hex("#C0504D"), "camp_house1"), false, StationType.Workbench, null, null, null,
             () => G.Toast("Room for 2 more survivors!"), t => { Models.Porch(t); Houses.Cot(t); }, null);
         Ruin("house2", "House", new Vector3(11.5f, 0, 9), -80, Data.C(wood: 25, stone: 15, scrap: 8), 4.2f, 3.6f,
             t => Houses.CampHouse(t, Art.Hex("#4F81BD"), "camp_house2"), false, StationType.Workbench, null, () => G.Built("house1"), "Rebuild the first house first",
             () => G.Toast("Room for 2 more survivors!"), t => { Models.Porch(t); Houses.Cot(t); }, null);
-        Ruin("gunsmith", "Gunsmith Stand", new Vector3(-11, 0, 8), 60, Data.C(wood: 15, stone: 5, scrap: 10), 3f, 1.8f,
-            t => Models.Stall(t, Art.Hex("#B03A2E")), true, StationType.Gunsmith, "rook", null, null, null,
+        Ruin("gunsmith", "Gunsmith Stand", new Vector3(-11, 0, 8), 115, Data.C(wood: 15, stone: 5, scrap: 10), 3f, 1.8f,
+            t => Models.Stall(t, Art.Hex("#B03A2E"), 0), true, StationType.Gunsmith, "rook", null, null, null,
             t => Models.TargetBoard(t, new Vector3(-2f, 0, 0.4f)), null);
-        Ruin("workshop", "Workshop", new Vector3(-10, 0, 21), 30, Data.C(wood: 20, stone: 10, scrap: 20), 3f, 1.8f,
-            t => Models.Stall(t, Art.Hex("#2E86C1")), true, StationType.Workshop, "ada", null, null, null,
+        Ruin("workshop", "Workshop", new Vector3(-10, 0, 21), 135, Data.C(wood: 20, stone: 10, scrap: 20), 3f, 1.8f,
+            t => Models.Stall(t, Art.Hex("#2E86C1"), 1), true, StationType.Workshop, "ada", null, null, null,
             t => Models.Antenna(t, new Vector3(1.6f, 0, -0.4f)), null);
         Ruin("radio", "Radio Mast", new Vector3(3, 0, 26), 0, Data.C(wood: 10, stone: 5, scrap: 15), 0, 0,
             null, false, StationType.Workbench, null, () => G.S.zonesUnlocked >= 2, "Explore further first",
@@ -831,6 +831,10 @@ public class World : MonoBehaviour
                 var head = Models.Turret(Root, p, out var tr);
                 tr.gameObject.AddComponent<Turret>().head = head;
                 break;
+            case 8: Models.PicnicTable(Root, p, d.rot); break;
+            case 9: Models.VeggieGarden(Root, p, d.rot); break;
+            case 10: Models.Well(Root, p, d.rot); break;
+            case 11: Models.Scarecrow(Root, p, d.rot); break;
         }
         if (t != null)
         {

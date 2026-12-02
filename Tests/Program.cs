@@ -64,6 +64,49 @@ public static class Program
         Models.PowerPole(scene, new Vector3(-24, 0, -4));
         Models.BusStop(scene, new Vector3(30, 0, -6), 0);
 
+        // tree variety: a grove of each kind, every tree must keep a trunk collider
+        var grove = Art.Node("Grove", scene, new Vector3(0, 0, 40));
+        string[] kinds = { "round", "pine", "snow", "dead" };
+        for (int k = 0; k < 4; k++)
+        {
+            var looks = new HashSet<int>();
+            for (int i = 0; i < 12; i++)
+            {
+                var n = Art.Node("tree", grove, new Vector3(-30 + i * 5.2f, 0, k * 7));
+                var v = k == 0 ? Models.RoundTree(n) : k == 1 ? Models.PineTree(n) : k == 2 ? Models.SnowPine(n) : Models.DeadTree(n);
+                Check(v.GetComponentsInChildren<Collider>().Length >= 1, $"{kinds[k]} tree {i} has a trunk collider");
+                looks.Add(v.GetComponentsInChildren<Renderer>().Length);
+            }
+            Check(looks.Count >= 3, $"{kinds[k]} trees come in several looks ({looks.Count})");
+        }
+        // workshop row: workbench at each level, both stalls, every placeable decor
+        var shop = Art.Node("Workshop", scene, new Vector3(0, 0, 75));
+        for (int lv = 1; lv <= 3; lv++)
+        {
+            var wb = Art.Node("wb" + lv, shop, new Vector3(-22 + lv * 7, 0, 0));
+            var bt = Models.Workbench(wb);
+            if (lv >= 2) Models.WorkbenchLv2(Art.Node("lv2", bt, Vector3.zero));
+            if (lv >= 3) Models.WorkbenchLv3(Art.Node("lv3", bt, Vector3.zero));
+        }
+        Models.Stall(Art.Node("gunsmith", shop, new Vector3(9, 0, 0)), Art.Hex("#B03A2E"), 0);
+        Models.Stall(Art.Node("workshop", shop, new Vector3(16, 0, 0)), Art.Hex("#2E86C1"), 1);
+        var deco = Art.Node("Decor", scene, new Vector3(0, 0, 66));
+        Models.Campfire(deco, new Vector3(-20, 0, 0));
+        Models.Fence(deco, new Vector3(-16, 0, 0), 0);
+        Models.Fence(deco, new Vector3(-14, 0, 0), 0);
+        Models.LampPost(deco, new Vector3(-11, 0, 0));
+        Models.Planter(deco, new Vector3(-8, 0, 0));
+        Models.Bench(deco, new Vector3(-5, 0, 0), 180);
+        Models.WallSegment(deco, new Vector3(-1.5f, 0, 0), 0);
+        Models.Spikes(deco, new Vector3(2, 0, 0));
+        Models.Turret(deco, new Vector3(5, 0, 0), out _);
+        Models.PicnicTable(deco, new Vector3(9, 0, 0), 0);
+        Models.VeggieGarden(deco, new Vector3(13, 0, 0), 0);
+        Models.Well(deco, new Vector3(17, 0, 0), 0);
+        Models.Scarecrow(deco, new Vector3(20.5f, 0, 0), 0);
+        Check(Data.DecorNames.Length == Data.DecorNotes.Length && Data.DecorNames.Length == Data.DecorCosts.Length
+            && Data.DecorNames.Length == Data.DecorNeedsBuilding.Length && Data.DecorNames.Length == Data.DecorNeedsLevel.Length, "decor tables line up");
+
         Console.WriteLine($"Built {list.Count} walk-in buildings, {Obstacles.Count} wall boxes, {Interactable.All.Count} interactables");
 
         // ------------------------------------------------------------ tests
@@ -294,7 +337,9 @@ public static class Program
         // snapshots for the 3D preview (real generated world, fade state from the simulation)
         foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
         G.S.time = 0.4f;
-        foreach (var id in new[] { "workbench", "house1", "house2", "radio" }) if (!G.S.built.Contains(id)) G.S.built.Add(id);
+        foreach (var id in new[] { "workbench", "house1", "house2", "radio", "gunsmith", "workshop" }) if (!G.S.built.Contains(id)) G.S.built.Add(id);
+        G.S.Set(G.S.levels, "workbench", 3);
+        G.world.RefreshBuilding("workbench");
         foreach (var rb in G.world.Root.GetComponentsInChildren<RuinBuilding>(true)) rb.Refresh();
         void Snap(string name, Vector3 at)
         {
@@ -303,6 +348,7 @@ public static class Program
             if (dumpDir != null) DumpNear(G.world.Root, G.player.transform, at, 34f, System.IO.Path.Combine(dumpDir, name + ".json"));
         }
         Snap("w_camp", G.world.Spot("house1") + new Vector3(0.3f, 0, 0.2f));
+        Snap("w_camp2", new Vector3(-7, 0, 13));
         var m4 = WalkIn.All.First(w => w.id == "maple4");
         Snap("w_suburb", m4.transform.position + m4.transform.TransformDirection(new Vector3(1.5f, 0, 0.5f)));
         var st = WalkIn.All.First(w => w.id == "store");

@@ -171,14 +171,75 @@ public static class Models
     }
 
     // resource nodes ---------------------------------------------------
+    // trees pick a look from their position, so the same spot always grows the same kind of tree
+    static int Pick(Transform p, int n)
+    {
+        var w = p.position;
+        int h = Mathf.FloorToInt(w.x * 1.7f) * 73856093 ^ Mathf.FloorToInt(w.z * 1.7f) * 19349663;
+        return (h & 0x7fffffff) % n;
+    }
+
+    static Color Sh(Color c, float k) => new Color(c.r * k, c.g * k, c.b * k, 1f);
+
     public static Transform RoundTree(Transform p, bool collider = true)
     {
         var o = Override("RoundTree", p); if (o != null) return o;
         var v = Art.Node("vis", p, Vector3.zero);
-        Art.P(Cyl, v, new Vector3(0, 1.1f, 0), new Vector3(0.38f, 1.1f, 0.38f), Wood, collider);
-        Art.P(Sphere, v, new Vector3(0, 2.8f, 0), new Vector3(2.4f, 2.1f, 2.4f), Leaf);
-        Art.P(Sphere, v, new Vector3(0.6f, 2.3f, 0.5f), Vector3.one * 1.5f, Leaf2);
-        Art.P(Sphere, v, new Vector3(-0.5f, 3.4f, -0.3f), Vector3.one * 1.3f, Leaf2);
+        switch (Pick(p, 5))
+        {
+            case 0: // classic oak, two-tone canopy and a little branch
+                Art.P(Cyl, v, new Vector3(0, 1.1f, 0), new Vector3(0.4f, 1.1f, 0.4f), Wood, collider);
+                Art.P(Cyl, v, new Vector3(0.35f, 1.7f, 0), new Vector3(0.12f, 0.35f, 0.12f), new Vector3(0, 0, -40), Wood);
+                Art.P(Sphere, v, new Vector3(0, 2.8f, 0), new Vector3(2.4f, 2.1f, 2.4f), Leaf);
+                Art.P(Sphere, v, new Vector3(0.6f, 2.3f, 0.5f), Vector3.one * 1.5f, Leaf2);
+                Art.P(Sphere, v, new Vector3(-0.5f, 3.4f, -0.3f), Vector3.one * 1.3f, Leaf2);
+                Art.P(Sphere, v, new Vector3(-0.7f, 2.5f, 0.6f), Vector3.one * 1.1f, Sh(Leaf, 0.9f));
+                break;
+            case 1: // birch: white trunk with dark marks, tall light canopy
+            {
+                Color bark = Art.Hex("#ECE8DF"), mark = Art.Hex("#3D3A36"), lf = Art.Hex("#A8D86A");
+                Art.P(Cyl, v, new Vector3(0, 1.4f, 0), new Vector3(0.28f, 1.4f, 0.28f), bark, collider);
+                for (int i = 0; i < 5; i++)
+                    Art.P(Cube, v, new Vector3((i % 2 == 0 ? 1 : -1) * 0.1f, 0.4f + i * 0.45f, 0.12f - (i % 3) * 0.1f), new Vector3(0.12f, 0.04f, 0.1f), new Vector3(0, i * 70, 0), mark);
+                Art.P(Sphere, v, new Vector3(0, 3.0f, 0), new Vector3(1.6f, 2.4f, 1.6f), lf);
+                Art.P(Sphere, v, new Vector3(0.35f, 2.4f, 0.2f), new Vector3(1.1f, 1.4f, 1.1f), Sh(lf, 0.9f));
+                Art.P(Sphere, v, new Vector3(-0.2f, 3.9f, -0.1f), new Vector3(0.9f, 1.1f, 0.9f), Art.Hex("#BCE57E"));
+                break;
+            }
+            case 2: // apple tree: round canopy with red fruit
+                Art.P(Cyl, v, new Vector3(0, 0.9f, 0), new Vector3(0.38f, 0.9f, 0.38f), Wood, collider);
+                Art.P(Sphere, v, new Vector3(0, 2.4f, 0), new Vector3(2.6f, 1.9f, 2.6f), Art.Hex("#5FB24A"));
+                Art.P(Sphere, v, new Vector3(0.5f, 2.9f, 0.3f), Vector3.one * 1.3f, Art.Hex("#74C45A"));
+                for (int i = 0; i < 9; i++)
+                {
+                    float a = i * 40f * Mathf.Deg2Rad, r = 1.15f + (i % 2) * 0.1f;
+                    Art.P(Sphere, v, new Vector3(Mathf.Cos(a) * r, 2.0f + (i % 3) * 0.4f, Mathf.Sin(a) * r), Vector3.one * 0.2f, Art.Hex("#E0314B"));
+                }
+                Art.P(Sphere, v, new Vector3(0.9f, 0.08f, 0.6f), Vector3.one * 0.18f, Art.Hex("#E0314B")); // fallen apple
+                break;
+            case 3: // autumn maple: orange canopy, leaves on the ground
+            {
+                Color a1 = Art.Hex("#E8903C"), a2 = Art.Hex("#D9603A"), a3 = Art.Hex("#F2C14E");
+                Art.P(Cyl, v, new Vector3(0, 1.1f, 0), new Vector3(0.36f, 1.1f, 0.36f), DarkWood, collider);
+                Art.P(Sphere, v, new Vector3(0, 2.7f, 0), new Vector3(2.3f, 1.9f, 2.3f), a1);
+                Art.P(Sphere, v, new Vector3(-0.55f, 2.3f, 0.4f), Vector3.one * 1.3f, a2);
+                Art.P(Sphere, v, new Vector3(0.45f, 3.3f, -0.2f), Vector3.one * 1.2f, a3);
+                for (int i = 0; i < 6; i++)
+                {
+                    float a = i * 61f * Mathf.Deg2Rad, r = 0.8f + (i % 3) * 0.35f;
+                    Art.P(Cube, v, new Vector3(Mathf.Cos(a) * r, 0.02f, Mathf.Sin(a) * r), new Vector3(0.22f, 0.02f, 0.16f), new Vector3(0, i * 37, 0), i % 2 == 0 ? a1 : a2);
+                }
+                break;
+            }
+            default: // bushy forked tree, wide and low
+                Art.P(Cyl, v, new Vector3(0, 0.55f, 0), new Vector3(0.42f, 0.55f, 0.42f), Wood, collider);
+                Art.P(Cyl, v, new Vector3(-0.3f, 1.35f, 0), new Vector3(0.25f, 0.5f, 0.25f), new Vector3(0, 0, 25), Wood);
+                Art.P(Cyl, v, new Vector3(0.3f, 1.35f, 0.05f), new Vector3(0.25f, 0.5f, 0.25f), new Vector3(0, 0, -25), Wood);
+                Art.P(Sphere, v, new Vector3(-0.7f, 2.2f, 0), new Vector3(1.9f, 1.4f, 1.9f), Art.Hex("#4E9A3E"));
+                Art.P(Sphere, v, new Vector3(0.7f, 2.3f, 0.1f), new Vector3(1.8f, 1.4f, 1.8f), Art.Hex("#5FA04A"));
+                Art.P(Sphere, v, new Vector3(0, 2.75f, -0.2f), new Vector3(1.6f, 1.2f, 1.6f), Leaf);
+                break;
+        }
         return v;
     }
 
@@ -186,10 +247,51 @@ public static class Models
     {
         var o = Override("PineTree", p); if (o != null) return o;
         var v = Art.Node("vis", p, Vector3.zero);
-        Art.P(Cyl, v, new Vector3(0, 0.9f, 0), new Vector3(0.32f, 0.9f, 0.32f), DarkWood, collider);
-        Art.P(Cube, v, new Vector3(0, 1.9f, 0), new Vector3(2.2f, 1.1f, 2.2f), new Vector3(0, 45, 0), Pine);
-        Art.P(Cube, v, new Vector3(0, 2.8f, 0), new Vector3(1.6f, 1f, 1.6f), new Vector3(0, 20, 0), Pine);
-        Art.P(Cube, v, new Vector3(0, 3.6f, 0), new Vector3(1f, 0.9f, 1f), new Vector3(0, 60, 0), Art.Hex("#4FA35E"));
+        switch (Pick(p, 4))
+        {
+            case 0: // classic three-tier pine
+                Art.P(Cyl, v, new Vector3(0, 0.9f, 0), new Vector3(0.32f, 0.9f, 0.32f), DarkWood, collider);
+                Art.P(Cube, v, new Vector3(0, 1.9f, 0), new Vector3(2.2f, 1.1f, 2.2f), new Vector3(0, 45, 0), Pine);
+                Art.P(Cube, v, new Vector3(0, 2.8f, 0), new Vector3(1.6f, 1f, 1.6f), new Vector3(0, 20, 0), Pine);
+                Art.P(Cube, v, new Vector3(0, 3.6f, 0), new Vector3(1f, 0.9f, 1f), new Vector3(0, 60, 0), Art.Hex("#4FA35E"));
+                break;
+            case 1: // tall dark spruce
+            {
+                Color c = Art.Hex("#2F7A48");
+                Art.P(Cyl, v, new Vector3(0, 1.0f, 0), new Vector3(0.28f, 1.0f, 0.28f), DarkWood, collider);
+                for (int i = 0; i < 5; i++)
+                {
+                    float w = 1.9f - i * 0.36f;
+                    Art.P(Cube, v, new Vector3(0, 1.5f + i * 0.75f, 0), new Vector3(w, 0.75f, w), new Vector3(0, i * 25 + 10, 0), i % 2 == 0 ? c : Sh(c, 1.12f));
+                }
+                Art.P(Cube, v, new Vector3(0, 5.2f, 0), new Vector3(0.12f, 0.5f, 0.12f), Sh(c, 1.2f));
+                break;
+            }
+            case 2: // fir made of stacked discs
+            {
+                Color c = Art.Hex("#3E8E4F");
+                Art.P(Cyl, v, new Vector3(0, 0.7f, 0), new Vector3(0.3f, 0.7f, 0.3f), DarkWood, collider);
+                for (int i = 0; i < 4; i++)
+                {
+                    float w = 2.4f - i * 0.5f;
+                    Art.P(Cyl, v, new Vector3(0, 1.4f + i * 0.72f, 0), new Vector3(w, 0.22f, w), i % 2 == 0 ? c : Sh(c, 1.15f));
+                    Art.P(Cyl, v, new Vector3(0, 1.2f + i * 0.72f, 0), new Vector3(w * 0.75f, 0.12f, w * 0.75f), Sh(c, 0.8f));
+                }
+                Art.P(Sphere, v, new Vector3(0, 4.2f, 0), new Vector3(0.5f, 0.7f, 0.5f), Sh(c, 1.15f));
+                break;
+            }
+            default: // young pine with cones on the ground
+            {
+                Color c = Art.Hex("#5DAE5E");
+                Art.P(Cyl, v, new Vector3(0, 0.6f, 0), new Vector3(0.24f, 0.6f, 0.24f), DarkWood, collider);
+                Art.P(Cube, v, new Vector3(0, 1.4f, 0), new Vector3(1.7f, 0.9f, 1.7f), new Vector3(0, 30, 0), c);
+                Art.P(Cube, v, new Vector3(0, 2.15f, 0), new Vector3(1.1f, 0.8f, 1.1f), new Vector3(0, 70, 0), Sh(c, 1.1f));
+                Art.P(Cube, v, new Vector3(0, 2.75f, 0), new Vector3(0.55f, 0.55f, 0.55f), new Vector3(0, 15, 0), Sh(c, 1.18f));
+                for (int i = 0; i < 3; i++)
+                    Art.P(Sphere, v, new Vector3(0.6f - i * 0.5f, 0.07f, 0.5f - i * 0.45f), new Vector3(0.12f, 0.14f, 0.12f), Art.Hex("#7A5234"));
+                break;
+            }
+        }
         return v;
     }
 
@@ -197,10 +299,29 @@ public static class Models
     {
         var o = Override("DeadTree", p); if (o != null) return o;
         var v = Art.Node("vis", p, Vector3.zero);
-        Color c = Art.Hex("#7A6A5A");
-        Art.P(Cyl, v, new Vector3(0, 1.3f, 0), new Vector3(0.3f, 1.3f, 0.3f), c, true);
-        Art.P(Cube, v, new Vector3(0.4f, 2.1f, 0), new Vector3(0.9f, 0.12f, 0.12f), new Vector3(0, 0, 35), c);
-        Art.P(Cube, v, new Vector3(-0.35f, 1.7f, 0.1f), new Vector3(0.7f, 0.1f, 0.1f), new Vector3(0, 20, -40), c);
+        Color c = Art.Hex("#7A6A5A"), d = Art.Hex("#5E5146");
+        switch (Pick(p, 3))
+        {
+            case 0:
+                Art.P(Cyl, v, new Vector3(0, 1.3f, 0), new Vector3(0.3f, 1.3f, 0.3f), c, true);
+                Art.P(Cube, v, new Vector3(0.4f, 2.1f, 0), new Vector3(0.9f, 0.12f, 0.12f), new Vector3(0, 0, 35), c);
+                Art.P(Cube, v, new Vector3(-0.35f, 1.7f, 0.1f), new Vector3(0.7f, 0.1f, 0.1f), new Vector3(0, 20, -40), c);
+                Art.P(Cube, v, new Vector3(0.1f, 2.7f, -0.1f), new Vector3(0.08f, 0.5f, 0.08f), new Vector3(15, 0, 10), d);
+                break;
+            case 1: // snapped trunk with jagged top and a fallen piece
+                Art.P(Cyl, v, new Vector3(0, 0.75f, 0), new Vector3(0.42f, 0.75f, 0.42f), c, true);
+                Art.P(Cube, v, new Vector3(0.08f, 1.6f, 0), new Vector3(0.2f, 0.35f, 0.25f), new Vector3(0, 0, -15), d);
+                Art.P(Cube, v, new Vector3(-0.1f, 1.55f, 0.05f), new Vector3(0.15f, 0.25f, 0.2f), new Vector3(0, 30, 20), c);
+                Art.P(Cyl, v, new Vector3(1.2f, 0.18f, 0.3f), new Vector3(0.32f, 0.9f, 0.32f), new Vector3(0, 30, 90), c);
+                Art.P(Sphere, v, new Vector3(-0.35f, 0.15f, 0.3f), new Vector3(0.5f, 0.25f, 0.4f), Vine);
+                break;
+            default: // twisted, leaning, lots of thin branches
+                Art.P(Cyl, v, new Vector3(0, 1.0f, 0), new Vector3(0.28f, 1.0f, 0.28f), new Vector3(0, 0, 6), d, true);
+                Art.P(Cyl, v, new Vector3(-0.15f, 2.4f, 0), new Vector3(0.2f, 0.6f, 0.2f), new Vector3(0, 0, 18), d);
+                for (int i = 0; i < 4; i++)
+                    Art.P(Cube, v, new Vector3((i % 2 == 0 ? 0.35f : -0.4f), 1.6f + i * 0.35f, (i - 1.5f) * 0.12f), new Vector3(0.75f - i * 0.1f, 0.07f, 0.07f), new Vector3(0, i * 50, (i % 2 == 0 ? 30 : -30)), c);
+                break;
+        }
         return v;
     }
 
@@ -401,9 +522,18 @@ public static class Models
 
     public static Transform LampPost(Transform parent, Vector3 pos)
     {
+        // a lantern hanging from a little crook (the light sits at 2.6 m)
         var t = Art.Node("Lamp", parent, pos);
-        Art.P(Cyl, t, new Vector3(0, 1.3f, 0), new Vector3(0.12f, 1.3f, 0.12f), Art.Hex("#3D3D3D"), true);
-        Art.P(Cube, t, new Vector3(0, 2.7f, 0), new Vector3(0.4f, 0.3f, 0.4f), Art.Hex("#FFE7A0"), false, 1.5f);
+        Color iron = Art.Hex("#3D3D3D");
+        Art.P(Cube, t, new Vector3(-0.35f, 0.1f, 0), new Vector3(0.36f, 0.2f, 0.36f), Stone);
+        Art.P(Cyl, t, new Vector3(-0.35f, 1.5f, 0), new Vector3(0.12f, 1.4f, 0.12f), iron, true);
+        Art.P(Cube, t, new Vector3(-0.15f, 2.95f, 0), new Vector3(0.5f, 0.06f, 0.06f), iron);
+        Art.P(Cube, t, new Vector3(-0.27f, 2.8f, 0), new Vector3(0.04f, 0.3f, 0.04f), new Vector3(0, 0, -40), iron);
+        Art.P(Cube, t, new Vector3(0, 2.85f, 0), new Vector3(0.02f, 0.18f, 0.02f), iron);
+        Art.P(Cube, t, new Vector3(0, 2.72f, 0), new Vector3(0.3f, 0.06f, 0.3f), iron);
+        Art.P(Cube, t, new Vector3(0, 2.52f, 0), new Vector3(0.22f, 0.34f, 0.22f), Art.Hex("#FFE7A0"), false, 1.5f);
+        Art.P(Cube, t, new Vector3(0, 2.33f, 0), new Vector3(0.26f, 0.05f, 0.26f), iron);
+        for (int i = 0; i < 4; i++) Art.P(Cube, t, new Vector3(i < 2 ? -0.12f : 0.12f, 2.52f, i % 2 == 0 ? -0.12f : 0.12f), new Vector3(0.03f, 0.36f, 0.03f), iron);
         return t;
     }
 
@@ -411,46 +541,79 @@ public static class Models
     {
         var t = Art.Node("Fence", parent, pos);
         t.localEulerAngles = new Vector3(0, rot, 0);
-        Art.P(Cube, t, new Vector3(-0.9f, 0.5f, 0), new Vector3(0.15f, 1f, 0.15f), Wood, true);
-        Art.P(Cube, t, new Vector3(0.9f, 0.5f, 0), new Vector3(0.15f, 1f, 0.15f), Wood, true);
-        Art.P(Cube, t, new Vector3(0, 0.7f, 0), new Vector3(2f, 0.12f, 0.08f), Art.Hex("#A9713D"));
-        Art.P(Cube, t, new Vector3(0, 0.35f, 0), new Vector3(2f, 0.12f, 0.08f), Art.Hex("#A9713D"));
+        Color post = Art.Hex("#8B5A2B"), picket = Art.Hex("#C8955D");
+        for (int s = -1; s <= 1; s += 2)
+        {
+            Art.P(Cube, t, new Vector3(s * 0.95f, 0.55f, 0), new Vector3(0.16f, 1.1f, 0.16f), post, true);
+            Art.P(Cube, t, new Vector3(s * 0.95f, 1.13f, 0), new Vector3(0.2f, 0.06f, 0.2f), DarkWood);
+        }
+        Art.P(Cube, t, new Vector3(0, 0.75f, 0.06f), new Vector3(1.9f, 0.1f, 0.06f), post);
+        Art.P(Cube, t, new Vector3(0, 0.3f, 0.06f), new Vector3(1.9f, 0.1f, 0.06f), post);
+        for (int i = 0; i < 6; i++)
+        {
+            float x = -0.7f + i * 0.28f, h = 0.85f + (i % 2) * 0.06f;
+            Art.P(Cube, t, new Vector3(x, h / 2, 0.11f), new Vector3(0.16f, h, 0.04f), picket);
+            Art.P(Cube, t, new Vector3(x, h, 0.11f), new Vector3(0.113f, 0.113f, 0.04f), new Vector3(0, 0, 45), picket); // pointed top
+        }
         return t;
     }
 
     public static Light Campfire(Transform parent, Vector3 pos)
     {
         var t = Art.Node("Campfire", parent, pos);
-        for (int i = 0; i < 8; i++)
+        for (int i = 0; i < 9; i++)
         {
-            float a = i * 45f * Mathf.Deg2Rad;
-            Art.P(Sphere, t, new Vector3(Mathf.Cos(a) * 0.7f, 0.1f, Mathf.Sin(a) * 0.7f), new Vector3(0.35f, 0.25f, 0.35f), Stone);
+            float a = i * 40f * Mathf.Deg2Rad, sz = 0.3f + (i % 3) * 0.06f;
+            Art.P(Sphere, t, new Vector3(Mathf.Cos(a) * 0.72f, 0.1f, Mathf.Sin(a) * 0.72f), new Vector3(sz * 1.2f, sz * 0.75f, sz), new Vector3(0, i * 40, 0), i % 2 == 0 ? Stone : Art.Hex("#868A90"));
         }
-        Art.P(Cyl, t, new Vector3(0, 0.15f, 0), new Vector3(0.12f, 0.45f, 0.12f), new Vector3(0, 0, 80), DarkWood);
-        Art.P(Cyl, t, new Vector3(0, 0.15f, 0), new Vector3(0.12f, 0.45f, 0.12f), new Vector3(80, 0, 0), DarkWood);
-        Art.P(Sphere, t, new Vector3(0, 0.4f, 0), new Vector3(0.45f, 0.6f, 0.45f), Art.Hex("#FF9A2E"), false, 3f);
-        Art.P(Sphere, t, new Vector3(0, 0.6f, 0), new Vector3(0.25f, 0.4f, 0.25f), Art.Hex("#FFE14D"), false, 3f);
+        Art.P(Cyl, t, new Vector3(0, 0.03f, 0), new Vector3(1.1f, 0.02f, 1.1f), Art.Hex("#3A3029")); // ash
+        for (int i = 0; i < 4; i++) // log teepee
+        {
+            var lg = Art.Node("log", t, Vector3.zero);
+            lg.localEulerAngles = new Vector3(0, i * 90 + 20, 0);
+            Art.P(Cyl, lg, new Vector3(0, 0.3f, 0.22f), new Vector3(0.12f, 0.36f, 0.12f), new Vector3(-35, 0, 0), i % 2 == 0 ? DarkWood : Wood);
+        }
+        Art.P(Sphere, t, new Vector3(0, 0.12f, 0), new Vector3(0.5f, 0.15f, 0.5f), Art.Hex("#FF5A1F"), false, 2f); // embers
+        Art.P(Sphere, t, new Vector3(0, 0.42f, 0), new Vector3(0.42f, 0.62f, 0.42f), Art.Hex("#FF9A2E"), false, 3f);
+        Art.P(Sphere, t, new Vector3(0.05f, 0.62f, 0.03f), new Vector3(0.24f, 0.42f, 0.24f), Art.Hex("#FFE14D"), false, 3f);
+        Art.P(Sphere, t, new Vector3(-0.12f, 0.35f, -0.08f), new Vector3(0.2f, 0.32f, 0.2f), Art.Hex("#FFB43A"), false, 3f);
         return Art.PointLight(t, new Vector3(0, 1f, 0), Art.Hex("#FFB25C"), 8f, 2.5f);
     }
 
     public static void Planter(Transform parent, Vector3 pos)
     {
         var t = Art.Node("Planter", parent, pos);
-        Art.P(Cube, t, new Vector3(0, 0.25f, 0), new Vector3(1.4f, 0.5f, 0.7f), Art.Hex("#A9713D"), true);
-        Color[] f = { Art.Hex("#FF6F91"), Art.Hex("#FFD166"), Art.Hex("#7AD3FF"), Art.Hex("#FFFFFF") };
-        for (int i = 0; i < 4; i++)
-            Art.P(Sphere, t, new Vector3(-0.45f + i * 0.3f, 0.62f, 0), Vector3.one * 0.22f, f[i]);
-        Art.P(Cube, t, new Vector3(0, 0.52f, 0), new Vector3(1.3f, 0.05f, 0.6f), Leaf);
+        Color slat = Art.Hex("#A9713D");
+        Art.P(Cube, t, new Vector3(0, 0.27f, 0), new Vector3(1.36f, 0.5f, 0.66f), Sh(slat, 0.8f), true);
+        for (int i = 0; i < 3; i++) // slats on the front and back
+            for (int s = -1; s <= 1; s += 2)
+                Art.P(Cube, t, new Vector3(0, 0.1f + i * 0.17f, s * 0.34f), new Vector3(1.42f, 0.14f, 0.04f), i % 2 == 0 ? slat : Sh(slat, 1.1f));
+        for (int i = 0; i < 4; i++) Art.P(Cube, t, new Vector3(i < 2 ? -0.68f : 0.68f, 0.27f, i % 2 == 0 ? -0.34f : 0.34f), new Vector3(0.08f, 0.56f, 0.08f), DarkWood);
+        Art.P(Cube, t, new Vector3(0, 0.53f, 0), new Vector3(1.3f, 0.03f, 0.6f), Art.Hex("#5A4030")); // soil
+        Color[] f = { Art.Hex("#FF6F91"), Art.Hex("#FFD166"), Art.Hex("#7AD3FF"), Art.Hex("#FFFFFF"), Art.Hex("#B39DFF") };
+        for (int i = 0; i < 5; i++)
+        {
+            float x = -0.5f + i * 0.25f, z = (i % 2 == 0 ? -0.1f : 0.12f), h = 0.25f + (i % 3) * 0.08f;
+            Art.P(Cube, t, new Vector3(x, 0.55f + h / 2, z), new Vector3(0.03f, h, 0.03f), Leaf);
+            Art.P(Cube, t, new Vector3(x + 0.06f, 0.6f, z), new Vector3(0.12f, 0.03f, 0.06f), new Vector3(0, 0, 25), Leaf2);
+            Art.P(Sphere, t, new Vector3(x, 0.57f + h, z), new Vector3(0.2f, 0.12f, 0.2f), f[i]);
+            Art.P(Sphere, t, new Vector3(x, 0.6f + h, z), Vector3.one * 0.07f, Art.Hex("#F2C14E"));
+        }
     }
 
     public static void Bench(Transform parent, Vector3 pos, float rot)
     {
         var t = Art.Node("Bench", parent, pos);
         t.localEulerAngles = new Vector3(0, rot, 0);
-        Art.P(Cube, t, new Vector3(0, 0.45f, 0), new Vector3(1.8f, 0.1f, 0.5f), Art.Hex("#A9713D"), true);
-        Art.P(Cube, t, new Vector3(0, 0.8f, -0.22f), new Vector3(1.8f, 0.4f, 0.08f), Art.Hex("#A9713D"));
-        Art.P(Cube, t, new Vector3(-0.8f, 0.22f, 0), new Vector3(0.1f, 0.45f, 0.45f), DarkWood);
-        Art.P(Cube, t, new Vector3(0.8f, 0.22f, 0), new Vector3(0.1f, 0.45f, 0.45f), DarkWood);
+        Color w = Art.Hex("#B5834F"), iron = Art.Hex("#3D3D3D");
+        for (int i = 0; i < 3; i++) Art.P(Cube, t, new Vector3(0, 0.46f, -0.16f + i * 0.15f), new Vector3(1.8f, 0.06f, 0.12f), w, i == 1);
+        for (int i = 0; i < 2; i++) Art.P(Cube, t, new Vector3(0, 0.72f + i * 0.2f, 0.24f), new Vector3(1.8f, 0.12f, 0.05f), new Vector3(-8, 0, 0), w);
+        for (int s = -1; s <= 1; s += 2)
+        {
+            Art.P(Cube, t, new Vector3(s * 0.8f, 0.22f, -0.12f), new Vector3(0.06f, 0.45f, 0.06f), iron);
+            Art.P(Cube, t, new Vector3(s * 0.8f, 0.45f, 0.22f), new Vector3(0.06f, 0.9f, 0.06f), new Vector3(-8, 0, 0), iron);
+            Art.P(Cube, t, new Vector3(s * 0.8f, 0.62f, 0.0f), new Vector3(0.07f, 0.05f, 0.45f), iron); // armrest
+        }
     }
 
     public static void Crate(Transform t, Color c)
@@ -490,38 +653,119 @@ public static class Models
     public static Transform Workbench(Transform parent)
     {
         var t = Art.Node("built", parent, Vector3.zero);
-        Art.P(Cube, t, new Vector3(0, 0.85f, 0), new Vector3(2.2f, 0.15f, 1.1f), Art.Hex("#B07A45"), true);
+        Color top = Art.Hex("#C08A55"), top2 = Art.Hex("#B07A45"), steel = Art.Hex("#8C99A6"), dark = Art.Hex("#3D3D3D");
+        // two-tone plank top on chunky legs
+        for (int i = 0; i < 3; i++)
+            Art.P(Cube, t, new Vector3(0, 0.88f, -0.37f + i * 0.37f), new Vector3(2.3f, 0.12f, 0.36f), i % 2 == 0 ? top : top2, i == 1);
         for (int i = 0; i < 4; i++)
-            Art.P(Cube, t, new Vector3(i < 2 ? -0.95f : 0.95f, 0.4f, i % 2 == 0 ? -0.45f : 0.45f), new Vector3(0.12f, 0.8f, 0.12f), DarkWood);
-        Art.P(Cube, t, new Vector3(0, 0.25f, 0), new Vector3(2.0f, 0.06f, 0.9f), Art.Hex("#9C6B3C")); // lower shelf
-        for (int i = 0; i < 3; i++) Art.P(Cube, t, new Vector3(-0.6f + i * 0.3f, 0.38f, 0.1f), new Vector3(0.25f, 0.2f, 0.5f), new Vector3(0, i * 10, 0), Wood);
-        Art.P(Cube, t, new Vector3(-0.5f, 0.98f, 0), new Vector3(0.5f, 0.1f, 0.3f), Stone);
-        Art.P(Cube, t, new Vector3(0.75f, 1.02f, -0.35f), new Vector3(0.2f, 0.18f, 0.25f), Art.Hex("#3D3D3D")); // vise
-        Art.P(Cyl, t, new Vector3(0.75f, 1.02f, -0.5f), new Vector3(0.03f, 0.12f, 0.03f), new Vector3(90, 0, 0), Art.Hex("#8C99A6"));
-        Art.P(Cyl, t, new Vector3(0.2f, 0.97f, 0.1f), new Vector3(0.05f, 0.3f, 0.05f), new Vector3(0, 0, 90), Wood);
-        Art.P(Cube, t, new Vector3(0.05f, 0.94f, 0.25f), new Vector3(0.55f, 0.03f, 0.35f), new Vector3(0, 12, 0), Art.Hex("#F3EBD2")); // plans
-        // pegboard with tools
-        Art.P(Cube, t, new Vector3(0, 1.6f, 0.5f), new Vector3(2.2f, 1.2f, 0.08f), DarkWood);
-        Art.P(Cube, t, new Vector3(0, 1.6f, 0.45f), new Vector3(2.0f, 1.05f, 0.02f), Art.Hex("#C9955B"));
-        Art.P(Cube, t, new Vector3(-0.7f, 1.7f, 0.42f), new Vector3(0.06f, 0.6f, 0.03f), Wood);
-        Art.P(Cube, t, new Vector3(-0.7f, 1.95f, 0.41f), new Vector3(0.22f, 0.1f, 0.03f), Art.Hex("#8C99A6"));
-        Art.P(Cube, t, new Vector3(-0.3f, 1.6f, 0.42f), new Vector3(0.05f, 0.55f, 0.03f), new Vector3(0, 0, 20), Art.Hex("#C0504D"));
-        Art.P(Cube, t, new Vector3(0.15f, 1.65f, 0.42f), new Vector3(0.4f, 0.12f, 0.03f), Art.Hex("#8C99A6")); // saw
-        Art.P(Cube, t, new Vector3(0.6f, 1.75f, 0.42f), new Vector3(0.05f, 0.45f, 0.03f), Wood);
-        Art.P(Cube, t, new Vector3(0.6f, 1.95f, 0.41f), new Vector3(0.15f, 0.08f, 0.04f), Art.Hex("#3D3D3D"));
-        Art.P(Cube, t, new Vector3(0, 2.25f, 0.55f), new Vector3(2.4f, 0.1f, 0.3f), Art.Hex("#8E4B3A"));
-        // sawhorse with a plank
-        Art.P(Cube, t, new Vector3(-1.6f, 0.45f, -0.2f), new Vector3(0.1f, 0.9f, 0.1f), new Vector3(0, 0, 12), DarkWood);
-        Art.P(Cube, t, new Vector3(-1.6f, 0.55f, -0.2f), new Vector3(0.12f, 0.08f, 1.4f), Art.Hex("#D9B27C"));
+            Art.P(Cube, t, new Vector3(i < 2 ? -1.02f : 1.02f, 0.41f, i % 2 == 0 ? -0.45f : 0.45f), new Vector3(0.14f, 0.82f, 0.14f), DarkWood);
+        Art.P(Cube, t, new Vector3(0, 0.2f, 0), new Vector3(2.0f, 0.06f, 0.9f), Art.Hex("#9C6B3C")); // lower shelf
+        Art.P(Cube, t, new Vector3(-0.1f, 0.45f, -0.5f), new Vector3(1.9f, 0.06f, 0.05f), new Vector3(0, 0, 12), DarkWood); // brace
+        // drawer block on the right
+        Art.P(Cube, t, new Vector3(0.7f, 0.55f, 0), new Vector3(0.6f, 0.5f, 0.85f), Art.Hex("#9C6B3C"));
+        for (int i = 0; i < 2; i++)
+        {
+            Art.P(Cube, t, new Vector3(0.7f, 0.43f + i * 0.24f, -0.43f), new Vector3(0.52f, 0.2f, 0.03f), top);
+            Art.P(Cube, t, new Vector3(0.7f, 0.43f + i * 0.24f, -0.455f), new Vector3(0.12f, 0.03f, 0.02f), Houses.Brass);
+        }
+        // timber stacked on the shelf
+        for (int i = 0; i < 3; i++) Art.P(Cube, t, new Vector3(-0.6f + i * 0.04f, 0.27f + i * 0.08f, 0.05f), new Vector3(1.0f, 0.07f, 0.16f), new Vector3(0, i * 6, 0), i % 2 == 0 ? Art.Hex("#D9B27C") : top);
+        // vise on the front-left corner
+        Art.P(Cube, t, new Vector3(-0.9f, 1.02f, -0.48f), new Vector3(0.22f, 0.16f, 0.2f), Art.Hex("#4F6D7A"));
+        Art.P(Cube, t, new Vector3(-0.9f, 1.02f, -0.62f), new Vector3(0.2f, 0.14f, 0.06f), Art.Hex("#4F6D7A"));
+        Art.P(Cyl, t, new Vector3(-0.9f, 1.0f, -0.72f), new Vector3(0.03f, 0.1f, 0.03f), new Vector3(90, 0, 0), steel);
+        // on the bench: plans, hammer, saw, box of nails, mug
+        Art.P(Cube, t, new Vector3(-0.15f, 0.945f, 0.05f), new Vector3(0.6f, 0.01f, 0.42f), new Vector3(0, 10, 0), Art.Hex("#5B8FC7"));
+        for (int i = 0; i < 3; i++) Art.P(Cube, t, new Vector3(-0.15f, 0.952f, -0.05f + i * 0.1f), new Vector3(0.45f, 0.005f, 0.015f), new Vector3(0, 10, 0), Color.white);
+        Art.P(Cube, t, new Vector3(0.35f, 0.96f, -0.25f), new Vector3(0.05f, 0.04f, 0.32f), new Vector3(0, 30, 0), Wood);
+        Art.P(Cube, t, new Vector3(0.42f, 0.98f, -0.38f), new Vector3(0.16f, 0.06f, 0.06f), new Vector3(0, 30, 0), dark);
+        Art.P(Cube, t, new Vector3(-0.55f, 0.955f, -0.3f), new Vector3(0.45f, 0.01f, 0.13f), new Vector3(0, -15, 0), steel);
+        Art.P(Cube, t, new Vector3(-0.32f, 0.97f, -0.35f), new Vector3(0.1f, 0.04f, 0.08f), new Vector3(0, -15, 0), Art.Hex("#B5332E"));
+        Art.P(Cube, t, new Vector3(0.75f, 0.99f, 0.25f), new Vector3(0.22f, 0.1f, 0.16f), Art.Hex("#7A5234"));
+        Art.P(Cyl, t, new Vector3(1.0f, 1.0f, -0.25f), new Vector3(0.1f, 0.07f, 0.1f), Art.Hex("#E8E0D0"));
+        // pegboard with tool outlines
+        Art.P(Cube, t, new Vector3(0, 1.62f, 0.53f), new Vector3(2.3f, 1.25f, 0.08f), DarkWood);
+        Art.P(Cube, t, new Vector3(0, 1.62f, 0.48f), new Vector3(2.1f, 1.1f, 0.02f), Art.Hex("#D9B27C"));
+        for (int x = 0; x < 9; x++)
+            for (int y = 0; y < 4; y++)
+                Art.P(Cube, t, new Vector3(-0.95f + x * 0.24f, 1.2f + y * 0.27f, 0.468f), new Vector3(0.025f, 0.025f, 0.005f), Art.Hex("#A8834F"));
+        Art.P(Cube, t, new Vector3(-0.75f, 1.7f, 0.45f), new Vector3(0.06f, 0.55f, 0.03f), Wood); // hammer
+        Art.P(Cube, t, new Vector3(-0.75f, 1.98f, 0.45f), new Vector3(0.24f, 0.1f, 0.04f), dark);
+        Art.P(Cube, t, new Vector3(-0.4f, 1.65f, 0.45f), new Vector3(0.06f, 0.5f, 0.03f), new Vector3(0, 0, 15), steel); // wrench
+        Art.P(Cube, t, new Vector3(-0.35f, 1.9f, 0.45f), new Vector3(0.14f, 0.08f, 0.03f), new Vector3(0, 0, 15), steel);
+        Art.P(Cube, t, new Vector3(0.1f, 1.72f, 0.45f), new Vector3(0.5f, 0.14f, 0.02f), steel); // saw
+        Art.P(Cube, t, new Vector3(-0.2f, 1.72f, 0.45f), new Vector3(0.14f, 0.16f, 0.04f), Art.Hex("#B5332E"));
+        for (int i = 0; i < 4; i++) // screwdrivers
+        {
+            Art.P(Cube, t, new Vector3(0.55f + i * 0.1f, 1.42f, 0.45f), new Vector3(0.025f, 0.22f, 0.025f), steel);
+            Art.P(Cube, t, new Vector3(0.55f + i * 0.1f, 1.58f, 0.45f), new Vector3(0.05f, 0.12f, 0.05f), new[] { Art.Hex("#E0B040"), Art.Hex("#B5332E"), Art.Hex("#4A90E2"), Art.Hex("#5CB85C") }[i]);
+        }
+        Art.P(Cube, t, new Vector3(0.75f, 1.95f, 0.43f), new Vector3(0.55f, 0.04f, 0.14f), DarkWood); // little shelf + jars
+        for (int i = 0; i < 3; i++) Art.P(Cyl, t, new Vector3(0.58f + i * 0.17f, 2.04f, 0.43f), new Vector3(0.1f, 0.06f, 0.1f), new Color(0.75f, 0.85f, 0.9f));
+        Art.P(Cube, t, new Vector3(0, 2.3f, 0.58f), new Vector3(2.5f, 0.1f, 0.34f), Art.Hex("#8E4B3A"));
+        // clamp lamp
+        Art.P(Cube, t, new Vector3(1.05f, 1.15f, 0.35f), new Vector3(0.03f, 0.5f, 0.03f), dark);
+        Art.P(Cube, t, new Vector3(0.9f, 1.4f, 0.2f), new Vector3(0.03f, 0.03f, 0.4f), new Vector3(0, 40, 0), dark);
+        Art.P(Cyl, t, new Vector3(0.75f, 1.36f, 0.05f), new Vector3(0.18f, 0.06f, 0.18f), Art.Hex("#2E8B57"));
+        Art.P(Sphere, t, new Vector3(0.75f, 1.31f, 0.05f), Vector3.one * 0.08f, Art.Hex("#FFE7A0"), false, 1.2f);
+        // sawhorse with a plank, shavings on the ground
+        Art.P(Cube, t, new Vector3(-1.65f, 0.45f, -0.55f), new Vector3(0.08f, 0.9f, 0.08f), new Vector3(0, 0, 12), DarkWood);
+        Art.P(Cube, t, new Vector3(-1.65f, 0.45f, 0.15f), new Vector3(0.08f, 0.9f, 0.08f), new Vector3(0, 0, -12), DarkWood);
+        Art.P(Cube, t, new Vector3(-1.65f, 0.88f, -0.2f), new Vector3(0.1f, 0.06f, 0.9f), DarkWood);
+        Art.P(Cube, t, new Vector3(-1.62f, 0.94f, -0.2f), new Vector3(0.22f, 0.05f, 1.5f), Art.Hex("#D9B27C"));
+        for (int i = 0; i < 7; i++)
+            Art.P(Cube, t, new Vector3(-1.4f + (i % 4) * 0.25f, 0.01f, -0.6f + (i / 4) * 0.3f + (i % 2) * 0.08f), new Vector3(0.1f, 0.01f, 0.05f), new Vector3(0, i * 47, 0), Art.Hex("#E8C995"));
         return t;
+    }
+
+    // level 2: a little smithy next to the bench
+    public static void WorkbenchLv2(Transform t)
+    {
+        var s = Art.Node("smithy", t, new Vector3(1.95f, 0, 0.1f));
+        Art.P(Cyl, s, new Vector3(0, 0.3f, -0.35f), new Vector3(0.6f, 0.3f, 0.6f), Wood, true);
+        Art.P(Cube, s, new Vector3(0, 0.72f, -0.35f), new Vector3(0.7f, 0.22f, 0.3f), Art.Hex("#3D3D3D"));
+        Art.P(Cube, s, new Vector3(0.42f, 0.77f, -0.35f), new Vector3(0.24f, 0.11f, 0.17f), Art.Hex("#3D3D3D"));
+        Art.P(Cube, s, new Vector3(0, 0.6f, -0.35f), new Vector3(0.3f, 0.12f, 0.24f), Art.Hex("#2E2E2E"));
+        Art.P(Cube, s, new Vector3(-0.05f, 0.86f, -0.3f), new Vector3(0.05f, 0.04f, 0.3f), new Vector3(0, 20, 0), Wood); // hammer on the anvil
+        Art.P(Cube, s, new Vector3(0.05f, 0.87f, -0.42f), new Vector3(0.14f, 0.07f, 0.07f), new Vector3(0, 20, 0), Art.Hex("#555555"));
+        // brick forge with glowing coals
+        Art.P(Cube, s, new Vector3(0.1f, 0.4f, 0.55f), new Vector3(0.8f, 0.8f, 0.7f), Houses.Brick, true);
+        for (int i = 0; i < 3; i++) Art.P(Cube, s, new Vector3(0.1f, 0.15f + i * 0.25f, 0.195f), new Vector3(0.82f, 0.02f, 0.01f), Art.Hex("#7A3A2D"));
+        Art.P(Cube, s, new Vector3(0.1f, 0.81f, 0.55f), new Vector3(0.6f, 0.04f, 0.5f), Art.Hex("#FF7A2E"), false, 2f);
+        Art.P(Cube, s, new Vector3(0.1f, 1.25f, 0.75f), new Vector3(0.3f, 0.9f, 0.3f), Houses.Brick);
+        Art.PointLight(s, new Vector3(0.1f, 1.1f, 0.4f), Art.Hex("#FF9A4D"), 3.5f, 1.1f);
+        // grindstone
+        Art.P(Cube, s, new Vector3(0.75f, 0.3f, -0.4f), new Vector3(0.06f, 0.6f, 0.06f), DarkWood);
+        Art.P(Cube, s, new Vector3(0.75f, 0.3f, -0.05f), new Vector3(0.06f, 0.6f, 0.06f), DarkWood);
+        Art.P(Cyl, s, new Vector3(0.75f, 0.6f, -0.22f), new Vector3(0.5f, 0.06f, 0.5f), new Vector3(0, 0, 90), Stone);
+    }
+
+    // level 3: crystal-tuned tools and a guild banner
+    public static void WorkbenchLv3(Transform t)
+    {
+        Art.P(Cube, t, new Vector3(-0.15f, 1.1f, 0.25f), new Vector3(0.16f, 0.3f, 0.16f), new Vector3(0, 45, 0), Crystal, false, 1.2f);
+        Art.P(Cube, t, new Vector3(-0.15f, 0.96f, 0.25f), new Vector3(0.26f, 0.04f, 0.26f), Art.Hex("#8C99A6"));
+        Art.PointLight(t, new Vector3(-0.15f, 1.4f, 0.1f), Crystal, 5, 1.2f);
+        for (int i = 0; i < 3; i++) // glowing tool heads on the pegboard
+            Art.P(Cube, t, new Vector3(-0.95f + i * 0.12f, 2.1f, 0.44f), new Vector3(0.06f, 0.16f, 0.03f), Art.Hex("#D59BFF"), false, 1.4f);
+        // banner with a gear emblem
+        Art.P(Cube, t, new Vector3(-1.25f, 1.3f, 0.6f), new Vector3(0.06f, 2.6f, 0.06f), DarkWood);
+        Art.P(Cube, t, new Vector3(-1.25f, 2.55f, 0.45f), new Vector3(0.04f, 0.04f, 0.4f), DarkWood);
+        Art.P(Cube, t, new Vector3(-1.25f, 2.15f, 0.27f), new Vector3(0.03f, 0.75f, 0.5f), Art.Hex("#2E86C1"));
+        Art.P(Cyl, t, new Vector3(-1.27f, 2.2f, 0.27f), new Vector3(0.28f, 0.02f, 0.28f), new Vector3(0, 0, 90), Art.Hex("#F2C14E"));
+        Art.P(Cyl, t, new Vector3(-1.28f, 2.2f, 0.27f), new Vector3(0.12f, 0.02f, 0.12f), new Vector3(0, 0, 90), Art.Hex("#2E86C1"));
+        // red tool chest
+        Art.P(Cube, t, new Vector3(1.0f, 0.45f, 0.95f), new Vector3(0.7f, 0.9f, 0.45f), Art.Hex("#C0392B"), true);
+        for (int i = 0; i < 3; i++) Art.P(Cube, t, new Vector3(1.0f, 0.2f + i * 0.27f, 0.72f), new Vector3(0.6f, 0.02f, 0.01f), Art.Hex("#8E2A20"));
     }
 
 
 
-    public static Transform Stall(Transform parent, Color awning)
+    // kind 0 = gunsmith, 1 = engineer's workshop
+    public static Transform Stall(Transform parent, Color awning, int kind = 0)
     {
         var t = Art.Node("built", parent, Vector3.zero);
-        Color wood = Art.Hex("#B07A45");
+        Color wood = Art.Hex("#B07A45"), steel = Art.Hex("#8C99A6"), dark = Art.Hex("#3D3D3D");
         Art.P(Cube, t, new Vector3(0, 0.55f, 0.5f), new Vector3(2.6f, 1.1f, 0.6f), wood, true);
         Art.P(Cube, t, new Vector3(0, 1.12f, 0.5f), new Vector3(2.7f, 0.06f, 0.7f), DarkWood);
         for (int i = 0; i < 4; i++) Art.P(Cube, t, new Vector3(-0.98f + i * 0.65f, 0.55f, 0.81f), new Vector3(0.04f, 0.9f, 0.02f), DarkWood);
@@ -529,7 +773,6 @@ public static class Models
         Art.P(Cube, t, new Vector3(1.25f, 1.3f, 0.75f), new Vector3(0.12f, 2.6f, 0.12f), DarkWood);
         Art.P(Cube, t, new Vector3(-1.25f, 1.4f, -0.6f), new Vector3(0.12f, 2.8f, 0.12f), DarkWood);
         Art.P(Cube, t, new Vector3(1.25f, 1.4f, -0.6f), new Vector3(0.12f, 2.8f, 0.12f), DarkWood);
-        // striped awning
         var aw = Art.Node("awning", t, new Vector3(0, 2.72f, 0.15f));
         aw.localEulerAngles = new Vector3(-12, 0, 0);
         for (int i = 0; i < 6; i++)
@@ -537,24 +780,70 @@ public static class Models
         for (int i = 0; i < 6; i++)
             Art.P(Cube, aw, new Vector3(-1.21f + i * 0.485f, -0.12f, 0.88f), new Vector3(0.49f, 0.2f, 0.04f), i % 2 == 0 ? Art.Hex("#F2E8D5") : awning);
         Art.P(Cube, t, new Vector3(0, 1.4f, -0.6f), new Vector3(2.5f, 2.6f, 0.1f), DarkWood);
-        // shelves on the back wall with stock
-        for (int sh = 0; sh < 2; sh++)
+        Art.P(Cube, t, new Vector3(0, 2.45f, 0.82f), new Vector3(1.1f, 0.3f, 0.05f), Art.Hex("#F2E8D5")); // shop sign
+        Art.P(Cube, t, new Vector3(0, 2.45f, 0.85f), new Vector3(0.9f, 0.08f, 0.01f), awning);
+
+        if (kind == 0)
         {
-            float y = 1.3f + sh * 0.55f;
-            Art.P(Cube, t, new Vector3(0, y, -0.45f), new Vector3(2.2f, 0.05f, 0.25f), wood);
-            for (int i = 0; i < 5; i++)
-                Art.P(i % 2 == 0 ? Cyl : Cube, t, new Vector3(-0.85f + i * 0.42f, y + 0.12f, -0.45f), new Vector3(0.18f, 0.12f, 0.18f),
-                    new[] { Rust, Art.Hex("#8C99A6"), Art.Hex("#6B7F4A"), Art.Hex("#C9A13A"), awning }[(i + sh) % 5]);
+            // weapon rack: a bow and two rifles on pegs
+            Art.P(Cube, t, new Vector3(0, 1.55f, -0.52f), new Vector3(2.1f, 0.06f, 0.1f), wood);
+            Art.P(Cube, t, new Vector3(0, 2.05f, -0.52f), new Vector3(2.1f, 0.06f, 0.1f), wood);
+            Art.P(Cube, t, new Vector3(-0.75f, 1.8f, -0.5f), new Vector3(0.05f, 0.9f, 0.05f), new Vector3(0, 0, 8), DarkWood);
+            Art.P(Cube, t, new Vector3(-0.65f, 1.8f, -0.5f), new Vector3(0.01f, 0.85f, 0.01f), Color.white);
+            for (int i = 0; i < 2; i++)
+            {
+                float x = -0.1f + i * 0.6f;
+                Art.P(Cube, t, new Vector3(x, 1.8f, -0.5f), new Vector3(0.07f, 0.95f, 0.06f), dark);
+                Art.P(Cube, t, new Vector3(x + 0.03f, 1.38f, -0.5f), new Vector3(0.12f, 0.28f, 0.07f), Art.Hex("#6B4A2B"));
+            }
+            // ammo boxes on the counter, a target leaning on the side
+            for (int i = 0; i < 3; i++)
+            {
+                Art.P(Cube, t, new Vector3(-0.85f + i * 0.4f, 1.24f, 0.45f), new Vector3(0.32f, 0.18f, 0.22f), Art.Hex("#4F6B3A"));
+                Art.P(Cube, t, new Vector3(-0.85f + i * 0.4f, 1.24f, 0.335f), new Vector3(0.32f, 0.04f, 0.01f), Art.Hex("#E0B040"));
+            }
+            for (int i = 0; i < 5; i++) Art.P(Cyl, t, new Vector3(0.45f + i * 0.08f, 1.19f, 0.4f), new Vector3(0.04f, 0.04f, 0.04f), Houses.Brass);
+            Art.P(Cube, t, new Vector3(0.8f, 1.18f, 0.55f), new Vector3(0.3f, 0.06f, 0.2f), steel);
+            // barrel of arrows
+            Barrel(t, new Vector3(-1.75f, 0, 0.4f), Art.Hex("#8B5A2B"));
+            for (int i = 0; i < 6; i++)
+            {
+                var a = new Vector3(-1.75f + (i % 3 - 1) * 0.14f, 1.25f, 0.4f + (i / 3 - 0.5f) * 0.14f);
+                Art.P(Cube, t, a, new Vector3(0.025f, 0.6f, 0.025f), new Vector3((i % 3 - 1) * 6, 0, (i / 3 - 0.5f) * 8), Wood);
+                Art.P(Cube, t, a + Vector3.up * 0.3f, new Vector3(0.06f, 0.1f, 0.015f), Color.white);
+            }
+            Crate(Art.Node("crate", t, new Vector3(1.75f, 0, 0.3f)), Art.Hex("#4F6B3A"));
         }
-        Art.P(Cube, t, new Vector3(-0.6f, 1.2f, 0.5f), new Vector3(0.5f, 0.15f, 0.3f), Art.Hex("#444444"));
-        Art.P(Cube, t, new Vector3(0.6f, 1.25f, 0.5f), new Vector3(0.3f, 0.25f, 0.3f), Rust);
-        Art.P(Cube, t, new Vector3(0.1f, 1.17f, 0.55f), new Vector3(0.35f, 0.04f, 0.25f), new Vector3(0, 15, 0), Art.Hex("#F3EBD2"));
+        else
+        {
+            // blueprint board
+            Art.P(Cube, t, new Vector3(-0.4f, 1.8f, -0.53f), new Vector3(1.2f, 0.8f, 0.03f), Art.Hex("#2E5E9E"));
+            for (int i = 0; i < 4; i++) Art.P(Cube, t, new Vector3(-0.4f, 1.55f + i * 0.17f, -0.51f), new Vector3(0.9f - (i % 2) * 0.3f, 0.015f, 0.01f), Color.white);
+            Art.P(Cyl, t, new Vector3(-0.1f, 1.95f, -0.51f), new Vector3(0.28f, 0.005f, 0.28f), new Vector3(90, 0, 0), Color.white);
+            // gears on the wall and the counter
+            Color[] gc = { Art.Hex("#C9A13A"), steel, Art.Hex("#B87333") };
+            for (int i = 0; i < 3; i++)
+            {
+                var gp = new Vector3(0.55f + (i % 2) * 0.35f, 1.6f + i * 0.25f, -0.52f);
+                Art.P(Cyl, t, gp, new Vector3(0.3f - i * 0.05f, 0.02f, 0.3f - i * 0.05f), new Vector3(90, 0, 0), gc[i]);
+                for (int k = 0; k < 6; k++)
+                    Art.P(Cube, t, gp + Quaternion.Euler(0, 0, k * 60) * new Vector3(0.16f - i * 0.025f, 0, 0), new Vector3(0.06f, 0.05f, 0.03f), new Vector3(0, 0, k * 60), gc[i]);
+            }
+            // robot head + wire spool on the counter
+            Art.P(Cube, t, new Vector3(-0.7f, 1.35f, 0.45f), new Vector3(0.36f, 0.3f, 0.3f), Art.Hex("#9FB3C8"));
+            Art.P(Cube, t, new Vector3(-0.7f, 1.37f, 0.295f), new Vector3(0.25f, 0.07f, 0.01f), Art.Hex("#5CF2FF"), false, 1.5f);
+            Art.P(Cyl, t, new Vector3(0.2f, 1.25f, 0.45f), new Vector3(0.26f, 0.09f, 0.26f), new Vector3(90, 0, 0), Art.Hex("#B87333"));
+            Art.P(Cyl, t, new Vector3(0.6f, 1.17f, 0.5f), new Vector3(0.24f, 0.02f, 0.24f), gc[1]);
+            // little tesla coil by the stall
+            Art.P(Cyl, t, new Vector3(-1.75f, 0.35f, 0.4f), new Vector3(0.4f, 0.35f, 0.4f), Art.Hex("#4A5A6A"));
+            Art.P(Cyl, t, new Vector3(-1.75f, 1.0f, 0.4f), new Vector3(0.14f, 0.35f, 0.14f), Art.Hex("#B87333"));
+            Art.P(Sphere, t, new Vector3(-1.75f, 1.45f, 0.4f), Vector3.one * 0.3f, Art.Hex("#5CF2FF"), false, 1.8f);
+            Crate(Art.Node("crate", t, new Vector3(1.75f, 0, 0.3f)), Art.Hex("#7A8794"));
+        }
         // hanging lantern
-        Art.P(Cube, t, new Vector3(1.0f, 2.35f, 0.65f), new Vector3(0.02f, 0.3f, 0.02f), Art.Hex("#3D3D3D"));
+        Art.P(Cube, t, new Vector3(1.0f, 2.35f, 0.65f), new Vector3(0.02f, 0.3f, 0.02f), dark);
         Art.P(Cube, t, new Vector3(1.0f, 2.12f, 0.65f), new Vector3(0.16f, 0.2f, 0.16f), Art.Hex("#FFE7A0"), false, 1.2f);
-        // crates and a barrel next to it
-        Crate(Art.Node("crate", t, new Vector3(1.75f, 0, 0.3f)), Art.Hex("#B08050"));
-        Barrel(t, new Vector3(-1.75f, 0, 0.4f), Art.Hex("#6B8E4E"));
+        Art.P(Cube, t, new Vector3(1.0f, 2.25f, 0.65f), new Vector3(0.2f, 0.04f, 0.2f), dark);
         return t;
     }
 
@@ -654,13 +943,40 @@ public static class Models
     {
         var o = Override("SnowPine", p); if (o != null) return o;
         var v = Art.Node("vis", p, Vector3.zero);
-        Art.P(Cyl, v, new Vector3(0, 0.9f, 0), new Vector3(0.32f, 0.9f, 0.32f), DarkWood, collider);
-        Art.P(Cube, v, new Vector3(0, 1.9f, 0), new Vector3(2.2f, 1.1f, 2.2f), new Vector3(0, 45, 0), Art.Hex("#2F6E4A"));
-        Art.P(Cube, v, new Vector3(0, 2.48f, 0), new Vector3(1.9f, 0.12f, 1.9f), new Vector3(0, 45, 0), Snow);
-        Art.P(Cube, v, new Vector3(0, 2.8f, 0), new Vector3(1.6f, 1f, 1.6f), new Vector3(0, 20, 0), Art.Hex("#2F6E4A"));
-        Art.P(Cube, v, new Vector3(0, 3.33f, 0), new Vector3(1.35f, 0.1f, 1.35f), new Vector3(0, 20, 0), Snow);
-        Art.P(Cube, v, new Vector3(0, 3.6f, 0), new Vector3(1f, 0.9f, 1f), new Vector3(0, 60, 0), Art.Hex("#3E8058"));
-        Art.P(Cube, v, new Vector3(0, 4.07f, 0), new Vector3(0.75f, 0.12f, 0.75f), new Vector3(0, 60, 0), Snow);
+        Color g = Art.Hex("#2F6E4A");
+        switch (Pick(p, 3))
+        {
+            case 0:
+                Art.P(Cyl, v, new Vector3(0, 0.9f, 0), new Vector3(0.32f, 0.9f, 0.32f), DarkWood, collider);
+                Art.P(Cube, v, new Vector3(0, 1.9f, 0), new Vector3(2.2f, 1.1f, 2.2f), new Vector3(0, 45, 0), g);
+                Art.P(Cube, v, new Vector3(0, 2.48f, 0), new Vector3(1.9f, 0.12f, 1.9f), new Vector3(0, 45, 0), Snow);
+                Art.P(Cube, v, new Vector3(0, 2.8f, 0), new Vector3(1.6f, 1f, 1.6f), new Vector3(0, 20, 0), g);
+                Art.P(Cube, v, new Vector3(0, 3.33f, 0), new Vector3(1.35f, 0.1f, 1.35f), new Vector3(0, 20, 0), Snow);
+                Art.P(Cube, v, new Vector3(0, 3.6f, 0), new Vector3(1f, 0.9f, 1f), new Vector3(0, 60, 0), Art.Hex("#3E8058"));
+                Art.P(Cube, v, new Vector3(0, 4.07f, 0), new Vector3(0.75f, 0.12f, 0.75f), new Vector3(0, 60, 0), Snow);
+                break;
+            case 1: // disc fir with snow on every layer
+                Art.P(Cyl, v, new Vector3(0, 0.7f, 0), new Vector3(0.3f, 0.7f, 0.3f), DarkWood, collider);
+                for (int i = 0; i < 4; i++)
+                {
+                    float w = 2.3f - i * 0.48f;
+                    Art.P(Cyl, v, new Vector3(0, 1.4f + i * 0.72f, 0), new Vector3(w, 0.2f, w), g);
+                    Art.P(Cyl, v, new Vector3(0, 1.62f + i * 0.72f, 0), new Vector3(w * 0.8f, 0.04f, w * 0.8f), Snow);
+                }
+                Art.P(Sphere, v, new Vector3(0, 4.2f, 0), new Vector3(0.45f, 0.5f, 0.45f), Snow);
+                break;
+            default: // tall thin spruce with a snowy cap
+                Art.P(Cyl, v, new Vector3(0, 1.0f, 0), new Vector3(0.26f, 1.0f, 0.26f), DarkWood, collider);
+                for (int i = 0; i < 5; i++)
+                {
+                    float w = 1.7f - i * 0.3f;
+                    Art.P(Cube, v, new Vector3(0, 1.5f + i * 0.72f, 0), new Vector3(w, 0.72f, w), new Vector3(0, i * 30, 0), i % 2 == 0 ? g : Sh(g, 1.15f));
+                    Art.P(Cube, v, new Vector3(0, 1.88f + i * 0.72f, 0), new Vector3(w * 0.85f, 0.06f, w * 0.85f), new Vector3(0, i * 30, 0), Snow);
+                }
+                Art.P(Sphere, v, new Vector3(0, 5.2f, 0), new Vector3(0.35f, 0.45f, 0.35f), Snow);
+                break;
+        }
+        Art.P(Sphere, v, new Vector3(0, 0.02f, 0), new Vector3(1.6f, 0.15f, 1.6f), Snow); // snow ring at the base
         return v;
     }
 
@@ -825,12 +1141,19 @@ public static class Models
     // defenses ----------------------------------------------------------------
     public static Transform WallSegment(Transform parent, Vector3 pos, float rot)
     {
+        // palisade: sharpened logs, two cross beams, rope ties
         var t = Art.Node("Wall", parent, pos);
         t.localEulerAngles = new Vector3(0, rot, 0);
         for (int i = -2; i <= 2; i++)
-            Art.P(Cyl, t, new Vector3(i * 0.45f, 0.85f + (i % 2) * 0.1f, 0), new Vector3(0.42f, 0.85f + (i % 2) * 0.1f, 0.42f), i % 2 == 0 ? Wood : DarkWood, true);
-        Art.P(Cube, t, new Vector3(0, 1.1f, 0.22f), new Vector3(2.3f, 0.15f, 0.08f), DarkWood);
-        Art.P(Cube, t, new Vector3(0, 0.5f, 0.22f), new Vector3(2.3f, 0.15f, 0.08f), DarkWood);
+        {
+            float h = 1.7f + ((i + 5) % 3) * 0.12f;
+            Color c = i % 2 == 0 ? Wood : DarkWood;
+            Art.P(Cyl, t, new Vector3(i * 0.45f, h / 2, 0), new Vector3(0.42f, h / 2, 0.42f), c, true);
+            Art.P(Cube, t, new Vector3(i * 0.45f, h + 0.08f, 0), new Vector3(0.21f, 0.21f, 0.21f), new Vector3(45, 45, 0), Art.Hex("#D9B27C")); // sharpened tip
+        }
+        Art.P(Cube, t, new Vector3(0, 1.2f, 0.22f), new Vector3(2.3f, 0.14f, 0.08f), DarkWood);
+        Art.P(Cube, t, new Vector3(0, 0.5f, 0.22f), new Vector3(2.3f, 0.14f, 0.08f), DarkWood);
+        for (int i = -2; i <= 2; i++) Art.P(Cube, t, new Vector3(i * 0.45f, 1.2f, 0.24f), new Vector3(0.08f, 0.2f, 0.06f), Art.Hex("#C9B27A"));
         return t;
     }
 
@@ -838,21 +1161,134 @@ public static class Models
     {
         var t = Art.Node("Spikes", parent, pos);
         Art.P(Cube, t, new Vector3(0, 0.05f, 0), new Vector3(1.8f, 0.1f, 1.8f), DarkWood);
+        for (int s = -1; s <= 1; s += 2)
+        {
+            Art.P(Cube, t, new Vector3(0, 0.12f, s * 0.86f), new Vector3(1.9f, 0.12f, 0.12f), Wood);
+            Art.P(Cube, t, new Vector3(s * 0.86f, 0.12f, 0), new Vector3(0.12f, 0.12f, 1.9f), Wood);
+        }
         for (int x = -1; x <= 1; x++)
             for (int z = -1; z <= 1; z++)
-                Art.P(Cube, t, new Vector3(x * 0.55f, 0.3f, z * 0.55f), new Vector3(0.1f, 0.5f, 0.1f), new Vector3(x * 12, 45, z * 12), Art.Hex("#B8BCC2"));
+            {
+                Art.P(Cube, t, new Vector3(x * 0.55f, 0.28f, z * 0.55f), new Vector3(0.1f, 0.42f, 0.1f), new Vector3(x * 12, 45, z * 12), Wood);
+                Art.P(Cube, t, new Vector3(x * 0.6f, 0.55f, z * 0.6f), new Vector3(0.07f, 0.16f, 0.07f), new Vector3(x * 12, 45, z * 12), Art.Hex("#B8BCC2"));
+            }
         return t;
     }
 
     public static Transform Turret(Transform parent, Vector3 pos, out Transform root)
     {
         root = Art.Node("Turret", parent, pos);
-        Art.P(Cyl, root, new Vector3(0, 0.4f, 0), new Vector3(1f, 0.4f, 1f), Art.Hex("#5A6B7A"), true);
+        Color body = Art.Hex("#5A6B7A"), metal = Art.Hex("#8C99A6"), dark = Art.Hex("#3D3D3D");
+        Art.P(Cyl, root, new Vector3(0, 0.12f, 0), new Vector3(1.1f, 0.12f, 1.1f), dark);
+        for (int i = 0; i < 3; i++) // tripod
+        {
+            var leg = Art.Node("leg", root, Vector3.zero);
+            leg.localEulerAngles = new Vector3(0, i * 120, 0);
+            Art.P(Cube, leg, new Vector3(0, 0.4f, 0.3f), new Vector3(0.1f, 0.75f, 0.1f), new Vector3(25, 0, 0), body);
+        }
+        Art.P(Cyl, root, new Vector3(0, 0.55f, 0), new Vector3(0.6f, 0.25f, 0.6f), body, true);
+        Art.P(Cube, root, new Vector3(0.45f, 0.25f, -0.25f), new Vector3(0.35f, 0.25f, 0.25f), Art.Hex("#4F6B3A")); // ammo box
         var head = Art.Node("head", root, new Vector3(0, 1f, 0));
-        Art.P(Cube, head, Vector3.zero, new Vector3(0.7f, 0.45f, 0.7f), Art.Hex("#8C99A6"));
-        Art.P(Cyl, head, new Vector3(0, 0.05f, 0.55f), new Vector3(0.14f, 0.35f, 0.14f), new Vector3(90, 0, 0), Art.Hex("#3D3D3D"));
-        Art.P(Sphere, head, new Vector3(0, 0.25f, 0), Vector3.one * 0.18f, Art.Hex("#FF5A3C"), false, 2f);
+        Art.P(Cube, head, Vector3.zero, new Vector3(0.7f, 0.42f, 0.7f), metal);
+        Art.P(Cube, head, new Vector3(0, 0.24f, -0.05f), new Vector3(0.5f, 0.08f, 0.5f), body);
+        for (int s = -1; s <= 1; s += 2)
+            Art.P(Cyl, head, new Vector3(s * 0.12f, 0.02f, 0.55f), new Vector3(0.11f, 0.32f, 0.11f), new Vector3(90, 0, 0), dark);
+        Art.P(Cube, head, new Vector3(0, 0.02f, 0.38f), new Vector3(0.42f, 0.2f, 0.1f), body);
+        Art.P(Sphere, head, new Vector3(0, 0.3f, 0.2f), Vector3.one * 0.16f, Art.Hex("#FF5A3C"), false, 2f);
+        Art.P(Cube, head, new Vector3(-0.28f, 0.4f, -0.25f), new Vector3(0.02f, 0.4f, 0.02f), dark);
         return head;
+    }
+
+    // new camp decor ---------------------------------------------------------
+    public static void PicnicTable(Transform parent, Vector3 pos, float rot)
+    {
+        var t = Art.Node("PicnicTable", parent, pos);
+        t.localEulerAngles = new Vector3(0, rot, 0);
+        Color w = Art.Hex("#B5834F"), d = Sh(w, 0.8f);
+        for (int i = 0; i < 4; i++) Art.P(Cube, t, new Vector3(0, 0.75f, -0.3f + i * 0.2f), new Vector3(1.8f, 0.06f, 0.18f), i % 2 == 0 ? w : Sh(w, 1.06f), i == 1);
+        for (int s = -1; s <= 1; s += 2)
+        {
+            Art.P(Cube, t, new Vector3(0, 0.42f, s * 0.62f), new Vector3(1.8f, 0.06f, 0.26f), w, true); // benches
+            Art.P(Cube, t, new Vector3(s * 0.7f, 0.38f, 0), new Vector3(0.08f, 0.06f, 1.5f), d);
+            Art.P(Cube, t, new Vector3(s * 0.7f, 0.37f, -0.25f), new Vector3(0.08f, 0.8f, 0.08f), new Vector3(-25, 0, 0), d);
+            Art.P(Cube, t, new Vector3(s * 0.7f, 0.37f, 0.25f), new Vector3(0.08f, 0.8f, 0.08f), new Vector3(25, 0, 0), d);
+        }
+        Art.P(Cube, t, new Vector3(0, 0.79f, 0), new Vector3(0.9f, 0.01f, 0.5f), Art.Hex("#D93B3B")); // checked cloth
+        for (int i = 0; i < 4; i++) Art.P(Cube, t, new Vector3(-0.34f + i * 0.23f, 0.795f, 0), new Vector3(0.1f, 0.005f, 0.5f), Color.white);
+        Art.P(Cyl, t, new Vector3(0.2f, 0.84f, 0.05f), new Vector3(0.24f, 0.03f, 0.24f), Color.white);
+        Art.P(Sphere, t, new Vector3(-0.2f, 0.88f, -0.05f), Vector3.one * 0.14f, Art.Hex("#E0314B"));
+    }
+
+    public static void VeggieGarden(Transform parent, Vector3 pos, float rot)
+    {
+        var t = Art.Node("Garden", parent, pos);
+        t.localEulerAngles = new Vector3(0, rot, 0);
+        Art.P(Cube, t, new Vector3(0, 0.08f, 0), new Vector3(1.9f, 0.16f, 1.3f), Art.Hex("#5A4030"));
+        for (int s = -1; s <= 1; s += 2)
+        {
+            Art.P(Cube, t, new Vector3(0, 0.12f, s * 0.68f), new Vector3(2.0f, 0.24f, 0.08f), Wood);
+            Art.P(Cube, t, new Vector3(s * 0.98f, 0.12f, 0), new Vector3(0.08f, 0.24f, 1.44f), Wood);
+        }
+        for (int r = 0; r < 3; r++)
+            for (int i = 0; i < 4; i++)
+            {
+                var p = new Vector3(-0.66f + i * 0.44f, 0.18f, -0.4f + r * 0.4f);
+                if (r == 1) { Art.P(Sphere, t, p + Vector3.up * 0.1f, new Vector3(0.3f, 0.22f, 0.3f), Art.Hex("#8FC46A")); Art.P(Sphere, t, p + Vector3.up * 0.14f, new Vector3(0.18f, 0.14f, 0.18f), Art.Hex("#B7E08A")); } // cabbage
+                else
+                {
+                    Art.P(Cube, t, p + Vector3.up * 0.02f, new Vector3(0.08f, 0.06f, 0.08f), Art.Hex("#F08A3C")); // carrot top
+                    for (int k = -1; k <= 1; k++) Art.P(Cube, t, p + new Vector3(k * 0.04f, 0.14f, 0), new Vector3(0.025f, 0.22f, 0.025f), new Vector3(0, 0, k * 18), Leaf);
+                }
+            }
+        Art.P(Cube, t, new Vector3(1.15f, 0.35f, 0.55f), new Vector3(0.05f, 0.7f, 0.05f), new Vector3(0, 0, -10), Wood); // little sign
+        Art.P(Cube, t, new Vector3(1.2f, 0.65f, 0.55f), new Vector3(0.3f, 0.18f, 0.03f), Art.Hex("#F2E8D5"));
+        Art.P(Cyl, t, new Vector3(-1.2f, 0.15f, -0.45f), new Vector3(0.28f, 0.15f, 0.28f), Art.Hex("#4F81BD")); // watering can
+        Art.P(Cube, t, new Vector3(-1.2f, 0.25f, -0.3f), new Vector3(0.04f, 0.04f, 0.25f), new Vector3(-30, 0, 0), Art.Hex("#4F81BD"));
+    }
+
+    public static void Well(Transform parent, Vector3 pos, float rot)
+    {
+        var t = Art.Node("Well", parent, pos);
+        t.localEulerAngles = new Vector3(0, rot, 0);
+        for (int i = 0; i < 10; i++)
+        {
+            float a = i * 36f * Mathf.Deg2Rad;
+            Art.P(Cube, t, new Vector3(Mathf.Cos(a) * 0.62f, 0.35f, Mathf.Sin(a) * 0.62f), new Vector3(0.42f, 0.7f, 0.24f), new Vector3(0, -i * 36 + 90, 0), i % 2 == 0 ? Stone : Art.Hex("#868A90"), i == 0);
+        }
+        Art.P(Cyl, t, new Vector3(0, 0.35f, 0), new Vector3(1.4f, 0.35f, 1.4f), Stone, true);
+        Art.P(Cyl, t, new Vector3(0, 0.66f, 0), new Vector3(1.0f, 0.02f, 1.0f), Art.Hex("#2C4A5C")); // water
+        for (int s = -1; s <= 1; s += 2) Art.P(Cube, t, new Vector3(s * 0.62f, 1.25f, 0), new Vector3(0.12f, 1.3f, 0.12f), DarkWood);
+        Art.P(Cyl, t, new Vector3(0, 1.6f, 0), new Vector3(0.12f, 0.65f, 0.12f), new Vector3(0, 0, 90), Wood); // crank
+        Art.P(Cube, t, new Vector3(0.72f, 1.5f, 0), new Vector3(0.05f, 0.25f, 0.05f), DarkWood);
+        for (int s = -1; s <= 1; s += 2)
+            Art.P(Cube, t, new Vector3(0, 2.05f, s * 0.42f), new Vector3(1.6f, 0.08f, 0.95f), new Vector3(s * 32, 0, 0), Art.Hex("#8E4B3A"));
+        Art.P(Cube, t, new Vector3(0, 1.3f, 0), new Vector3(0.02f, 0.55f, 0.02f), Art.Hex("#C9B27A")); // rope + bucket
+        Art.P(Cyl, t, new Vector3(0, 1.0f, 0), new Vector3(0.24f, 0.1f, 0.24f), Wood);
+    }
+
+    public static void Scarecrow(Transform parent, Vector3 pos, float rot)
+    {
+        var t = Art.Node("Scarecrow", parent, pos);
+        t.localEulerAngles = new Vector3(0, rot, 0);
+        Color straw = Art.Hex("#E3C16F");
+        Art.P(Cube, t, new Vector3(0, 0.9f, 0), new Vector3(0.1f, 1.8f, 0.1f), DarkWood, true);
+        Art.P(Cube, t, new Vector3(0, 1.4f, 0), new Vector3(1.4f, 0.08f, 0.08f), DarkWood);
+        Art.P(Cube, t, new Vector3(0, 1.25f, 0), new Vector3(0.5f, 0.55f, 0.28f), Art.Hex("#4F81BD")); // shirt
+        Art.P(Cube, t, new Vector3(0.1f, 1.2f, -0.15f), new Vector3(0.14f, 0.14f, 0.01f), Art.Hex("#E85D4A")); // patch
+        for (int s = -1; s <= 1; s += 2)
+        {
+            Art.P(Cube, t, new Vector3(s * 0.45f, 1.4f, 0), new Vector3(0.4f, 0.16f, 0.18f), Art.Hex("#4F81BD"));
+            Art.P(Cube, t, new Vector3(s * 0.7f, 1.38f, 0), new Vector3(0.12f, 0.12f, 0.12f), new Vector3(0, 0, s * 30), straw);
+        }
+        Art.P(Sphere, t, new Vector3(0, 1.75f, 0), new Vector3(0.42f, 0.44f, 0.4f), Art.Hex("#E8D9B0"));
+        Art.P(Cube, t, new Vector3(-0.08f, 1.78f, -0.2f), new Vector3(0.06f, 0.06f, 0.01f), Art.Hex("#2E2E2E"));
+        Art.P(Cube, t, new Vector3(0.08f, 1.78f, -0.2f), new Vector3(0.06f, 0.06f, 0.01f), Art.Hex("#2E2E2E"));
+        Art.P(Cube, t, new Vector3(0, 1.66f, -0.2f), new Vector3(0.16f, 0.02f, 0.01f), Art.Hex("#2E2E2E"));
+        Art.P(Cyl, t, new Vector3(0, 1.97f, 0), new Vector3(0.7f, 0.02f, 0.7f), Art.Hex("#B5834F")); // straw hat
+        Art.P(Cyl, t, new Vector3(0, 2.06f, 0), new Vector3(0.36f, 0.1f, 0.36f), Art.Hex("#B5834F"));
+        Art.P(Cube, t, new Vector3(0, 0.95f, 0), new Vector3(0.3f, 0.12f, 0.2f), straw);
+        Art.P(Sphere, t, new Vector3(0.6f, 1.5f, 0), new Vector3(0.18f, 0.12f, 0.12f), Art.Hex("#2E2E2E")); // the crow it's failing to scare
+        Art.P(Cube, t, new Vector3(0.7f, 1.5f, 0), new Vector3(0.08f, 0.03f, 0.04f), Art.Hex("#E0B040"));
     }
 
     public static Transform Tent(Transform parent)

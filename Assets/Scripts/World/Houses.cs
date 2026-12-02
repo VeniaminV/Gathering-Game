@@ -162,6 +162,24 @@ public class Shell
                     alongX ? new Vector3(0, 0, s * 17f) : new Vector3(s * 17f, 0, 0), Houses.Plank);
     }
 
+    // flower box under a window
+    public void FlowerBox(float x, float z, bool alongX, float outward, float w = 1.0f)
+    {
+        Vector3 Al(float d) => alongX ? new Vector3(d, 0, 0) : new Vector3(0, 0, d);
+        Vector3 N(float d) => alongX ? new Vector3(0, 0, d * outward) : new Vector3(d * outward, 0, 0);
+        var c = new Vector3(x, 1.0f, z) + N(T / 2 + 0.14f);
+        Art.P(Cube, up, c, Sz(alongX, w + 0.1f, 0.2f, 0.24f), accent);
+        Art.P(Cube, up, c + Vector3.up * 0.1f, Sz(alongX, w, 0.03f, 0.2f), Art.Hex("#5A4030"));
+        Color[] f = { Art.Hex("#FF6F91"), Art.Hex("#FFD166"), Color.white, Art.Hex("#B39DFF") };
+        int n = Mathf.Max(3, Mathf.RoundToInt(w / 0.22f));
+        for (int i = 0; i < n; i++)
+        {
+            var p = c + Al(-w / 2 + 0.1f + i * (w - 0.2f) / (n - 1)) + Vector3.up * 0.18f;
+            Art.P(Sphere, up, p, new Vector3(0.16f, 0.12f, 0.16f), Models.Leaf);
+            Art.P(Sphere, up, p + Vector3.up * 0.07f, Vector3.one * 0.1f, f[(i + (int)(x * 3)) & 3]);
+        }
+    }
+
     // pitched roof, ridge along x. gable ends are filled with wall colour.
     public void Gable(Color rc, float pitch = 34f, float ov = 0.45f, bool chimney = true, bool moss = false)
     {
@@ -305,6 +323,8 @@ public static class Houses
         s.Window(-2.5f * mx, s.BackZ, true, 1, Style(w + 3));
         s.Window(s.LeftX, 0.4f, false, -1, Style(w + 1));
         s.Window(s.RightX, 0.4f, false, 1, Style(w + 2));
+        if (Style(w) <= 1) s.FlowerBox(-2.4f * mx, s.FrontZ, true, -1);
+        if (Style(w + 1) <= 1) s.FlowerBox(3.1f * mx, s.FrontZ, true, -1, 0.75f);
         s.Gable(roofC, 34f, 0.45f, true, variant >= 2);
         s.Porch(doorX, roofC);
         s.Vines(s.LeftX, -1.8f, false, -1, 3 + index % 3);
@@ -570,6 +590,10 @@ public static class Houses
         s.Window(1.6f, s.FrontZ, true, -1, 1, 0.8f);
         s.Window(s.LeftX, 0.3f, false, -1, 0, 0.7f);
         s.Window(s.RightX, 0.3f, false, 1, 0, 0.7f);
+        s.FlowerBox(-1.6f, s.FrontZ, true, -1, 0.8f);
+        s.FlowerBox(1.6f, s.FrontZ, true, -1, 0.8f);
+        Art.P(Cube, s.up, new Vector3(0.75f, 1.85f, -s.D / 2 - 0.08f), new Vector3(0.18f, 0.26f, 0.14f), Art.Hex("#FFE7A0"), false, 1f); // door lantern
+        Art.P(Cube, s.up, new Vector3(0.75f, 2.0f, -s.D / 2 - 0.08f), new Vector3(0.22f, 0.04f, 0.18f), Art.Hex("#3D3D3D"));
         s.Gable(roofC, 36f, 0.4f, true, false);
         Bed(s.F("bed1", -1.3f, 0.85f, 0), Art.Hex("#E87A5D"), 1.2f);
         Bed(s.F("bed2", 1.3f, 0.85f, 0), Art.Hex("#5D9CE8"), 1.2f);

@@ -154,16 +154,17 @@ public static class Data
     }
 
     // decor / defenses you place freely inside camp ------------------------
-    public static readonly string[] DecorNames = { "Campfire", "Fence", "Lamp Post", "Flower Planter", "Bench", "Wooden Wall", "Spike Trap", "Turret" };
-    public static readonly string[] DecorNotes = { "heals you nearby", "slows raiders a bit", "lights up at night", "pretty!", "a place to sit", "blocks raiders until broken", "hurts and slows enemies", "shoots enemies near camp" };
+    public static readonly string[] DecorNames = { "Campfire", "Fence", "Lamp Post", "Flower Planter", "Bench", "Wooden Wall", "Spike Trap", "Turret", "Picnic Table", "Veggie Garden", "Water Well", "Scarecrow" };
+    public static readonly string[] DecorNotes = { "heals you nearby", "slows raiders a bit", "lights up at night", "pretty!", "a place to sit", "blocks raiders until broken", "hurts and slows enemies", "shoots enemies near camp", "lunch for everyone", "carrots and cabbages", "every camp needs one", "keeps the crows away (mostly)" };
     public static readonly int[][] DecorCosts =
     {
         C(wood: 5, stone: 3), C(wood: 3), C(wood: 1, scrap: 4), C(stone: 4, fiber: 2), C(wood: 6),
-        C(wood: 8, stone: 4), C(wood: 4, scrap: 6), C(stone: 10, scrap: 25, crystal: 2)
+        C(wood: 8, stone: 4), C(wood: 4, scrap: 6), C(stone: 10, scrap: 25, crystal: 2),
+        C(wood: 8), C(wood: 4, fiber: 6), C(wood: 4, stone: 12), C(wood: 3, fiber: 5)
     };
     // building + level needed to unlock each decor (null = always)
-    public static readonly string[] DecorNeedsBuilding = { null, null, null, null, null, "workbench", "workbench", "workshop" };
-    public static readonly int[] DecorNeedsLevel = { 0, 0, 0, 0, 0, 2, 2, 2 };
+    public static readonly string[] DecorNeedsBuilding = { null, null, null, null, null, "workbench", "workbench", "workshop", null, null, null, null };
+    public static readonly int[] DecorNeedsLevel = { 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0 };
 
     // base buildings + upgrades ---------------------------------------------
     public static readonly Dictionary<string, BuildingDef> Buildings = new Dictionary<string, BuildingDef>

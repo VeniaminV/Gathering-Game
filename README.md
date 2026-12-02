@@ -37,7 +37,9 @@ Progress saves automatically (every 20s and on quit). To start over: **Menu → 
 - **See-through trees and buildings:** anything big between the camera and you fades out, so you never lose your character behind a tree or a tower.
 - **Gathering:** wood, stone, scrap, fiber, crystal, plus berries and raw meat from animals. Only discovered resources show up. The backpack has a cap, so you drop things off at the Stash.
 - **Base:** one main camp. Ruins get rebuilt (Workbench, 2 Houses, Gunsmith Stand, Workshop, Radio Mast, Lab) and then **upgraded** to level 2-3 (walk up and press E). Upgrades unlock recipes, beds, faster crafting and longer offline gathering, and the buildings visibly grow.
-- **Build menu:** campfire, fences, lamps, planters, benches, plus **defenses** (walls, spike traps, turrets).
+- **Build menu:** campfire, picket fences, hanging-lantern lamps, flower planters, benches, picnic table, veggie garden, water well, scarecrow, plus **defenses** (palisade walls, spike traps, turrets).
+- **Tree variety:** oaks, birches, apple trees, autumn maples and bushy trees in the suburb; pines, tall spruces, layered firs and young pines in the forest; three kinds of snowy pine and three kinds of dead tree. Each spot always grows the same kind.
+- **Workshops:** the workbench has a tool board, vise, drawers and a clamp lamp, gains a forge, anvil and grindstone at level 2 and crystal tools plus a banner at level 3. The gunsmith stall has a weapon rack, ammo boxes and an arrow barrel; Ada's workshop has a blueprint board, gears, a robot head and a little tesla coil.
 - **Nicer world:** detailed cars, apartment blocks with window grids and rooftop water tanks, a lattice radio tower, a striped-awning gunsmith/workshop stall, a workbench with a pegboard, sidewalks, street lamps, power lines, a bus stop, traffic lights, butterflies, and chimney smoke at camp.
 - **Night raids:** every third night (after the forest opens) crystal-crazed mutants attack camp and try to steal from the Stash. Walls, traps, turrets and Guard Bots help. A clean defense pays out gold and crystal.
 - **Cooking:** raw meat → Cooked Meat, meat + berries → Hearty Stew at the campfire.
@@ -99,7 +101,7 @@ These run as **test versions** right now so the whole game is playable. Going li
 
 ```
 cd Tests
-dotnet run            # builds every walk-in building: walls, doors, furniture inside the walls, fading, searching (~200 checks)
+dotnet run            # builds every walk-in building: walls, doors, furniture inside the walls, fading, searching (~250 checks)
 dotnet run -- sim     # boots the whole game, checks where buildings landed, then simulates ~3500 frames (~3500 checks)
 ```
 

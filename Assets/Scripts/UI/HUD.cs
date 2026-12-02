@@ -1210,7 +1210,7 @@ public class HUD : MonoBehaviour
             bool unlocked = G.world.DecorUnlocked(i, out var why);
             var r = Row(70);
             var icon = new Rect(r.x + 12, r.y + 12, 46, 46);
-            RR(icon, !unlocked ? new Color(0.3f, 0.28f, 0.26f) : i >= 5 ? new Color(0.6f, 0.35f, 0.3f) : new Color(0.4f, 0.55f, 0.35f), 12);
+            RR(icon, !unlocked ? new Color(0.3f, 0.28f, 0.26f) : i >= 5 && i <= 7 ? new Color(0.6f, 0.35f, 0.3f) : new Color(0.4f, 0.55f, 0.35f), 12);
             Txt(icon, Data.DecorNames[i].Substring(0, 2), new GUIStyle(centerS) { fontSize = 16 }, Color.white, true);
             Txt(new Rect(r.x + 70, r.y + 8, 440, 22), Data.DecorNames[i] + $"  <color=#c9b89e><size=12>{Data.DecorNotes[i]}</size></color>", h2, unlocked ? Cream : Muted);
             if (!unlocked) { Txt(new Rect(r.x + 70, r.y + 38, 400, 20), why, small, Muted); continue; }
