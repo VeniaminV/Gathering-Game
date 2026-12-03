@@ -25,16 +25,16 @@ public class SideQuests : MonoBehaviour
             id = "mara_locket", giver = "mara", title = "Mara's Locket",
             offer = "My sister gave me a locket before she left. I dropped it in the ruined houses on the west side when the wolves chased me...",
             thanks = "You found it! I can't... thank you. I'll work twice as hard, I promise.",
-            pickup = "locket", rewardText = "Mara gathers 50% faster, +30 gold",
-            reward = () => { G.SetFlag("bonus_mara"); S.coins += 30; }
+            pickup = "locket", rewardText = "Mara gathers 50% faster, +10 gold",
+            reward = () => { G.SetFlag("bonus_mara"); S.coins += 10; }
         });
         Add(new SideQuest
         {
             id = "mara_garden", giver = "mara", title = "A Garden for Mara", requires = "mara_locket",
             offer = "This camp needs some color. Could you put down a flower planter? (Build menu)",
             thanks = "Look at that! Our camp finally feels like home.",
-            statKey = "decor_3", statNeed = 1, rewardText = "2 Medkits, +20 gold",
-            reward = () => { S.items[(int)Item.Medkit] += 2; S.coins += 20; }
+            statKey = "decor_3", statNeed = 1, rewardText = "2 Medkits, +8 gold",
+            reward = () => { S.items[(int)Item.Medkit] += 2; S.coins += 8; }
         });
         Add(new SideQuest
         {
@@ -50,8 +50,8 @@ public class SideQuests : MonoBehaviour
             offer = "I haven't had a proper meal in two winters. Cook me 3 pieces of meat?",
             thanks = "Best thing I've eaten since... ever. Thanks, boss.",
             ready = () => S.items[(int)Item.CookedMeat] >= 3, progress = () => $"{Mathf.Min(3, S.items[(int)Item.CookedMeat])}/3 Cooked Meat",
-            consume = () => S.items[(int)Item.CookedMeat] -= 3, rewardText = "2 Hearty Stew, +40 gold",
-            reward = () => { S.items[(int)Item.Stew] += 2; S.coins += 40; }
+            consume = () => S.items[(int)Item.CookedMeat] -= 3, rewardText = "2 Hearty Stew, +12 gold",
+            reward = () => { S.items[(int)Item.Stew] += 2; S.coins += 12; }
         });
         Add(new SideQuest
         {
@@ -68,16 +68,16 @@ public class SideQuests : MonoBehaviour
             offer = "I need clean samples to study. 10 crystals - and please don't lick them.",
             thanks = "Fascinating... they resonate at the same frequency. They really are one organism.",
             ready = () => G.Total(Res.Crystal) >= 10, progress = () => $"{Mathf.Min(10, G.Total(Res.Crystal))}/10 Crystal",
-            consume = () => G.Pay(Data.C(crystal: 10)), rewardText = "2 Medkits, +60 gold",
-            reward = () => { S.items[(int)Item.Medkit] += 2; S.coins += 60; }
+            consume = () => G.Pay(Data.C(crystal: 10)), rewardText = "2 Medkits, +15 gold",
+            reward = () => { S.items[(int)Item.Medkit] += 2; S.coins += 15; }
         });
         Add(new SideQuest
         {
             id = "lena_stash", giver = "lena", title = "The Raider Stash",
             offer = "The raiders hid what they took from me near the east side of the city. Get it back?",
             thanks = "My list! My tins! Oh, I could hug you. I'm working double shifts from now on.",
-            pickup = "stash", rewardText = "Lena gathers 50% faster, 5 Canned Food, +40 gold",
-            reward = () => { G.SetFlag("bonus_lena"); S.items[(int)Item.CannedFood] += 5; S.coins += 40; }
+            pickup = "stash", rewardText = "Lena gathers 50% faster, 5 Canned Food, +12 gold",
+            reward = () => { G.SetFlag("bonus_lena"); S.items[(int)Item.CannedFood] += 5; S.coins += 12; }
         });
         Add(new SideQuest
         {

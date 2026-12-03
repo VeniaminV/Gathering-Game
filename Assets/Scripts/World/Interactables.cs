@@ -140,11 +140,12 @@ public class LootCrate : Interactable
         readyAt = Time.time + 150f;
         var rng = UnityEngine.Random.value;
         string got;
+        if (G.GivePart(Item.Nails, 0.1f, transform.position)) return;
         if (rng < 0.35f) { int n = UnityEngine.Random.Range(1, 3); G.S.items[(int)Item.CannedFood] += n; got = $"{n} Canned Food"; }
         else if (rng < 0.55f) { G.S.items[(int)Item.Bandage] += 1; got = "a Bandage"; }
         else if (rng < 0.7f && G.Has(Item.Bow)) { G.S.items[(int)Item.Arrow] += 5; got = "5 Arrows"; }
         else if (rng < 0.8f && G.Has(Item.Pistol)) { G.S.items[(int)Item.Bullet] += 5; got = "5 Bullets"; }
-        else if (rng < 0.86f) { G.S.coins += 5; got = "5 gold"; }
+        else if (rng < 0.86f) { G.S.coins += 3; got = "3 gold"; }
         else { int n = UnityEngine.Random.Range(3, 7); G.AddCarried(Res.Scrap, n, false); got = $"{n} Scrap"; }
         G.S.AddStat("crates");
         G.Toast("Found " + got + "!");

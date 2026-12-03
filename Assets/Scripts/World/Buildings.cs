@@ -193,6 +193,7 @@ public class Searchable : Interactable
     public string id, label;
     public LootKind kind;
     public int page = -1; // diary page hidden in here
+    public Item bonus = Item.None; // a weapon upgrade part that's always in here
     public WalkIn house;
     public float progress;
 
@@ -272,6 +273,12 @@ public class Searchable : Interactable
         if (Active == this) Active = null;
         G.SetFlag("loot_" + id);
         G.S.AddStat("searched");
+        if (bonus != Item.None) G.GivePart(bonus, 1f, transform.position);
+        switch (kind) // random upgrade parts while you need them
+        {
+            case LootKind.Toolbox: case LootKind.Desk: G.GivePart(Item.Nails, 0.3f, transform.position); break;
+            case LootKind.Locker: G.GivePart(Item.AxeHead, 0.25f, transform.position); break;
+        }
         string got = Loot.Roll(kind);
         Sfx.Play(Sfx.Creak, 0.45f);
         if (got != null)
@@ -322,44 +329,44 @@ public static class Loot
             case LootKind.Cabinet:
                 if (v < 0.4f) return Give(Item.CannedFood, R(1, 2));
                 if (v < 0.65f) return Stuff(Res.Fiber, R(4, 7));
-                if (v < 0.85f) return Gold(R(4, 10));
+                if (v < 0.85f) return Gold(R(2, 5));
                 return Give(Item.Bandage, 1);
             case LootKind.Wardrobe:
                 if (v < 0.5f) return Stuff(Res.Fiber, R(5, 9));
                 if (v < 0.75f) return Give(Item.Bandage, R(1, 2));
-                return Gold(R(6, 14));
+                return Gold(R(3, 7));
             case LootKind.Nightstand:
-                if (v < 0.35f) return Gold(R(8, 18));
+                if (v < 0.35f) return Gold(R(4, 9));
                 if (v < 0.6f) return Give(Item.Bandage, 1);
                 if (v < 0.85f) return Ammo();
                 return Give(Item.Medkit, 1);
             case LootKind.Bookshelf:
                 if (v < 0.2f) return null;
-                if (v < 0.6f) return Gold(R(4, 10));
+                if (v < 0.6f) return Gold(R(2, 5));
                 return Stuff(Res.Fiber, R(3, 6));
             case LootKind.Toolbox:
                 if (v < 0.6f) return Stuff(Res.Scrap, R(4, 8));
                 if (v < 0.85f) return Ammo();
-                return Gold(R(5, 10));
+                return Gold(R(2, 5));
             case LootKind.Shelf:
                 if (v < 0.5f) return Give(Item.CannedFood, R(2, 3));
                 if (v < 0.75f) return Stuff(Res.Fiber, R(4, 6));
-                return Gold(R(5, 12));
+                return Gold(R(2, 6));
             case LootKind.Register:
-                return Gold(R(15, 30));
+                return Gold(R(3, 6));
             case LootKind.Medicine:
                 if (v < 0.55f) return Give(Item.Bandage, R(2, 3));
                 if (v < 0.85f) return Give(Item.Medkit, 1);
-                return Gold(R(6, 12));
+                return Gold(R(3, 6));
             case LootKind.Locker:
                 if (v < 0.35f) return Ammo();
                 if (v < 0.65f) return Give(Item.Medkit, 1);
                 if (v < 0.85f) return Stuff(Res.Scrap, R(5, 9));
-                return Gold(R(10, 20));
+                return Gold(R(5, 10));
             case LootKind.Samples:
                 return Stuff(Res.Crystal, R(2, 4));
             case LootKind.Desk:
-                if (v < 0.5f) return Gold(R(8, 16));
+                if (v < 0.5f) return Gold(R(4, 8));
                 if (v < 0.8f) return Stuff(Res.Scrap, R(3, 6));
                 return Give(Item.Bandage, 1);
         }
@@ -450,6 +457,39 @@ public static class Obstacles
     }
 
     public static int Count => boxes.Count;
+
+    // does the straight line from a to b (seen from above) pass through a wall?
+    public static bool Blocked(Vector3 a, Vector3 b, float shrink = 0.05f)
+    {
+        float minX = Mathf.Min(a.x, b.x), maxX = Mathf.Max(a.x, b.x), minZ = Mathf.Min(a.z, b.z), maxZ = Mathf.Max(a.z, b.z);
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            var bx = boxes[i];
+            if (bx.wc.x + bx.reach < minX || bx.wc.x - bx.reach > maxX || bx.wc.z + bx.reach < minZ || bx.wc.z - bx.reach > maxZ) continue;
+            if (bx.t == null || !bx.t.gameObject.activeInHierarchy) continue;
+            Vector3 la = bx.t.InverseTransformPoint(a) - bx.c, lb = bx.t.InverseTransformPoint(b) - bx.c;
+            if (SegHitsBox(la.x, la.z, lb.x, lb.z, bx.hx - shrink, bx.hz - shrink)) return true;
+        }
+        return false;
+    }
+
+    static bool SegHitsBox(float ax, float az, float bx, float bz, float hx, float hz)
+    {
+        if (hx <= 0 || hz <= 0) return false;
+        float t0 = 0f, t1 = 1f, dx = bx - ax, dz = bz - az;
+        if (!Clip(-dx, ax + hx, ref t0, ref t1) || !Clip(dx, hx - ax, ref t0, ref t1)) return false;
+        if (!Clip(-dz, az + hz, ref t0, ref t1) || !Clip(dz, hz - az, ref t0, ref t1)) return false;
+        return true;
+    }
+
+    static bool Clip(float p, float q, ref float t0, ref float t1)
+    {
+        if (Mathf.Abs(p) < 1e-7f) return q >= 0;
+        float r = q / p;
+        if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+        else { if (r < t0) return false; if (r < t1) t1 = r; }
+        return true;
+    }
 }
 
 // a kid's diary, one page in each house on Maple Street

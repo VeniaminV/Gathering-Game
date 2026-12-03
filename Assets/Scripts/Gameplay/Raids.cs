@@ -59,7 +59,7 @@ public class Raids : MonoBehaviour
         if (wavesLeft == 0 && toSpawn == 0 && Alive == 0) EndRaid();
     }
 
-    void StartRaid()
+    public void StartRaid()
     {
         Active = true;
         wavesLeft = 3;
@@ -102,15 +102,15 @@ public class Raids : MonoBehaviour
         G.S.AddStat("raids");
         if (stolen == 0)
         {
-            G.S.coins += 40;
+            G.S.coins += 12;
             G.AddStored(Res.Crystal, 3);
             G.S.AddStat("flawless");
-            G.Toast("Raid repelled - nothing stolen! +40 gold, +3 crystal");
+            G.Toast("Raid repelled - nothing stolen! +12 gold, +3 crystal");
         }
         else
         {
-            G.S.coins += 15;
-            G.Toast($"The raid is over. {stolen} raiders got into the stash. +15 gold");
+            G.S.coins += 4;
+            G.Toast($"The raid is over. {stolen} raiders got into the stash. +4 gold");
         }
         Sfx.Play(Sfx.Quest, 0.8f);
     }

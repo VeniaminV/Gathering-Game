@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // all the UI, drawn with IMGUI (zero scene setup). rounded cards, cozy palette.
-public class HUD : MonoBehaviour
+public partial class HUD : MonoBehaviour
 {
-    public enum Win { None, Inventory, Craft, Survivor, Note, Map, Build, Shop, Pause, Customize, Offline, Building, Journal, Tasks, Settings }
+    public enum Win { None, Inventory, Craft, Survivor, Note, Map, Build, Shop, Pause, Customize, Offline, Building, Journal, Tasks, Settings, Dev }
     public Win win;
 
     public bool Modal => win != Win.None || (G.ads != null && G.ads.Showing);
@@ -88,7 +88,17 @@ public class HUD : MonoBehaviour
             Toast(GameInput.simulateTouch ? "Touch controls ON (mouse = finger)" : "Touch controls OFF");
         }
         if (G.cutscene.Playing || G.ads.Showing) return;
+        if (GameInput.Down(KeyCode.F9) && (win == Win.None || win == Win.Pause)) { Open(Win.Dev); return; }
+        if (win == Win.Dev) DevKeys();
         if (GameInput.Down(KeyCode.Escape)) { if (win != Win.None && win != Win.Offline) Close(); else if (win == Win.None) Open(Win.Pause); }
+        // E closes whatever's open (same key you used to open it). Ignore the press that opened it.
+        if (GameInput.Down(KeyCode.E) && win != Win.None && Time.unscaledTime - openedAt > 0.15f)
+        {
+            if (win == Win.Offline) Collect(1);
+            else if (win == Win.Customize) { G.SetFlag("customized"); Close(); }
+            else if (win != Win.Dev) Close();
+            return;
+        }
         if (win == Win.Customize || win == Win.Offline) return;
         if (GameInput.Down(KeyCode.I) || GameInput.Down(KeyCode.Tab)) Toggle(Win.Inventory);
         if (GameInput.Down(KeyCode.B)) Toggle(Win.Build);
@@ -121,12 +131,12 @@ public class HUD : MonoBehaviour
         {
             var st = new GUIStyle(GUI.skin.label) { fontSize = size, fontStyle = bold ? FontStyle.Bold : FontStyle.Normal, alignment = a, wordWrap = true, richText = true, clipping = TextClipping.Overflow };
             if (f != null) st.font = f;
-            st.normal.textColor = Cream;
+            Paint(st, Cream);
             st.padding = new RectOffset(0, 0, 0, 0);
             return st;
         }
         h1 = Mk(24, true); h2 = Mk(17, true); body = Mk(15, false); small = Mk(13, false); tiny = Mk(11, false);
-        tiny.normal.textColor = Muted;
+        Paint(tiny, Muted);
         centerS = Mk(15, true, TextAnchor.MiddleCenter); bigS = Mk(28, true, TextAnchor.MiddleCenter);
     }
 
@@ -164,18 +174,30 @@ public class HUD : MonoBehaviour
         Dot(c + new Vector2(-rad * 0.3f, -rad * 0.35f), rad * 0.25f, new Color(1, 1, 1, 0.45f));
     }
 
+    // IMGUI draws a label with its hover/active colours while the mouse is over it, so every state gets the same colour
+    // (otherwise text under the cursor turns invisible)
+    static void Paint(GUIStyle st, Color c)
+    {
+        st.normal.textColor = c;
+        st.hover.textColor = c;
+        st.active.textColor = c;
+        st.focused.textColor = c;
+        st.onNormal.textColor = c;
+        st.onHover.textColor = c;
+    }
+
     void Txt(Rect r, string t, GUIStyle st, Color? c = null, bool shadow = false)
     {
         var old = st.normal.textColor;
         var col = c ?? old;
         if (shadow)
         {
-            st.normal.textColor = new Color(0, 0, 0, 0.55f * col.a);
+            Paint(st, new Color(0, 0, 0, 0.55f * col.a));
             GUI.Label(new Rect(r.x + 1, r.y + 1.5f, r.width, r.height), t, st);
         }
-        st.normal.textColor = col;
+        Paint(st, col);
         GUI.Label(r, t, st);
-        st.normal.textColor = old;
+        Paint(st, old);
     }
 
     void Bar(Rect r, float f, Color c)
@@ -350,6 +372,15 @@ public class HUD : MonoBehaviour
                 if (!ToGui(b.transform.position + Vector3.up * 2.2f, out var p)) continue;
                 Bar(new Rect(p.x - 22, p.y, 44, 6), b.hp / b.maxHp, Accent);
             }
+
+        // stamina over your head while sprinting / catching your breath
+        var me = G.player;
+        if (me.stamina < 0.999f && !me.dead && ToGui(me.transform.position + Vector3.up * 2.35f, out var sp0))
+        {
+            var sr0 = new Rect(sp0.x - 26, sp0.y, 52, 8);
+            RR(new Rect(sr0.x - 2, sr0.y - 2, sr0.width + 4, sr0.height + 4), new Color(0, 0, 0, 0.45f), 6);
+            Bar(sr0, me.stamina, me.stamina < 0.35f && !me.Sprinting ? Bad : new Color(0.55f, 0.85f, 1f));
+        }
 
         // searching a cupboard: progress ring
         var sr = Searchable.Active;
@@ -589,7 +620,7 @@ public class HUD : MonoBehaviour
                 float hw = Mathf.Min(390, VW / 2 - 250);
                 var hr = new Rect(12, VH - 64, hw, 52);
                 RR(hr, new Color(0, 0, 0, 0.35f), 12);
-                Txt(new Rect(hr.x + 12, hr.y + 7, hr.width - 24, 44), "WASD move · mouse aim · click attack/gather · Space gather · E use · Q swap · F heal · H hide help · F1 touch mode", tiny, new Color(1, 1, 1, 0.8f));
+                Txt(new Rect(hr.x + 12, hr.y + 7, hr.width - 24, 44), "WASD move · Shift sprint · mouse aim · click attack/gather · Space gather · E use/close · Q swap · F heal · H hide help · F1 touch mode", tiny, new Color(1, 1, 1, 0.8f));
             }
         }
         else
@@ -615,8 +646,8 @@ public class HUD : MonoBehaviour
         switch (i)
         {
             case Item.None: return "Fist";
-            case Item.Bat: return "Bat";
-            case Item.Bow: return "Bow";
+            case Item.Bat: return new[] { "Bat", "Spike", "Metal", "Axe", "Sword" }[Data.BatTier];
+            case Item.Bow: return new[] { "Bow", "Hunt", "Long", "Comp" }[Data.BowTier];
             case Item.Pistol: return "Gun";
             case Item.CrystalBlade: return "Blade";
             case Item.CrystalRifle: return "Rifle";
@@ -808,6 +839,7 @@ public class HUD : MonoBehaviour
             case Win.Journal: DrawJournal(); break;
             case Win.Tasks: DrawTasks(); break;
             case Win.Settings: DrawSettings(); break;
+            case Win.Dev: DrawDev(); break;
         }
         GUILayout.EndArea();
     }
@@ -830,6 +862,7 @@ public class HUD : MonoBehaviour
             case Win.Journal: return "Journal";
             case Win.Tasks: return "Daily & weekly";
             case Win.Settings: return "Settings";
+            case Win.Dev: return DevTools.Unlocked ? "Developer tools" : "Developer access";
         }
         return "";
     }
@@ -888,6 +921,21 @@ public class HUD : MonoBehaviour
             Txt(new Rect(r.x + 16, r.y + 26, 360, 18), $"damage {info.dmg:0}  ·  {extra}", small, Muted);
             if (G.player.Weapon == wpn) Txt(new Rect(r.xMax - 110, r.y + 13, 100, 20), "Equipped", new GUIStyle(small) { fontStyle = FontStyle.Bold }, Good);
             else if (Button(new Rect(r.xMax - 106, r.y + 7, 94, 32), "Equip", Accent)) G.player.SelectWeapon(wpn);
+            if (wpn == Item.Bat || wpn == Item.Bow) UpgradeHint(wpn == Item.Bat);
+        }
+
+        bool anyPart = false;
+        foreach (var part in Data.Parts) if (G.Has(part)) anyPart = true;
+        if (anyPart)
+        {
+            Header("Upgrade parts");
+            foreach (var part in Data.Parts)
+            {
+                if (!G.Has(part)) continue;
+                var r = Row(36);
+                bool bat = System.Array.IndexOf(Data.BatParts, part) >= 0;
+                Txt(new Rect(r.x + 16, r.y + 8, 460, 22), $"{Data.Name(part)}  <color=#c9b89e><size=12>for your {(bat ? "bat" : "bow")} - use it at the {(bat ? "Workbench" : "Gunsmith")}</size></color>", body);
+            }
         }
 
         Header("Food & meds");
@@ -910,6 +958,21 @@ public class HUD : MonoBehaviour
         }
         if (!anyHeal && !G.Has(Item.RawMeat)) Line1("Pick berries, hunt animals for meat, or craft bandages.", small, Muted);
         GUILayout.EndScrollView();
+    }
+
+    // one line under the bat / bow: what it turns into next and which part that takes
+    void UpgradeHint(bool bat)
+    {
+        int tier = bat ? Data.BatTier : Data.BowTier;
+        var names = bat ? Data.BatTiers : Data.BowTiers;
+        var parts = bat ? Data.BatParts : Data.BowParts;
+        var r = Row(40);
+        string lvl = $"<color=#ffd166>Lv {tier + 1}/{names.Length}</color>   ";
+        if (tier >= parts.Length) { Txt(new Rect(r.x + 28, r.y + 10, 520, 20), lvl + "Fully upgraded!", small, Good); return; }
+        var part = parts[tier];
+        bool have = G.Has(part);
+        Txt(new Rect(r.x + 28, r.y + 2, 560, 20), lvl + $"Next: <b>{names[tier + 1]}</b>  needs a {Data.Name(part)} " + (have ? "<color=#8fd65e>(you have it!)</color>" : "<color=#e8a0a0>(missing)</color>"), small, Cream);
+        Txt(new Rect(r.x + 28, r.y + 20, 560, 18), have ? $"Go to the {(bat ? "Workbench" : "Gunsmith")} to upgrade." : "Find it: " + Data.PartWhere(part), tiny, Muted);
     }
 
     void RecipeRow(int i, Recipe rc)
@@ -1474,7 +1537,10 @@ public class HUD : MonoBehaviour
         GUILayout.Space(6);
         if (LBtn("Quit", Dim)) { G.Save(); Application.Quit(); }
         GUILayout.Space(8);
+        GUILayout.BeginHorizontal();
         Line1("Survival Craft  v" + GameManager.Version, tiny);
+        if (LBtn("dev", new Color(0.3f, 0.27f, 0.25f), true, 54, 24)) Open(Win.Dev);
+        GUILayout.EndHorizontal();
     }
 
     float Slider(string label, float v)

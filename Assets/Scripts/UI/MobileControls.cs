@@ -27,7 +27,7 @@ public class MobileControls : MonoBehaviour
         {
             moveId = aimId = None;
             GameInput.touchMove = GameInput.touchAim = Vector2.zero;
-            GameInput.touchAttack = GameInput.touchGather = false;
+            GameInput.touchAttack = GameInput.touchGather = GameInput.touchSprint = false;
             return;
         }
 
@@ -50,7 +50,10 @@ public class MobileControls : MonoBehaviour
         if (!moveSeen) moveId = None;
         if (!aimSeen) aimId = None;
 
-        GameInput.touchMove = moveId != None ? Vector2.ClampMagnitude((movePos - moveOrigin) / (70 * U), 1f) : Vector2.zero;
+        // dragging the stick well past its ring = sprint
+        Vector2 raw = moveId != None ? (movePos - moveOrigin) / (70 * U) : Vector2.zero;
+        GameInput.touchMove = Vector2.ClampMagnitude(raw, 1f);
+        GameInput.touchSprint = raw.magnitude > 1.35f;
         GameInput.touchAim = aimId != None ? Vector2.ClampMagnitude((aimPos - AimCenter) / AimR, 1f) : Vector2.zero;
         GameInput.touchAttack = aimId != None && GameInput.touchAim.magnitude > 0.3f;
         GameInput.touchGather = gather;
@@ -63,8 +66,10 @@ public class MobileControls : MonoBehaviour
         GUI.depth = 1;
         if (moveId != None)
         {
+            bool sprint = GameInput.touchSprint && g.player.Sprinting;
+            Circle(moveOrigin, 70 * U * 1.35f, new Color(1f, 0.75f, 0.3f, sprint ? 0.22f : 0.07f)); // sprint zone
             Circle(moveOrigin, 70 * U, new Color(1, 1, 1, 0.15f));
-            Circle(moveOrigin + GameInput.touchMove * 70 * U, 32 * U, new Color(1, 1, 1, 0.5f));
+            Circle(moveOrigin + GameInput.touchMove * 70 * U, 32 * U, sprint ? new Color(1f, 0.7f, 0.25f, 0.85f) : new Color(1, 1, 1, 0.5f), sprint ? "RUN" : null);
         }
         else Circle(new Vector2(180 * U, 170 * U), 70 * U, new Color(1, 1, 1, 0.08f), "move");
 
@@ -89,9 +94,9 @@ public class MobileControls : MonoBehaviour
         }
         if (label == null) return;
         var st = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(17 * U), fontStyle = FontStyle.Bold };
-        st.normal.textColor = new Color(0, 0, 0, 0.4f);
+        st.normal.textColor = st.hover.textColor = st.active.textColor = new Color(0, 0, 0, 0.4f);
         GUI.Label(new Rect(rect.x + 1, rect.y + 2, rect.width, rect.height), label, st);
-        st.normal.textColor = Color.white;
+        st.normal.textColor = st.hover.textColor = st.active.textColor = Color.white;
         GUI.Label(rect, label, st);
     }
 }

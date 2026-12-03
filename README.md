@@ -32,15 +32,17 @@ Reopen the project and check the version at the bottom of the pause menu (Esc). 
 | Action | PC | Mobile |
 | --- | --- | --- |
 | Move | WASD / arrows | left joystick (anywhere on the left half) |
+| Sprint (a few seconds, then you need a breather) | hold Shift | push the joystick past the outer ring (the knob turns orange) |
 | Aim | mouse | right joystick |
 | Attack | left click | drag the right joystick |
 | Gather | hold Space, or click a tree/rock | hold the green Gather button |
 | Use / talk / rebuild / upgrade / search | E | blue Use button |
+| Close a menu | E or Esc | X button |
 | Swap weapon | Q / mouse wheel / 1-6 | Swap button |
 | Heal (food, meds) | F | Heal button |
 | Bag, Build, Map, Journal, Tasks, Shop, Menu | I, B, M, J, T, G, Esc | buttons in the top right |
 
-**F1** turns on touch controls in the editor so you can test the mobile layout with the mouse (touch mode also turns on the placeholder ads). **H** hides the controls hint.
+**F9** opens the password-locked developer menu (also the small "dev" button at the bottom of the pause menu). **F1** turns on touch controls in the editor so you can test the mobile layout with the mouse (touch mode also turns on the placeholder ads). **H** hides the controls hint.
 
 ## What's in the game
 
@@ -61,9 +63,15 @@ Reopen the project and check the version at the bottom of the pause menu (Esc). 
   - Special survivors (Rook the gunsmith, Ada the engineer, Dr. Ilse the scientist) wait where you find them until you build their station.
   - Ada builds **robots with jobs**: Helper (worker), Hauler (follows you and beams your backpack home), Guard (patrols camp and shoots).
   - Each survivor has a **side-quest chain** with its own reward.
-- **Combat:** fists, bat, bow, pistol, crystal blade, crystal rifle. Ranged weapons need ammo. Melee is weak against mutants (except crystal weapons).
+- **Combat:** fists, bat, bow, pistol, crystal blade, crystal rifle. Ranged weapons need ammo. Melee is weak against mutants (except crystal weapons). Walls block hits both ways: animals, raiders and bosses can't hit you through a wall, and you can't hit them.
+- **Weapon upgrades:** the bat and the bow level up, and every step needs a special part:
+  - Bat → Spiked Bat (Box of Nails) → Metal Bat (Steel Pipe) → Fighter Axe (Axe Head) → Sword (Old Sword Blade), at the Workbench.
+  - Bow → Hunting Bow (Wolf Sinew) → Longbow (Yew Stave) → Compound Bow (Pulley Set, which Ada builds), at the Gunsmith.
+  - Each part has one sure spot (the ranger's toolbox, Brick, the hunter's footlocker, the Frost Stalker, the Alpha Wolf...) plus a small random chance from searching, crates, enemies or chopping forest trees. Parts only drop while you still need them. The Bag shows your next upgrade and where to look.
 - **Journal (J):** story progress and found notes, people bios, a bestiary, resource tips, achievements and side quests.
 - **Daily/weekly tasks + 7-day login calendar (T)** with gold rewards.
+- **Balance:** gathering by hand takes a few swings per resource (tools still speed it up a lot), workers only bring in about 30% of their live rate while you're away, with a cap of 2 hours (plus 1 hour per Stash level) and a per-worker limit. Gold is kept rare: big story moments, bosses, raids, tasks and the login calendar pay small amounts, and the shop is where gold matters.
+- **Developer menu (F9, password-locked):** jump to any step of the story (everything before it gets built, recruited and unlocked), add any amount of resources, gold, ammo, food and gear, max out the bat/bow and buildings, god mode, change the time of day, start a raid, and teleport to any zone or the current quest marker. It locks again every time the game starts. The password lives in `Gameplay/DevTools.cs`.
 - **30 achievements**, with Steam hookup ready (see below).
 - **Settings:** music/sound volume, graphics quality, UI size, screen shake, minimap, touch controls, and a save-transfer code to move progress between phone and PC.
 - **Music** composed in code with day, night, danger and eerie moods that crossfade, plus weather (snow up north, crystal motes in the Hollow, fireflies at night).
@@ -105,6 +113,7 @@ These run as **test versions** right now so the whole game is playable. Going li
 | `World/Ambient.cs` | chimney smoke, butterflies |
 | `Gameplay/Player.cs`, `Enemy.cs`, `Survivor.cs` | player, enemies + bosses + projectiles, survivors/workers/robots |
 | `Gameplay/QuestManager.cs`, `SideQuests.cs`, `Cutscene.cs` | main story, side quests, cutscenes |
+| `Gameplay/DevTools.cs`, `UI/HUD.Dev.cs` | developer menu: story jumps, loot, god mode, teleport |
 | `Gameplay/Raids.cs`, `Tasks.cs`, `Achievements.cs` | night raids, daily/weekly tasks + login calendar, achievements |
 | `UI/HUD.cs`, `MobileControls.cs` | all UI (IMGUI) and the Brawl Stars-style touch controls |
 
@@ -115,7 +124,7 @@ These run as **test versions** right now so the whole game is playable. Going li
 ```
 cd Tests
 dotnet run            # builds every walk-in building: walls, doors, furniture inside the walls, fading, searching (~250 checks)
-dotnet run -- sim     # boots the whole game, checks where buildings landed, then simulates ~3500 frames (~3500 checks)
+dotnet run -- sim     # boots the whole game, checks where buildings landed, then simulates ~5000 frames (~3600 checks, including sprint, walls blocking hits, weapon upgrades and the dev menu)
 ```
 
 ## Notes for building to a device

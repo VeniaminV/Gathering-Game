@@ -39,6 +39,8 @@ public static class GameInput
     public static bool InteractDown => touchInteract || Down(KeyCode.E);
     public static bool WeaponNextDown => touchWeapon || Down(KeyCode.Q) || (!UsingTouch && Scroll != 0);
     public static bool HealDown => touchHeal || Down(KeyCode.F);
+    public static bool touchSprint;
+    public static bool SprintHeld => touchSprint || Held(KeyCode.LeftShift) || Held(KeyCode.RightShift);
     public static bool SkipDown => Down(KeyCode.Space) || Down(KeyCode.Return) || MouseDown || AnyTouchBegan;
 
 #if ENABLE_INPUT_SYSTEM && HAS_INPUT_SYSTEM
@@ -75,6 +77,14 @@ public static class GameInput
             case KeyCode.Alpha3: return Key.Digit3;
             case KeyCode.Alpha4: return Key.Digit4;
             case KeyCode.Alpha5: return Key.Digit5;
+            case KeyCode.Alpha7: return Key.Digit7;
+            case KeyCode.Alpha8: return Key.Digit8;
+            case KeyCode.Alpha9: return Key.Digit9;
+            case KeyCode.Alpha0: return Key.Digit0;
+            case KeyCode.LeftShift: return Key.LeftShift;
+            case KeyCode.RightShift: return Key.RightShift;
+            case KeyCode.Backspace: return Key.Backspace;
+            case KeyCode.F9: return Key.F9;
         }
         return Key.None;
     }

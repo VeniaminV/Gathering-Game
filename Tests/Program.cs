@@ -15,9 +15,10 @@ public static class Program
 {
     static int fails, passes;
     static string dumpDir; // optional: write scene snapshots (JSON) for a 3D preview
+    static bool verbose = Environment.GetEnvironmentVariable("VERBOSE") == "1";
     static void Check(bool ok, string what)
     {
-        if (ok) passes++; else { fails++; Console.WriteLine("  FAIL: " + what); }
+        if (ok) { passes++; if (verbose) Console.WriteLine("  ok: " + what); } else { fails++; Console.WriteLine("  FAIL: " + what); }
     }
 
     static T Priv<T>(object o, string field) => (T)o.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).GetValue(o);
@@ -288,12 +289,14 @@ public static class Program
                     case HUD.Win.Offline: hud.ShowOffline(new int[Data.ResCount], 3600); break;
                     default: hud.Open(w); break;
                 }
+                DevTools.Unlocked = w == HUD.Win.Dev && touch; // draw both the keypad and the unlocked menu
                 for (int tab = 0; tab < 5; tab++)
                 {
                     typeof(HUD).GetField("tab", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(hud, tab);
                     Draw(w + " tab " + tab);
                 }
             }
+            DevTools.Unlocked = false;
             foreach (var b in new[] { "stash", "house1", "gunsmith", "workshop", "radio", "lab", "campfire" }) { hud.OpenBuilding(b); Draw("building " + b); }
             foreach (var s2 in G.survivors) { hud.OpenSurvivor(s2); Draw("survivor " + s2.id); }
             hud.win = HUD.Win.None;
@@ -425,6 +428,136 @@ public static class Program
             G.mobile.enabled = true;
         }
 
+        // this round of fixes: sprint, E closes menus, walls block hits, weapon upgrades, dev menu, slower gathering/offline
+        {
+            Console.WriteLine("\n-- sprint / E-close / walls / weapon tiers / dev menu --");
+            void Press(KeyCode k) { Input.pressed.Add(k); Frames(1); Input.pressed.Clear(); }
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            G.player.Teleport(World.ZoneEntry(0) + new Vector3(0, 0, 4));
+            Frames(30);
+            G.mobile.enabled = false;
+            var pt = G.player.transform;
+
+            // sprint: faster, runs out after a few seconds, then comes back
+            Vector3 last = pt.position; float walk = 0, sprint = 0, later = 0;
+            GameInput.touchMove = new Vector2(1, 0); Frames(50); last = pt.position; Frames(10); walk = (pt.position - last).magnitude * 6f;
+            Input.held.Add(KeyCode.LeftShift);
+            Frames(20); last = pt.position; Frames(10); sprint = (pt.position - last).magnitude * 6f;
+            Check(G.player.Sprinting && sprint > walk * 1.4f, $"Shift sprints ({walk:0.0} -> {sprint:0.0} m/s)");
+            Frames(60 * 4);
+            last = pt.position; Frames(10); later = (pt.position - last).magnitude * 6f;
+            Check(!G.player.Sprinting && G.player.stamina < 0.2f && later < walk * 1.15f, $"sprint runs out after a few seconds (stamina {G.player.stamina:0.00}, {later:0.0} m/s)");
+            Input.held.Clear();
+            GameInput.touchMove = Vector2.zero;
+            Frames(60 * 6);
+            Check(G.player.stamina > 0.99f, "stamina refills while resting");
+            GameInput.touchMove = new Vector2(0, -1); GameInput.touchSprint = true; Frames(20);
+            Check(G.player.Sprinting, "pushing the stick all the way out sprints on mobile");
+            GameInput.touchSprint = false; GameInput.touchMove = Vector2.zero; Frames(30);
+            G.mobile.enabled = true;
+
+            // E closes a window (but not the press that opened it)
+            G.hud.Open(HUD.Win.Journal); Frames(20);
+            Press(KeyCode.E);
+            Check(G.hud.win == HUD.Win.None, "E closes the journal");
+            G.hud.ShowOffline(new int[Data.ResCount], 3600); Frames(20);
+            Press(KeyCode.E);
+            Check(G.hud.win == HUD.Win.None, "E collects the welcome-back window");
+
+            // walls block hits both ways
+            var mhouse = WalkIn.All.First(w => w.id == "maple2");
+            Vector3 inside = mhouse.transform.position, outside = mhouse.transform.TransformPoint(new Vector3(mhouse.halfX + 1.6f, 0, 0));
+            Check(Obstacles.Blocked(inside, outside), "line of sight through a house wall is blocked");
+            Check(!Obstacles.Blocked(World.ZoneEntry(0) + new Vector3(-2, 0, 3), World.ZoneEntry(0) + new Vector3(2, 0, 3)), "open ground isn't blocked");
+            G.player.Teleport(inside);
+            Frames(10);
+            var wolf = Enemy.Spawn(EnemyKind.Wolf, outside, 0, false);
+            typeof(Enemy).GetField("angry", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(wolf, true);
+            G.player.health = G.player.maxHealth;
+            float hp0 = wolf.hp;
+            G.S.weapon = (int)Item.None;
+            for (int i = 0; i < 150; i++) { wolf.transform.position = outside; Frames(1); }
+            Check(G.player.health >= G.player.maxHealth, $"wolf can't bite through the wall (health {G.player.health:0})");
+            Invoke(G.player, "Attack");
+            Check(wolf.hp >= hp0, "player can't hit the wolf through the wall either");
+            UnityEngine.Object.Destroy(wolf.gameObject);
+            Frames(5);
+
+            // weapon upgrade line: needs the part, goes up one tier at a time
+            G.S.items[(int)Item.Bat] = 1; G.S.batTier = 0; G.S.bowTier = 0;
+            foreach (var id in new[] { "workbench", "gunsmith", "workshop" }) DevTools.Level(id, 3);
+            int Up(string name) => Data.Recipes.FindIndex(r => r.name == name);
+            var spiked = Data.Recipes[Up("Upgrade: Spiked Bat")];
+            Check(spiked.show(), "Spiked Bat upgrade shows at the workbench");
+            DevTools.AddRes(200);
+            G.Craft(Up("Upgrade: Spiked Bat"));
+            Check(G.S.batTier == 0, "can't upgrade without the part");
+            Check(G.GivePart(Item.Nails, 1f, Vector3.zero) && G.Has(Item.Nails), "nails drop while you need them");
+            Check(!G.GivePart(Item.Nails, 1f, Vector3.zero), "but only one at a time");
+            G.Craft(Up("Upgrade: Spiked Bat"));
+            Check(G.S.batTier == 1 && !G.Has(Item.Nails) && Data.Name(Item.Bat) == "Spiked Bat" && Data.Weapon(Item.Bat).dmg > 16, "bat -> spiked bat, nails used up");
+            Check(!spiked.show() && Data.Recipes[Up("Upgrade: Metal Bat")].show(), "next upgrade replaces the old one in the list");
+            Check(!G.GivePart(Item.Nails, 1f, Vector3.zero), "nails stop dropping once you're past that tier");
+            string[] batRecipes = { "Upgrade: Metal Bat", "Upgrade: Fighter Axe", "Upgrade: Sword" };
+            float lastDmg = Data.Weapon(Item.Bat).dmg;
+            foreach (var rn in batRecipes)
+            {
+                var rc = Data.Recipes[Up(rn)];
+                G.S.items[(int)rc.needItem] = 1;
+                G.Craft(Up(rn));
+                foreach (var j in G.S.jobs) j.endTicks = 0;
+                Frames(2);
+                Check(Data.Weapon(Item.Bat).dmg > lastDmg, $"{rn.Substring(9)}: {Data.Name(Item.Bat)} hits harder ({Data.Weapon(Item.Bat).dmg})");
+                lastDmg = Data.Weapon(Item.Bat).dmg;
+            }
+            Check(G.S.batTier == 4 && Data.Name(Item.Bat) == "Sword", "bat line ends at the Sword");
+            G.S.items[(int)Item.Bow] = 1;
+            G.Craft(Up("Upgrade: Hunting Bow"));
+            Check(G.S.bowTier == 0, "bow needs sinew first");
+            foreach (var rn in new[] { "Upgrade: Hunting Bow", "Upgrade: Longbow" })
+            {
+                G.S.items[(int)Data.Recipes[Up(rn)].needItem] = 1;
+                G.Craft(Up(rn)); foreach (var j in G.S.jobs) j.endTicks = 0; Frames(2);
+            }
+            Check(Data.Recipes[Up("Pulley Set")].show(), "Ada can build the pulley set for the last bow upgrade");
+            G.Craft(Up("Pulley Set")); foreach (var j in G.S.jobs) j.endTicks = 0; Frames(2);
+            G.Craft(Up("Upgrade: Compound Bow")); foreach (var j in G.S.jobs) j.endTicks = 0; Frames(2);
+            Check(G.S.bowTier == 3 && Data.Name(Item.Bow) == "Compound Bow" && Data.Weapon(Item.Bow).dmg > 40, "bow line: hunting -> long -> compound");
+            G.player.SelectWeapon(Item.Bat); Frames(2);
+            Check(Priv<string>(G.player, "heldKey") == "Bat4", "the sword model is what's in your hand");
+            foreach (var p in Data.Parts) Check(!string.IsNullOrEmpty(Data.PartWhere(p)), "hint for where to find " + Data.Name(p));
+
+            // offline gathering is capped
+            DevTools.Recruit("mara"); G.world.SurvivorById("mara").Save.assigned = 0;
+            G.S.lastSaveTicks = DateTime.UtcNow.AddHours(-10).Ticks;
+            int wood0 = G.S.stored[0];
+            Invoke(G, "GiveOfflineEarnings");
+            var got = Priv<int[]>(G.hud, "offline");
+            Check(got != null && got[0] > 0 && got[0] <= 60, $"10 hours away with one worker is a small top-up ({got?[0]} wood)");
+            G.hud.win = HUD.Win.None;
+
+            // dev menu: password, lockout, story jumps
+            Check(!DevTools.TryPassword("123") && !DevTools.Unlocked, "wrong password stays locked");
+            DevTools.TryPassword("000"); DevTools.TryPassword("999");
+            Check(!DevTools.TryPassword("132"), "three wrong tries lock it for a while");
+            Time.unscaledTime += 31f;
+            Check(DevTools.TryPassword("132") && DevTools.Unlocked, "132 unlocks the dev menu");
+            G.quests.JumpTo(QuestManager.NorthPassStep);
+            Frames(5);
+            Check(G.S.quest == QuestManager.NorthPassStep, $"jumped to '{G.quests.Current.title}'");
+            Check(G.S.zonesUnlocked >= 3 && G.Built("radio") && G.Built("workshop") && G.world.SurvivorById("ada").Recruited && G.Has(Item.MetalPickaxe),
+                "jumping fills in everything before it (gates, buildings, survivors, tools)");
+            DevTools.TeleportToQuest(); Frames(5);
+            Check(Vector3.Distance(G.player.transform.position, G.world.Spot("gate3")) < 6f, "teleport to the quest marker");
+            G.quests.JumpTo(G.quests.steps.Count - 1); Frames(5);
+            Check(G.S.zonesUnlocked == 5 && G.HasFlag("boss_Heart") && G.world.SurvivorById("ilse").Recruited, "jump to the end opens the whole map");
+            int coins0 = G.S.coins; G.hud.Open(HUD.Win.Dev); DevTools.AddRes(10000); G.S.coins += 1000;
+            Check(G.S.stored[2] >= 10000 && G.S.coins == coins0 + 1000, "loot buttons add as much as you want");
+            G.player.health = G.player.maxHealth; DevTools.God = true; G.player.Damage(50); Check(G.player.health >= G.player.maxHealth, "god mode takes no damage");
+            DevTools.God = false; G.hud.win = HUD.Win.None;
+            Frames(10);
+        }
+
         // let the world run for a while in a few places (enemies, survivors, raids, weather...)
         foreach (var z in new[] { 1, 2, 3, 4, 0 })
         {
@@ -456,6 +589,29 @@ public static class Program
         Snap("w_city", st.transform.position + st.transform.TransformDirection(new Vector3(0.5f, 0, -0.6f)));
         var hut = WalkIn.All.First(w => w.id == "hut");
         Snap("w_frozen", hut.transform.position);
+
+        if (dumpDir != null)
+        {
+            // every weapon tier lined up, for a look in the 3D preview
+            var shelf = Art.Node("WeaponShelf", G.world.Root, new Vector3(300, 0, 30));
+            Art.P(PrimitiveType.Cube, shelf, new Vector3(0, -0.05f, 0.4f), new Vector3(6f, 0.1f, 3.2f), Art.Hex("#cdb99a"));
+            for (int t = 0; t < 5; t++)
+            {
+                G.S.batTier = t;
+                var h = Art.Node("bat" + t, shelf, new Vector3(-2.4f + t * 1.2f, 0.05f, 1.2f));
+                h.localEulerAngles = new Vector3(-90, 0, 0);
+                Models.Held(h, Item.Bat, false, false, 0);
+            }
+            for (int t = 0; t < 4; t++)
+            {
+                G.S.bowTier = t;
+                var h = Art.Node("bow" + t, shelf, new Vector3(-2.1f + t * 1.4f, 0.65f, -0.3f));
+                h.localEulerAngles = new Vector3(0, 90, 0);
+                Models.Held(h, Item.Bow, false, false, 0);
+            }
+            G.player.Teleport(new Vector3(300, 0, 22));
+            DumpNear(G.world.Root, G.player.transform, new Vector3(300, 0, 30), 6f, System.IO.Path.Combine(dumpDir, "w_weapons.json"));
+        }
 
         GuiPass(G);
 

@@ -182,7 +182,7 @@ public class Enemy : MonoBehaviour
         {
             dashT -= dt;
             vel = dashDir * spd * 3.4f;
-            if (dist < Reach + 0.4f && attackCd <= 0) { p.Damage(dmg * 1.4f); attackCd = 1f; G.cam.Shake(0.3f); }
+            if (dist < Reach + 0.4f && attackCd <= 0 && !Obstacles.Blocked(transform.position, p.transform.position)) { p.Damage(dmg * 1.4f); attackCd = 1f; G.cam.Shake(0.3f); }
         }
         else if (windup > 0)
         {
@@ -191,14 +191,14 @@ public class Enemy : MonoBehaviour
             {
                 punch = 1f;
                 attackCd = boss ? 0.9f : 1.15f;
-                if (dist <= Reach + 0.6f) p.Damage(dmg);
+                if (dist <= Reach + 0.6f && !Obstacles.Blocked(transform.position, p.transform.position)) p.Damage(dmg);
                 else Sfx.Play(Sfx.Swing, 0.3f);
             }
         }
         else if (chase)
         {
             if (boss && specialCd <= 0) StartSpecial(to, dist);
-            else if (dist > Reach) vel = to.normalized * spd;
+            else if (dist > Reach || Obstacles.Blocked(transform.position, p.transform.position)) vel = to.normalized * spd; // a wall in the way: go around
             else if (attackCd <= 0) windup = boss ? 0.45f : 0.38f;
         }
         else if (raid)
@@ -351,7 +351,7 @@ public class Enemy : MonoBehaviour
             G.cam.Shake(0.5f);
             Sfx.Play(Sfx.Build, 0.8f);
             Fx.Burst(transform.position + Vector3.up * 0.2f, kind == EnemyKind.CrystalBrute ? Models.Crystal : new Color(0.6f, 0.5f, 0.4f), 26, 6f);
-            if (dist < slamR) G.player.Damage(dmg * 1.4f);
+            if (dist < slamR && !Obstacles.Blocked(transform.position, G.player.transform.position)) G.player.Damage(dmg * 1.4f);
             punch = 1f;
         }
         else if (pending == 2)
@@ -467,6 +467,7 @@ public class Enemy : MonoBehaviour
         {
             case EnemyKind.Wolf:
             case EnemyKind.FrostWolf:
+                if (kind == EnemyKind.Wolf) G.GivePart(Item.Sinew, 0.12f, transform.position);
                 G.S.items[(int)Item.RawMeat]++;
                 G.AddCarried(Res.Fiber, 1, false);
                 G.hud.Popup(transform.position, "+1 Raw Meat", new Color(1f, 0.6f, 0.55f));
@@ -477,11 +478,13 @@ public class Enemy : MonoBehaviour
                 G.hud.Popup(transform.position, "+2 Raw Meat", new Color(1f, 0.6f, 0.55f));
                 break;
             case EnemyKind.Raider:
-                if (r < 0.5f) { G.S.items[(int)Item.CannedFood]++; G.Toast("Raider dropped Canned Food"); }
+                if (G.GivePart(Item.SteelPipe, 0.06f, transform.position) || G.GivePart(Item.AxeHead, 0.04f, transform.position)) { }
+                else if (r < 0.5f) { G.S.items[(int)Item.CannedFood]++; G.Toast("Raider dropped Canned Food"); }
                 else if (r < 0.75f) { G.S.items[(int)Item.Bullet] += 3; G.Toast("Raider dropped 3 Bullets"); }
                 G.AddCarried(Res.Scrap, 2, false);
                 break;
             case EnemyKind.Crawler:
+                if (zone >= 4) G.GivePart(Item.SwordBlade, 0.03f, transform.position);
                 if (r < 0.3f) { G.AddCarried(Res.Crystal, 1, false); G.hud.Popup(transform.position, "+1 Crystal", Data.ResColors[4]); }
                 break;
             case EnemyKind.Mutant:
@@ -493,9 +496,12 @@ public class Enemy : MonoBehaviour
         {
             if (!string.IsNullOrEmpty(bossFlag)) G.SetFlag(bossFlag);
             G.SetFlag("boss_" + kind);
-            G.S.coins += 50;
+            G.S.coins += 15;
             G.AddStored(Res.Crystal, kind == EnemyKind.AlphaWolf ? 2 : 5);
-            G.Toast($"{Data.Enemy(kind).name} defeated! +50 gold, crystal sent to camp");
+            if (kind == EnemyKind.AlphaWolf) G.GivePart(Item.Sinew, 1f, transform.position);
+            if (kind == EnemyKind.RaiderBoss) G.GivePart(Item.SteelPipe, 1f, transform.position);
+            if (kind == EnemyKind.FrostStalker) G.GivePart(Item.SwordBlade, 1f, transform.position);
+            G.Toast($"{Data.Enemy(kind).name} defeated! +15 gold, crystal sent to camp");
             Sfx.Play(Sfx.Quest, 0.9f);
             G.cam.Shake(0.6f);
             Fx.Burst(transform.position + Vector3.up * 1.5f, Models.GoldC, 40, 8f);
@@ -588,6 +594,7 @@ public class Projectile : MonoBehaviour
         if (GameManager.I.Blocked) return;
         float step = speed * Time.deltaTime;
         Vector3 a = transform.position, b = a + dir * step;
+        if (Obstacles.Blocked(a, b)) { Destroy(gameObject); return; } // walls stop arrows and bullets
         foreach (var e in Enemy.All)
         {
             Vector3 ep = e.transform.position + Vector3.up * 0.7f;
@@ -633,6 +640,7 @@ public class EnemyProjectile : MonoBehaviour
         var g = GameManager.I;
         if (g.Blocked) return;
         float step = speed * Time.deltaTime;
+        if (Obstacles.Blocked(transform.position, transform.position + dir * step)) { Destroy(gameObject); return; }
         transform.position += dir * step;
         transform.Rotate(0, 0, 400 * Time.deltaTime);
         var pp = g.player.transform.position + Vector3.up * 0.8f;

@@ -28,37 +28,37 @@ public class Achievements : MonoBehaviour
     void Awake()
     {
         var S = G.S;
-        A("first_wood", "Timber!", "Gather your first wood", 5, () => S.gathered[0] >= 1);
-        A("gather_500", "Busy Hands", "Gather 500 resources", 25, () => S.Stat("gather") >= 500);
-        A("gather_5000", "Industrious", "Gather 5,000 resources", 100, () => S.Stat("gather") >= 5000);
-        A("all_res", "Collector", "Discover every resource", 30, () => Array.TrueForAll(S.discovered, d => d));
-        A("first_craft", "Tinkerer", "Craft your first item", 10, () => S.Stat("crafted") >= 1);
-        A("craft_50", "Master Crafter", "Craft 50 items", 60, () => S.Stat("crafted") >= 50);
-        A("cook_10", "Camp Chef", "Cook 10 meals", 30, () => S.Stat("cooked") >= 10);
-        A("kills_50", "Monster Hunter", "Defeat 50 enemies", 40, () => S.Stat("kills") >= 50);
-        A("mutants_25", "Crystal Breaker", "Defeat 25 crystal creatures", 40, () => S.Stat("mutantKills") >= 25);
-        A("boss_alpha", "Top Dog", "Defeat the Alpha Wolf", 50, () => G.HasFlag("boss_AlphaWolf"));
-        A("boss_brick", "Brick by Brick", "Defeat Brick, the raider boss", 50, () => G.HasFlag("boss_RaiderBoss"));
-        A("boss_brute", "Shatterer", "Defeat the Crystal Brute", 50, () => G.HasFlag("boss_CrystalBrute"));
-        A("boss_stalker", "Cold Blooded", "Defeat the Frost Stalker", 50, () => G.HasFlag("boss_FrostStalker"));
-        A("boss_heart", "Heartbreaker", "Destroy the Crystal Heart", 150, () => G.HasFlag("boss_Heart"));
-        A("raid_1", "Hold the Line", "Survive a raid", 30, () => S.Stat("raids") >= 1);
-        A("flawless_3", "Not One Crumb", "Repel 3 raids without losing anything", 80, () => S.Stat("flawless") >= 3);
-        A("architect", "Architect", "Rebuild every building at camp", 80, () =>
+        A("first_wood", "Timber!", "Gather your first wood", 2, () => S.gathered[0] >= 1);
+        A("gather_500", "Busy Hands", "Gather 500 resources", 6, () => S.Stat("gather") >= 500);
+        A("gather_5000", "Industrious", "Gather 5,000 resources", 25, () => S.Stat("gather") >= 5000);
+        A("all_res", "Collector", "Discover every resource", 8, () => Array.TrueForAll(S.discovered, d => d));
+        A("first_craft", "Tinkerer", "Craft your first item", 2, () => S.Stat("crafted") >= 1);
+        A("craft_50", "Master Crafter", "Craft 50 items", 15, () => S.Stat("crafted") >= 50);
+        A("cook_10", "Camp Chef", "Cook 10 meals", 8, () => S.Stat("cooked") >= 10);
+        A("kills_50", "Monster Hunter", "Defeat 50 enemies", 10, () => S.Stat("kills") >= 50);
+        A("mutants_25", "Crystal Breaker", "Defeat 25 crystal creatures", 10, () => S.Stat("mutantKills") >= 25);
+        A("boss_alpha", "Top Dog", "Defeat the Alpha Wolf", 12, () => G.HasFlag("boss_AlphaWolf"));
+        A("boss_brick", "Brick by Brick", "Defeat Brick, the raider boss", 12, () => G.HasFlag("boss_RaiderBoss"));
+        A("boss_brute", "Shatterer", "Defeat the Crystal Brute", 12, () => G.HasFlag("boss_CrystalBrute"));
+        A("boss_stalker", "Cold Blooded", "Defeat the Frost Stalker", 12, () => G.HasFlag("boss_FrostStalker"));
+        A("boss_heart", "Heartbreaker", "Destroy the Crystal Heart", 38, () => G.HasFlag("boss_Heart"));
+        A("raid_1", "Hold the Line", "Survive a raid", 8, () => S.Stat("raids") >= 1);
+        A("flawless_3", "Not One Crumb", "Repel 3 raids without losing anything", 20, () => S.Stat("flawless") >= 3);
+        A("architect", "Architect", "Rebuild every building at camp", 20, () =>
             G.Built("workbench") && G.Built("house1") && G.Built("house2") && G.Built("gunsmith") && G.Built("workshop") && G.Built("radio") && G.Built("lab"));
-        A("master_builder", "Master Builder", "Get the Workbench and Stash to level 3", 60, () => G.BLevel("workbench") >= 3 && G.BLevel("stash") >= 3);
-        A("full_house", "Full House", "Recruit every survivor", 80, () => S.Stat("recruited") >= 6);
-        A("robots_3", "Robot Army", "Build 3 robots", 60, () => S.robots >= 3);
-        A("explorer", "Explorer", "Open the way to every zone", 50, () => S.zonesUnlocked >= World.ZoneCount);
-        A("archivist", "Archivist", "Read all 5 research notes", 40, () => G.HasFlag("note1") && G.HasFlag("note2") && G.HasFlag("note3") && G.HasFlag("note4") && G.HasFlag("note5"));
-        A("decorator", "Decorator", "Place 10 decorations or defenses", 30, () => S.Stat("decor") >= 10);
-        A("regular", "Regular", "Log in 7 days in a row", 50, () => S.streak >= 7);
-        A("good_neighbor", "Good Neighbor", "Finish every side quest", 80, () => G.sideQuests != null && G.sideQuests.DoneCount >= G.sideQuests.all.Count);
+        A("master_builder", "Master Builder", "Get the Workbench and Stash to level 3", 15, () => G.BLevel("workbench") >= 3 && G.BLevel("stash") >= 3);
+        A("full_house", "Full House", "Recruit every survivor", 20, () => S.Stat("recruited") >= 6);
+        A("robots_3", "Robot Army", "Build 3 robots", 15, () => S.robots >= 3);
+        A("explorer", "Explorer", "Open the way to every zone", 12, () => S.zonesUnlocked >= World.ZoneCount);
+        A("archivist", "Archivist", "Read all 5 research notes", 10, () => G.HasFlag("note1") && G.HasFlag("note2") && G.HasFlag("note3") && G.HasFlag("note4") && G.HasFlag("note5"));
+        A("decorator", "Decorator", "Place 10 decorations or defenses", 8, () => S.Stat("decor") >= 10);
+        A("regular", "Regular", "Log in 7 days in a row", 12, () => S.streak >= 7);
+        A("good_neighbor", "Good Neighbor", "Finish every side quest", 20, () => G.sideQuests != null && G.sideQuests.DoneCount >= G.sideQuests.all.Count);
         A("rich", "Treasure Hoard", "Have 1,000 gold at once", 0, () => S.coins >= 1000);
-        A("savior", "Savior", "Finish the story", 200, () => G.HasFlag("ending"));
-        A("scavenger", "Scavenger", "Search 30 cupboards, fridges and shelves", 40, () => S.Stat("searched") >= 30);
-        A("dear_diary", "Dear Diary", "Find all 6 pages of Ellie's diary", 60, () => S.Stat("pages") >= Diary.Pages.Length);
-        A("picked_clean", "Picked Clean", "Search every building top to bottom", 100, () =>
+        A("savior", "Savior", "Finish the story", 50, () => G.HasFlag("ending"));
+        A("scavenger", "Scavenger", "Search 30 cupboards, fridges and shelves", 10, () => S.Stat("searched") >= 30);
+        A("dear_diary", "Dear Diary", "Find all 6 pages of Ellie's diary", 15, () => S.Stat("pages") >= Diary.Pages.Length);
+        A("picked_clean", "Picked Clean", "Search every building top to bottom", 25, () =>
         {
             int n = 0;
             foreach (var w in WalkIn.All) { if (w.spots.Count == 0) continue; n++; if (w.Left > 0) return false; }

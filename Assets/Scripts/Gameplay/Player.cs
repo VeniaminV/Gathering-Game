@@ -18,6 +18,13 @@ public class Player : MonoBehaviour
     Vector3 vel, lead, lastMouse;
     readonly Gait gait = new Gait();
 
+    // sprint: Shift on PC, push the joystick past its ring on phones. Stamina runs out, then recovers.
+    public const float SprintMult = 1.6f, SprintTime = 3.5f, RecoverTime = 4.5f;
+    public float stamina = 1f;
+    public bool Sprinting { get; private set; }
+    float staminaDelay;
+    bool winded;
+
     GameManager G => GameManager.I;
     public Item Weapon => (Item)G.S.weapon;
 
@@ -59,8 +66,9 @@ public class Player : MonoBehaviour
         Vector2 mv = blocked ? Vector2.zero : GameInput.Move;
         Vector3 move = new Vector3(mv.x, 0, mv.y);
         if (move.sqrMagnitude > 1f) move = move.normalized;
+        UpdateSprint(move, blocked, dt);
         // ease into and out of running instead of snapping to full speed
-        Vector3 want = move * speed;
+        Vector3 want = move * speed * (Sprinting ? SprintMult : 1f);
         float accel = want.sqrMagnitude >= vel.sqrMagnitude ? 38f : 26f;
         vel = Vector3.MoveTowards(vel, want, accel * dt);
         vy = cc.isGrounded ? -1f : vy - 20f * dt;
@@ -91,6 +99,20 @@ public class Player : MonoBehaviour
         }
 
         Animate(move, dt);
+    }
+
+    void UpdateSprint(Vector3 move, bool blocked, float dt)
+    {
+        bool want = !blocked && GameInput.SprintHeld && move.sqrMagnitude > 0.25f && !gathering;
+        if (stamina <= 0f) winded = true;              // ran out: have to catch your breath first
+        if (winded && stamina > 0.35f) winded = false;
+        Sprinting = want && !winded && stamina > 0f;
+        if (Sprinting)
+        {
+            if (!DevTools.God) stamina = Mathf.Max(0f, stamina - dt / SprintTime);
+            staminaDelay = 0.8f;
+        }
+        else if ((staminaDelay -= dt) <= 0f) stamina = Mathf.Min(1f, stamina + dt / RecoverTime);
     }
 
     void UpdateAim(Vector3 move, bool blocked)
@@ -125,7 +147,7 @@ public class Player : MonoBehaviour
             if (!n.Active) continue;
             Vector3 d = n.transform.position - p; d.y = 0;
             float m = d.magnitude;
-            if (m < n.radius + 1.3f && m < best) { best = m; focusNode = n; }
+            if (m < n.radius + 1.3f && m < best && !Obstacles.Blocked(p, n.transform.position)) { best = m; focusNode = n; }
         }
         focusInteract = null;
         best = float.MaxValue;
@@ -140,13 +162,16 @@ public class Player : MonoBehaviour
 
     float GatherSpeed(ResourceNode n)
     {
-        float tool = 1.5f;
+        // hits per second-ish: by hand is slow, tools help but don't make it instant
+        float tool = 1.2f;
         if (!n.berries)
         {
-            if (n.res == Res.Wood) tool = new[] { 1f, 1.8f, 3f }[G.AxeTier];
-            else if (n.res != Res.Fiber) tool = new[] { 1f, 1.8f, 3f }[G.PickTier];
+            if (n.res == Res.Wood) tool = new[] { 0.7f, 1.25f, 1.75f }[G.AxeTier];
+            else if (n.res == Res.Crystal) tool = 0.8f;
+            else if (n.res != Res.Fiber) tool = new[] { 0.55f, 1.15f, 1.65f }[G.PickTier];
+            else tool = 1.0f;
         }
-        return tool * (1f + 0.1f * (G.Level(n.res) - 1));
+        return tool * (1f + 0.04f * (G.Level(n.res) - 1));
     }
 
     void Gather(float dt)
@@ -159,7 +184,7 @@ public class Player : MonoBehaviour
 
         gatherTimer -= dt * GatherSpeed(focusNode);
         if (gatherTimer > 0) return;
-        gatherTimer = 0.6f;
+        gatherTimer = 1.15f;
         swing = 1f;
 
         if (!focusNode.berries && !G.AddCarried(focusNode.res, 1))
@@ -177,6 +202,7 @@ public class Player : MonoBehaviour
             G.hud.Popup(transform.position, "+1 Berries", new Color(1f, 0.4f, 0.45f));
         }
         else G.hud.Popup(transform.position, "+1 " + Data.ResNames[(int)focusNode.res], Data.ResColors[(int)focusNode.res]);
+        if (focusNode.res == Res.Wood && !focusNode.berries && focusNode.zone == 1) G.GivePart(Item.YewStave, 0.02f, transform.position);
         focusNode.Hit();
     }
 
@@ -202,7 +228,7 @@ public class Player : MonoBehaviour
             if (i >= Enemy.All.Count) continue;
             var e = Enemy.All[i];
             Vector3 d = e.transform.position - c0; d.y = 0;
-            if (d.magnitude <= w.range * 0.6f + e.radius) { e.Damage(w.dmg, true, w.crystal); hitAny = true; }
+            if (d.magnitude <= w.range * 0.6f + e.radius && !Obstacles.Blocked(transform.position, e.transform.position)) { e.Damage(w.dmg, true, w.crystal); hitAny = true; }
         }
         if (!hitAny) Sfx.Play(Sfx.Swing, 0.35f);
     }
@@ -243,7 +269,7 @@ public class Player : MonoBehaviour
 
     public void Damage(float dmg)
     {
-        if (dead || G.Blocked) return;
+        if (dead || G.Blocked || DevTools.God) return;
         health -= dmg;
         hurtT = 1f;
         G.cam.Shake(Settings.Shake ? 0.15f : 0f);
@@ -329,7 +355,7 @@ public class Player : MonoBehaviour
         prevYaw = yaw;
         bank = Mathf.Lerp(bank, Mathf.Clamp(-yawRate * 0.025f, -12f, 12f) * walk, 1f - Mathf.Exp(-8f * dt));
         float strike = swing > 0 ? Mathf.Sin((1f - swing) * Mathf.PI) * 10f : 0f;
-        lean = Mathf.Lerp(lean, walk * 9f, 1f - Mathf.Exp(-8f * dt));
+        lean = Mathf.Lerp(lean, walk * (Sprinting ? 16f : 9f), 1f - Mathf.Exp(-8f * dt));
         float idleSway = Mathf.Sin(animT * 1.3f) * 1.2f * (1f - walk);
         float roll = bank + gait.Sway * 3f + idleSway;
         rig.root.rotation = Quaternion.Euler(0, yaw, 0) * Quaternion.Euler(lean + strike - hurtT * 14f - recoil * 6f, 0, roll);
@@ -362,13 +388,13 @@ public class Player : MonoBehaviour
         rig.root.localPosition = new Vector3(0, gait.Bob * 0.08f, 0);
 
         // soft dust puffs on footfalls when running
-        if (gait.stepped && walk > 0.7f && Random.value < 0.6f)
+        if (gait.stepped && walk > 0.7f && (Sprinting || Random.value < 0.6f))
             Fx.Burst(transform.position + Vector3.up * 0.05f - fwd * 0.2f, new Color(0.78f, 0.7f, 0.56f), 2, 0.7f);
 
         // what's in our hand
         bool axe = gathering && focusNode != null && !focusNode.berries && focusNode.res == Res.Wood && G.AxeTier > 0;
         bool pick = gathering && focusNode != null && !focusNode.berries && focusNode.res != Res.Wood && focusNode.res != Res.Fiber && G.PickTier > 0;
-        string key = axe ? "axe" + G.AxeTier : pick ? "pick" + G.PickTier : gathering ? "none" : Weapon.ToString();
+        string key = axe ? "axe" + G.AxeTier : pick ? "pick" + G.PickTier : gathering ? "none" : Weapon.ToString() + (Weapon == Item.Bat ? Data.BatTier : Weapon == Item.Bow ? Data.BowTier : 0);
         if (key != heldKey)
         {
             heldKey = key;

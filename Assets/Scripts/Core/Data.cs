@@ -12,7 +12,8 @@ public enum Item
     Bat, Bow, Pistol, CrystalBlade,
     Arrow, Bullet,
     Berries, CannedFood, Bandage, Medkit,
-    RawMeat, CookedMeat, Stew, CrystalRifle, CrystalCell, CrystalLantern, Tonic
+    RawMeat, CookedMeat, Stew, CrystalRifle, CrystalCell, CrystalLantern, Tonic,
+    Nails, SteelPipe, AxeHead, SwordBlade, Sinew, YewStave, PulleySet // weapon upgrade parts
 }
 
 public enum StationType { Workbench, Gunsmith, Workshop, Campfire, Lab }
@@ -78,17 +79,60 @@ public static class Data
     };
 
     // units per minute a worker brings in; valuable stuff comes in slower
-    public static readonly float[] WorkerRate = { 6f, 4f, 3f, 6f, 1f };
+    public static readonly float[] WorkerRate = { 3f, 2f, 1.5f, 3f, 0.5f }; // per minute
 
     public static readonly int ItemCount = Enum.GetValues(typeof(Item)).Length;
     public static readonly Item[] Weapons = { Item.None, Item.Bat, Item.Bow, Item.Pistol, Item.CrystalBlade, Item.CrystalRifle };
     public static readonly Item[] Heals = { Item.Berries, Item.CannedFood, Item.CookedMeat, Item.Bandage, Item.Stew, Item.Medkit, Item.Tonic };
+
+    // weapon upgrade lines --------------------------------------------------
+    public static readonly string[] BatTiers = { "Bat", "Spiked Bat", "Metal Bat", "Fighter Axe", "Sword" };
+    public static readonly string[] BowTiers = { "Bow", "Hunting Bow", "Longbow", "Compound Bow" };
+    public static readonly Item[] BatParts = { Item.Nails, Item.SteelPipe, Item.AxeHead, Item.SwordBlade };  // part needed to go from tier n to n+1
+    public static readonly Item[] BowParts = { Item.Sinew, Item.YewStave, Item.PulleySet };
+    public static readonly Item[] Parts = { Item.Nails, Item.SteelPipe, Item.AxeHead, Item.SwordBlade, Item.Sinew, Item.YewStave, Item.PulleySet };
+    static SaveData Save => GameManager.I != null ? GameManager.I.S : null;
+    public static int BatTier => Save != null ? Mathf.Clamp(Save.batTier, 0, BatTiers.Length - 1) : 0;
+    public static int BowTier => Save != null ? Mathf.Clamp(Save.bowTier, 0, BowTiers.Length - 1) : 0;
+
+    // a part is only useful (and only drops) while you still need it for a later upgrade
+    public static bool PartNeeded(Item part)
+    {
+        int bi = Array.IndexOf(BatParts, part), wi = Array.IndexOf(BowParts, part);
+        if (bi >= 0) return BatTier <= bi;
+        if (wi >= 0) return BowTier <= wi;
+        return false;
+    }
+
+    public static string PartWhere(Item part)
+    {
+        switch (part)
+        {
+            case Item.Nails: return "toolboxes and desks (the ranger's cabin has some for sure), supply crates";
+            case Item.SteelPipe: return "Brick, the raider boss, carries one. Raiders sometimes drop them";
+            case Item.AxeHead: return "the hunter's cabin, lockers, sometimes raiders";
+            case Item.SwordBlade: return "the Frost Stalker guards one. Crystal creatures in the Hollow may drop one";
+            case Item.Sinew: return "the Alpha Wolf, and sometimes regular wolves";
+            case Item.YewStave: return "chopping trees in the Whispering Forest, or the hunter's toolbox";
+            case Item.PulleySet: return "Ada can build one at the Workshop (level 2)";
+        }
+        return "";
+    }
 
     public static string Name(Item i)
     {
         switch (i)
         {
             case Item.None: return "Fists";
+            case Item.Bat: return BatTiers[BatTier];
+            case Item.Bow: return BowTiers[BowTier];
+            case Item.Nails: return "Box of Nails";
+            case Item.SteelPipe: return "Steel Pipe";
+            case Item.AxeHead: return "Axe Head";
+            case Item.SwordBlade: return "Old Sword Blade";
+            case Item.Sinew: return "Wolf Sinew";
+            case Item.YewStave: return "Yew Stave";
+            case Item.PulleySet: return "Pulley Set";
             case Item.StoneAxe: return "Stone Axe";
             case Item.StonePickaxe: return "Stone Pickaxe";
             case Item.MetalAxe: return "Metal Axe";
@@ -127,8 +171,23 @@ public static class Data
     {
         switch (i)
         {
-            case Item.Bat: return new WeaponInfo { dmg = 16, range = 2.1f, rate = 0.55f };
-            case Item.Bow: return new WeaponInfo { dmg = 22, range = 18, rate = 0.8f, ranged = true, ammo = Item.Arrow, projSpeed = 22 };
+            case Item.Bat:
+                switch (BatTier)
+                {
+                    case 1: return new WeaponInfo { dmg = 21, range = 2.1f, rate = 0.55f };
+                    case 2: return new WeaponInfo { dmg = 27, range = 2.2f, rate = 0.5f };
+                    case 3: return new WeaponInfo { dmg = 36, range = 2.4f, rate = 0.65f }; // heavy and slow
+                    case 4: return new WeaponInfo { dmg = 44, range = 2.6f, rate = 0.42f }; // quick and sharp
+                }
+                return new WeaponInfo { dmg = 16, range = 2.1f, rate = 0.55f };
+            case Item.Bow:
+                switch (BowTier)
+                {
+                    case 1: return new WeaponInfo { dmg = 28, range = 20, rate = 0.75f, ranged = true, ammo = Item.Arrow, projSpeed = 25 };
+                    case 2: return new WeaponInfo { dmg = 36, range = 25, rate = 0.85f, ranged = true, ammo = Item.Arrow, projSpeed = 29 };
+                    case 3: return new WeaponInfo { dmg = 44, range = 27, rate = 0.6f, ranged = true, ammo = Item.Arrow, projSpeed = 34 };
+                }
+                return new WeaponInfo { dmg = 22, range = 18, rate = 0.8f, ranged = true, ammo = Item.Arrow, projSpeed = 22 };
             case Item.Pistol: return new WeaponInfo { dmg = 28, range = 22, rate = 0.35f, ranged = true, ammo = Item.Bullet, projSpeed = 40 };
             case Item.CrystalBlade: return new WeaponInfo { dmg = 45, range = 2.5f, rate = 0.5f, crystal = true };
             case Item.CrystalRifle: return new WeaponInfo { dmg = 42, range = 26, rate = 0.45f, ranged = true, ammo = Item.CrystalCell, projSpeed = 45, crystal = true };
@@ -178,7 +237,7 @@ public static class Data
             upCost = new[] { C(wood: 30, stone: 20, scrap: 5, fiber: 10) }, effects = new[] { "2 beds", "3 beds" } } },
         { "stash", new BuildingDef { id = "stash", title = "Stash", maxLevel = 3,
             upCost = new[] { C(wood: 20, stone: 10, scrap: 10), C(wood: 40, stone: 30, scrap: 30) },
-            effects = new[] { "Stores everything you bring home", "+2h offline gathering", "+4h offline gathering, auto-deposit from further away" } } },
+            effects = new[] { "Stores everything you bring home", "+1h offline gathering", "+2h offline gathering, auto-deposit from further away" } } },
         { "gunsmith", new BuildingDef { id = "gunsmith", title = "Gunsmith Stand", maxLevel = 2, station = StationType.Gunsmith,
             upCost = new[] { C(wood: 10, stone: 10, scrap: 30) }, effects = new[] { "Arrows, bullets, trading", "Pistol, ammo crafts give 50% more" } } },
         { "workshop", new BuildingDef { id = "workshop", title = "Workshop", maxLevel = 2, station = StationType.Workshop,
@@ -273,5 +332,33 @@ public static class Data
             desc = "42 damage, long range, uses crystal cells" },
         new Recipe { name = "Crystal Cells x10", item = Item.CrystalCell, count = 10, cost = C(scrap: 4, crystal: 3), station = StationType.Lab },
         new Recipe { name = "Crystal Tonic", item = Item.Tonic, cost = C(fiber: 6, crystal: 4), station = StationType.Lab, time = 10, desc = "Fully heals you" },
+
+        // weapon upgrades (24+): each needs a special part. Only the next step of each line shows up.
+        new Recipe { name = "Upgrade: Spiked Bat", cost = C(wood: 4, scrap: 8), needItem = Item.Nails, needCount = 1, single = true,
+            desc = "Hammer nails into your bat. 21 damage", show = () => Has(Item.Bat) && BatTier == 0, onCraft = () => Up(true) },
+        new Recipe { name = "Upgrade: Metal Bat", cost = C(stone: 6, scrap: 15), needItem = Item.SteelPipe, needCount = 1, single = true, minLevel = 2, time = 15,
+            desc = "Steel pipe, taped grip. 27 damage", show = () => Has(Item.Bat) && BatTier == 1, onCraft = () => Up(true) },
+        new Recipe { name = "Upgrade: Fighter Axe", cost = C(wood: 10, scrap: 20), needItem = Item.AxeHead, needCount = 1, single = true, minLevel = 2, time = 25,
+            desc = "Heavy hits. 36 damage, a bit slower", show = () => Has(Item.Bat) && BatTier == 2, onCraft = () => Up(true) },
+        new Recipe { name = "Upgrade: Sword", cost = C(scrap: 25, crystal: 3), needItem = Item.SwordBlade, needCount = 1, single = true, minLevel = 3, time = 40,
+            desc = "Fast and sharp. 44 damage", show = () => Has(Item.Bat) && BatTier == 3, onCraft = () => Up(true) },
+        new Recipe { name = "Upgrade: Hunting Bow", cost = C(wood: 10, fiber: 6), needItem = Item.Sinew, needCount = 1, single = true, station = StationType.Gunsmith,
+            desc = "Tighter string. 28 damage, longer range", show = () => Has(Item.Bow) && BowTier == 0, onCraft = () => Up(false) },
+        new Recipe { name = "Upgrade: Longbow", cost = C(wood: 16, fiber: 8), needItem = Item.YewStave, needCount = 1, single = true, station = StationType.Gunsmith, minLevel = 2, time = 20,
+            desc = "Big yew bow. 36 damage, shoots far", show = () => Has(Item.Bow) && BowTier == 1, onCraft = () => Up(false) },
+        new Recipe { name = "Upgrade: Compound Bow", cost = C(fiber: 10, scrap: 20), needItem = Item.PulleySet, needCount = 1, single = true, station = StationType.Gunsmith, minLevel = 2, time = 30,
+            desc = "Pulleys and cables. 44 damage, quick shots", show = () => Has(Item.Bow) && BowTier == 2, onCraft = () => Up(false) },
+        new Recipe { name = "Pulley Set", item = Item.PulleySet, cost = C(scrap: 15, crystal: 2), station = StationType.Workshop, minLevel = 2, time = 20, single = true,
+            desc = "Part for the Compound Bow", show = () => Has(Item.Bow) && BowTier == 2 && !Has(Item.PulleySet) },
     };
+
+    static bool Has(Item i) => GameManager.I != null && GameManager.I.Has(i);
+
+    static void Up(bool bat)
+    {
+        var S = GameManager.I.S;
+        if (bat) S.batTier++; else S.bowTier++;
+        S.AddStat("weaponUps");
+        GameManager.I.Toast((bat ? BatTiers[BatTier] : BowTiers[BowTier]) + " ready! Your weapon got stronger.");
+    }
 }

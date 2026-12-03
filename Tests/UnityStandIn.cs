@@ -507,12 +507,13 @@ namespace UnityEngine
             return true;
         }
     }
-    public enum KeyCode { None, J, T, Alpha6, C, R, H, Backspace, Tab, Return, Escape, Space, Alpha1, Alpha2, Alpha3, Alpha4, Alpha5, A, B, D, E, F, G, I, M, Q, S, W, UpArrow, DownArrow, RightArrow, LeftArrow, F1 }
+    public enum KeyCode { None, Alpha0, Alpha7, Alpha8, Alpha9, LeftShift, RightShift, F9, J, T, Alpha6, C, R, H, Backspace, Tab, Return, Escape, Space, Alpha1, Alpha2, Alpha3, Alpha4, Alpha5, A, B, D, E, F, G, I, M, Q, S, W, UpArrow, DownArrow, RightArrow, LeftArrow, F1 }
     public enum TouchPhase { Began, Moved, Stationary, Ended, Canceled }
     public struct Touch { public int fingerId; public Vector2 position; public TouchPhase phase; }
     public static class Input
     {
-        public static bool GetKey(KeyCode k) => false; public static bool GetKeyDown(KeyCode k) => false;
+        public static readonly System.Collections.Generic.HashSet<KeyCode> held = new System.Collections.Generic.HashSet<KeyCode>(), pressed = new System.Collections.Generic.HashSet<KeyCode>();
+        public static bool GetKey(KeyCode k) => held.Contains(k) || pressed.Contains(k); public static bool GetKeyDown(KeyCode k) => pressed.Contains(k);
         public static bool GetMouseButton(int b) => false; public static bool GetMouseButtonDown(int b) => false; public static bool GetMouseButtonUp(int b) => false;
         public static Vector3 mousePosition; public static Vector2 mouseScrollDelta; public static int touchCount; public static Touch GetTouch(int i) => default;
     }
@@ -534,7 +535,7 @@ namespace UnityEngine
     public class GUIStyle
     {
         public GUIStyle() { } public GUIStyle(GUIStyle o) { }
-        public GUIStyleState normal = new GUIStyleState(), hover, active; public RectOffset border, padding; public int fontSize; public bool wordWrap, richText; public FontStyle fontStyle; public TextAnchor alignment; public Font font; public TextClipping clipping;
+        public GUIStyleState normal = new GUIStyleState(), hover = new GUIStyleState(), active = new GUIStyleState(), focused = new GUIStyleState(), onNormal = new GUIStyleState(), onHover = new GUIStyleState(); public RectOffset border, padding; public int fontSize; public bool wordWrap, richText; public FontStyle fontStyle; public TextAnchor alignment; public Font font; public TextClipping clipping;
         public static GUIStyle none;
     }
     public class GUISkin { public GUIStyle box, label, button; }
@@ -575,7 +576,7 @@ namespace UnityEngine.Rendering
 
 namespace UnityEngine.InputSystem
 {
-    public enum Key { None, J, T, Digit6, C, R, H, Space, Enter, Tab, Escape, A, B, D, E, F, G, I, M, Q, S, W, Digit1, Digit2, Digit3, Digit4, Digit5, UpArrow, DownArrow, LeftArrow, RightArrow, F1 }
+    public enum Key { None, Digit0, Digit7, Digit8, Digit9, LeftShift, RightShift, Backspace, F9, J, T, Digit6, C, R, H, Space, Enter, Tab, Escape, A, B, D, E, F, G, I, M, Q, S, W, Digit1, Digit2, Digit3, Digit4, Digit5, UpArrow, DownArrow, LeftArrow, RightArrow, F1 }
     public class ButtonControl { public bool isPressed, wasPressedThisFrame, wasReleasedThisFrame; }
     public class KeyControl : ButtonControl { }
     public class Keyboard { public static Keyboard current; public KeyControl this[Key k] => null; }

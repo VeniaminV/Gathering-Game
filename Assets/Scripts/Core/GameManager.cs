@@ -6,7 +6,7 @@ using UnityEngine;
 public class GameManager : MonoBehaviour
 {
     public static GameManager I;
-    public const string Version = "0.6 (Dec 2 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
+    public const string Version = "0.7 (Dec 2 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
 
     public SaveData S;
     public Player player;
@@ -368,8 +368,8 @@ public class GameManager : MonoBehaviour
     }
 
     public bool Boosted => DateTime.UtcNow.Ticks < S.boostEndTicks;
-    public float WorkerMult => (1f + 0.5f * (S.workerLevel - 1)) * (Boosted ? 2f : 1f);
-    public float OfflineCapSeconds => 3600f * (1 + S.workerLevel) + 7200f * (BLevel("stash") - 1);
+    public float WorkerMult => (1f + 0.25f * (S.workerLevel - 1)) * (Boosted ? 2f : 1f);
+    public float OfflineCapSeconds => 7200f + 3600f * (BLevel("stash") - 1); // 2h, up to 4h with a level 3 stash
 
     public void Boost(float minutes)
     {
@@ -405,12 +405,26 @@ public class GameManager : MonoBehaviour
             var save = sv.Save;
             if (sv.special || save.state < 1 || save.assigned < 0 || (sv.robot && save.role != 0)) continue;
             float bonus = HasFlag("bonus_" + sv.id) ? 1.5f : 1f;
-            int amt = Mathf.FloorToInt(Data.WorkerRate[save.assigned] / 60f * s * 0.5f * bonus * (1f + 0.5f * (S.workerLevel - 1)));
+            // away = 30% of the live rate (they slack off without you), and the stash only holds so much
+            int amt = Mathf.FloorToInt(Data.WorkerRate[save.assigned] / 60f * s * 0.3f * bonus * (1f + 0.25f * (S.workerLevel - 1)) * (sv.robot ? 1.5f : 1f));
+            amt = Mathf.Min(amt, 60 + 40 * (BLevel("stash") - 1));
             if (amt <= 0) continue;
             got[save.assigned] += amt;
             any = true;
         }
         if (any) hud.ShowOffline(got, (float)secs);
+    }
+
+    // weapon upgrade parts: only drop while you still need them, one at a time
+    public bool GivePart(Item part, float chance, Vector3 at)
+    {
+        if (!Data.PartNeeded(part) || S.items[(int)part] > 0 || UnityEngine.Random.value > chance) return false;
+        S.items[(int)part]++;
+        bool bat = System.Array.IndexOf(Data.BatParts, part) >= 0;
+        Toast($"Found a {Data.Name(part)}! Upgrade your {(bat ? Data.BatTiers[Data.BatTier] : Data.BowTiers[Data.BowTier])} at the {(bat ? "Workbench" : "Gunsmith")}.");
+        hud.Popup(at, Data.Name(part), new Color(0.75f, 0.9f, 1f));
+        Sfx.Play(Sfx.Quest, 0.6f);
+        return true;
     }
 
     // misc --------------------------------------------------------------

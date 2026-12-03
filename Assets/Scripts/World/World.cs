@@ -318,6 +318,7 @@ public class World : MonoBehaviour
         levelVis["stash"] = new[] { s2, s3 };
 
         var tent = Art.Node("TentSpot", Root, new Vector3(7, 0, 5));
+        tent.localEulerAngles = new Vector3(0, -38, 0); // door faces the campfire
         Models.Tent(tent);
         spots["tent"] = tent.position;
 

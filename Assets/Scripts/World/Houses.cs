@@ -422,10 +422,14 @@ public static class Houses
         Bed(bed, Art.Hex("#A33B3B"), 1.1f);
         var fl = s.F("footlocker", -1.75f, -0.4f, 0);
         var lid = Toolbox(fl, Art.Hex("#5A4A3A"), 1.0f);
-        s.Spot(fl, new Vector3(0, 0.5f, -0.65f), id + "_locker", "Footlocker", LootKind.Wardrobe).AddMover(lid, new Vector3(-100, 0, 0), Vector3.zero);
+        var locker = s.Spot(fl, new Vector3(0, 0.5f, -0.65f), id + "_locker", "Footlocker", LootKind.Wardrobe);
+        locker.AddMover(lid, new Vector3(-100, 0, 0), Vector3.zero);
+        if (!ranger) locker.bonus = Item.AxeHead;
         var tb = s.F("toolbox", 2.25f, -0.6f, 90);
         var tl = Toolbox(tb, Art.Hex("#B5332E"), 0.7f);
-        s.Spot(tb, new Vector3(0, 0.5f, -0.65f), id + "_tools", "Toolbox", LootKind.Toolbox).AddMover(tl, new Vector3(-100, 0, 0), Vector3.zero);
+        var tools = s.Spot(tb, new Vector3(0, 0.5f, -0.65f), id + "_tools", "Toolbox", LootKind.Toolbox);
+        tools.AddMover(tl, new Vector3(-100, 0, 0), Vector3.zero);
+        tools.bonus = ranger ? Item.Nails : Item.YewStave;
         var sh = s.F("shelf", -2.45f, -1.2f, -90);
         var jar = JarShelf(sh);
         s.Spot(sh, new Vector3(0, 0.7f, -0.7f), id + "_shelf", "Pantry shelf", LootKind.Cabinet).AddMover(jar, new Vector3(0, 0, 80), new Vector3(0, -0.1f, -0.1f));

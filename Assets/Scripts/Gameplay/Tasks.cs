@@ -15,30 +15,30 @@ public class Tasks : MonoBehaviour
 {
     static readonly TaskDef[] DailyPool =
     {
-        new TaskDef("Gather 60 resources", "gather", 60, 15),
-        new TaskDef("Defeat 8 enemies", "kills", 8, 20),
-        new TaskDef("Craft 3 items", "crafted", 3, 15),
-        new TaskDef("Drop off 80 resources at the Stash", "deposited", 80, 15),
-        new TaskDef("Cook 2 meals at the campfire", "cooked", 2, 20),
-        new TaskDef("Search 2 supply crates", "crates", 2, 15),
-        new TaskDef("Defeat 4 mutants", "mutantKills", 4, 25),
-        new TaskDef("Place 1 decoration or defense", "decor", 1, 10),
-        new TaskDef("Gather 150 resources", "gather", 150, 30),
+        new TaskDef("Gather 60 resources", "gather", 60, 4),
+        new TaskDef("Defeat 8 enemies", "kills", 8, 5),
+        new TaskDef("Craft 3 items", "crafted", 3, 4),
+        new TaskDef("Drop off 80 resources at the Stash", "deposited", 80, 4),
+        new TaskDef("Cook 2 meals at the campfire", "cooked", 2, 5),
+        new TaskDef("Search 2 supply crates", "crates", 2, 4),
+        new TaskDef("Defeat 4 mutants", "mutantKills", 4, 6),
+        new TaskDef("Place 1 decoration or defense", "decor", 1, 3),
+        new TaskDef("Gather 150 resources", "gather", 150, 8),
     };
 
     static readonly TaskDef[] WeeklyPool =
     {
-        new TaskDef("Gather 800 resources", "gather", 800, 80),
-        new TaskDef("Defeat 60 enemies", "kills", 60, 100),
-        new TaskDef("Craft 25 items", "crafted", 25, 80),
-        new TaskDef("Survive 2 raids", "raids", 2, 120),
-        new TaskDef("Drop off 1200 resources", "deposited", 1200, 80),
-        new TaskDef("Cook 12 meals", "cooked", 12, 90),
-        new TaskDef("Upgrade 2 buildings", "upgrades", 2, 100),
+        new TaskDef("Gather 800 resources", "gather", 800, 20),
+        new TaskDef("Defeat 60 enemies", "kills", 60, 25),
+        new TaskDef("Craft 25 items", "crafted", 25, 20),
+        new TaskDef("Survive 2 raids", "raids", 2, 30),
+        new TaskDef("Drop off 1200 resources", "deposited", 1200, 20),
+        new TaskDef("Cook 12 meals", "cooked", 12, 22),
+        new TaskDef("Upgrade 2 buildings", "upgrades", 2, 25),
     };
 
     // 7-day login calendar rewards (description, action)
-    public static readonly string[] LoginText = { "20 gold", "30 Wood", "40 gold", "3 Bandages", "60 gold", "20 Scrap + 20 Fiber", "150 gold + Medkit" };
+    public static readonly string[] LoginText = { "5 gold", "30 Wood", "10 gold", "3 Bandages", "15 gold", "20 Scrap + 20 Fiber", "40 gold + Medkit" };
 
     GameManager G => GameManager.I;
     float checkT;
@@ -143,13 +143,13 @@ public class Tasks : MonoBehaviour
         S.loginClaimed = true;
         switch (LoginDay)
         {
-            case 0: S.coins += 20; break;
+            case 0: S.coins += 5; break;
             case 1: G.AddStored(Res.Wood, 30); break;
-            case 2: S.coins += 40; break;
+            case 2: S.coins += 10; break;
             case 3: S.items[(int)Item.Bandage] += 3; break;
-            case 4: S.coins += 60; break;
+            case 4: S.coins += 15; break;
             case 5: G.AddStored(Res.Scrap, 20); G.AddStored(Res.Fiber, 20); break;
-            case 6: S.coins += 150; S.items[(int)Item.Medkit] += 1; break;
+            case 6: S.coins += 40; S.items[(int)Item.Medkit] += 1; break;
         }
         Sfx.Play(Sfx.Quest, 0.7f);
         G.Toast($"Day {LoginDay + 1} reward: {LoginText[LoginDay]}!");

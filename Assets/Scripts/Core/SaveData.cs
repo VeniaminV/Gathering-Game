@@ -30,6 +30,7 @@ public class SaveData
     public bool adFree;
     public int robots;
     public int workerLevel = 1;
+    public int batTier, bowTier; // weapon upgrades: 0 = Bat/Bow
     public long boostEndTicks;
     public float health = 100;
     public int weapon;
