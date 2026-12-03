@@ -258,7 +258,7 @@ namespace UnityEngine
         public bool HasProperty(string n) => n == "_Glossiness";
         public void SetFloat(string n, float v) { floats[n] = v; } public void SetInt(string n, int v) { floats[n] = v; }
         public float GetFloat(string n) => floats.TryGetValue(n, out var v) ? v : 0;
-        public void SetColor(string n, Color c) { } public void EnableKeyword(string k) { keywords.Add(k); } public void DisableKeyword(string k) { keywords.Remove(k); }
+        public void SetColor(string n, Color c) { } public bool IsKeywordEnabled(string k) => keywords.Contains(k); public void EnableKeyword(string k) { keywords.Add(k); } public void DisableKeyword(string k) { keywords.Remove(k); }
         public void SetOverrideTag(string t, string v) { } public void SetShaderPassEnabled(string p, bool e) { }
     }
     [Flags] public enum MaterialGlobalIlluminationFlags { None, RealtimeEmissive }
@@ -307,7 +307,7 @@ namespace UnityEngine
     public static class JsonUtility { public static T FromJson<T>(string s) => default; public static string ToJson(object o) => null; }
     public static class Application { public static bool isMobilePlatform; public static string persistentDataPath = System.IO.Path.GetTempPath(); public static int targetFrameRate; public static void Quit() { } }
     public static class Screen { public static int width = 1280, height = 720; }
-    public static class Time { public static float deltaTime = 1f / 60f, time, realtimeSinceStartup, unscaledDeltaTime = 1f / 60f, unscaledTime; public static int frameCount; }
+    public static class Time { public static float deltaTime = 1f / 60f, time, realtimeSinceStartup, unscaledDeltaTime = 1f / 60f, unscaledTime; public static int frameCount; public static float timeSinceLevelLoad => time; }
     public static class Random
     {
         static System.Random r = new System.Random(1);
@@ -517,6 +517,20 @@ namespace UnityEngine
         public float r, g, b, a; public Color(float r, float g, float b) { this.r = r; this.g = g; this.b = b; a = 1; } public Color(float r, float g, float b, float a) { this.r = r; this.g = g; this.b = b; this.a = a; }
         public static Color white => new Color(1, 1, 1); public static Color black => new Color(0, 0, 0); public static Color clear => new Color(0, 0, 0, 0);
         public static Color Lerp(Color a, Color b, float t) { t = Mathf.Clamp01(t); return new Color(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t); }
+        public static void RGBToHSV(Color c, out float H, out float S, out float V)
+        {
+            float mx = Math.Max(c.r, Math.Max(c.g, c.b)), mn = Math.Min(c.r, Math.Min(c.g, c.b)), d = mx - mn;
+            V = mx; S = mx <= 0 ? 0 : d / mx;
+            if (d <= 0) { H = 0; return; }
+            float h = mx == c.r ? (c.g - c.b) / d + (c.g < c.b ? 6 : 0) : mx == c.g ? (c.b - c.r) / d + 2 : (c.r - c.g) / d + 4;
+            H = h / 6f;
+        }
+        public static Color HSVToRGB(float H, float S, float V)
+        {
+            float h = (H - (float)Math.Floor(H)) * 6f; int i = (int)Math.Floor(h); float f = h - i;
+            float p = V * (1 - S), q = V * (1 - S * f), t = V * (1 - S * (1 - f));
+            switch (i % 6) { case 0: return new Color(V, t, p); case 1: return new Color(q, V, p); case 2: return new Color(p, V, t); case 3: return new Color(p, q, V); case 4: return new Color(t, p, V); default: return new Color(V, p, q); }
+        }
         public static Color operator *(Color a, float b) => new Color(a.r * b, a.g * b, a.b * b, a.a * b); public static Color operator +(Color a, Color b) => new Color(a.r + b.r, a.g + b.g, a.b + b.b, a.a + b.a);
         public static implicit operator Color32(Color c) => default;
     }

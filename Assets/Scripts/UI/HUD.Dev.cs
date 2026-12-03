@@ -161,6 +161,24 @@ public partial class HUD
             if (i < tn.Length - 1) GUILayout.Space(6);
         }
         GUILayout.EndHorizontal();
+        Header($"Weather & season (now: {G.climate.Label})");
+        GUILayout.BeginHorizontal();
+        for (int i = 0; i < Climate.SkyNames.Length; i++)
+        {
+            if (LBtn(Climate.SkyNames[i], Dim, true, 0, 32)) G.climate.Force((Climate.Sky)i);
+            GUILayout.Space(4);
+        }
+        if (LBtn("Auto", Dim, true, 0, 32)) G.climate.Unforce();
+        GUILayout.EndHorizontal();
+        GUILayout.BeginHorizontal();
+        for (int i = 0; i < 4; i++)
+        {
+            int season = i;
+            if (LBtn(Data.SeasonNames[i], Dim, true, 0, 32)) G.S.nights += ((season - G.climate.Season + 4) % 4) * Climate.SeasonDays;
+            GUILayout.Space(4);
+        }
+        if (LBtn("Ripen all crops", Good, true, 0, 32)) foreach (var pl in G.S.plots) if (pl.crop >= 0) pl.grow = 1f;
+        GUILayout.EndHorizontal();
         GUILayout.Space(6);
         if (LBtn(G.raids.Active ? "Raid in progress" : "Start a random raid now", Bad, !G.raids.Active)) { G.raids.StartRaid(); Close(); }
         GUILayout.Space(4);

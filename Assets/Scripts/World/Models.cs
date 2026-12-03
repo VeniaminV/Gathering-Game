@@ -1405,6 +1405,72 @@ public static class Models
         Art.P(Sphere, t, new Vector3(-0.2f, 0.88f, -0.05f), Vector3.one * 0.14f, Art.Hex("#E0314B"));
     }
 
+    // crops on a farm plot: 8 plants that grow through 4 stages, with the fruit showing once ripe (stage 4)
+    public static Transform CropPlants(Transform plot, int crop, int stage)
+    {
+        var t = Art.Node("plants", plot, Vector3.zero);
+        float k = new[] { 0.35f, 0.6f, 0.82f, 1f, 1f }[Mathf.Clamp(stage, 0, 4)];
+        bool ripe = stage >= 4;
+        Color leaf = Art.Hex("#5FA83E"), dark = Art.Hex("#3E7A2E");
+        for (int r = 0; r < 2; r++)
+            for (int c = 0; c < 4; c++)
+            {
+                if (crop == 3 && (r + c) % 2 == 1) continue; // pumpkins need room
+                var p = Art.Node("plant", t, new Vector3(-0.95f + c * 0.63f, 0.11f, r == 0 ? -0.45f : 0.45f));
+                p.localScale = Vector3.one * k;
+                p.localEulerAngles = new Vector3(0, (r * 4 + c) * 47f, 0);
+                switch (crop)
+                {
+                    case 0: // carrot: feathery tops, orange shoulders when ripe
+                        for (int i = -1; i <= 1; i++) Art.P(Cube, p, new Vector3(i * 0.05f, 0.18f, 0), new Vector3(0.03f, 0.36f, 0.03f), new Vector3(0, 0, i * 20), leaf);
+                        if (ripe) Art.P(Cube, p, new Vector3(0, 0.02f, 0), new Vector3(0.12f, 0.08f, 0.12f), Art.Hex("#F08A3C"));
+                        break;
+                    case 1: // potato: a low bush, white flowers when ripe
+                        Art.P(Sphere, p, new Vector3(0, 0.16f, 0), new Vector3(0.4f, 0.3f, 0.4f), dark);
+                        if (ripe) { Art.P(Sphere, p, new Vector3(0.08f, 0.32f, 0), Vector3.one * 0.07f, Color.white); Art.P(Sphere, p, new Vector3(0.16f, 0.02f, 0.12f), Vector3.one * 0.12f, Art.Hex("#B08A5A")); }
+                        break;
+                    case 2: // corn: tall stalk, a cob on the side
+                        Art.P(Cube, p, new Vector3(0, 0.7f, 0), new Vector3(0.06f, 1.4f, 0.06f), leaf);
+                        Art.P(Cube, p, new Vector3(0.12f, 0.6f, 0), new Vector3(0.3f, 0.03f, 0.08f), new Vector3(0, 0, 25), leaf);
+                        Art.P(Cube, p, new Vector3(-0.12f, 0.95f, 0), new Vector3(0.3f, 0.03f, 0.08f), new Vector3(0, 0, -25), leaf);
+                        if (ripe) Art.P(Cylinder(), p, new Vector3(0.09f, 0.85f, 0), new Vector3(0.08f, 0.12f, 0.08f), new Vector3(0, 0, -20), Art.Hex("#F2C94C"));
+                        break;
+                    case 3: // pumpkin: flat vine leaves, a big orange pumpkin
+                        Art.P(Cube, p, new Vector3(0, 0.04f, 0), new Vector3(0.6f, 0.04f, 0.5f), leaf);
+                        if (ripe) { Art.P(Sphere, p, new Vector3(0, 0.2f, 0), new Vector3(0.48f, 0.36f, 0.48f), Art.Hex("#E8822A")); Art.P(Cube, p, new Vector3(0, 0.4f, 0), new Vector3(0.04f, 0.1f, 0.04f), Art.Hex("#5C7A2E")); }
+                        else if (stage >= 2) Art.P(Sphere, p, new Vector3(0, 0.1f, 0), Vector3.one * 0.2f, Art.Hex("#9AB84A"));
+                        break;
+                    case 4: // cotton: woody stalk, white puffs
+                        Art.P(Cube, p, new Vector3(0, 0.35f, 0), new Vector3(0.05f, 0.7f, 0.05f), Art.Hex("#7A6040"));
+                        Art.P(Sphere, p, new Vector3(0, 0.55f, 0), new Vector3(0.3f, 0.2f, 0.3f), dark);
+                        if (ripe) for (int i = 0; i < 3; i++) Art.P(Sphere, p, new Vector3(-0.1f + i * 0.1f, 0.7f + (i % 2) * 0.06f, 0.05f), Vector3.one * 0.12f, Color.white);
+                        break;
+                    case 5: // flax: thin stalks, little blue flowers
+                        for (int i = -1; i <= 1; i++) Art.P(Cube, p, new Vector3(i * 0.06f, 0.3f, 0), new Vector3(0.02f, 0.6f, 0.02f), new Vector3(0, 0, i * 8), leaf);
+                        if (ripe) for (int i = -1; i <= 1; i++) Art.P(Sphere, p, new Vector3(i * 0.1f, 0.62f, 0), Vector3.one * 0.07f, Art.Hex("#6F9CE0"));
+                        break;
+                    default: // herbs: a low silvery bush with purple flowers
+                        Art.P(Sphere, p, new Vector3(0, 0.12f, 0), new Vector3(0.36f, 0.24f, 0.36f), Art.Hex("#7FA88A"));
+                        if (ripe) for (int i = 0; i < 3; i++) Art.P(Cube, p, new Vector3(-0.08f + i * 0.08f, 0.3f, 0), new Vector3(0.03f, 0.12f, 0.03f), Art.Hex("#A56BD6"));
+                        break;
+                }
+            }
+        return t;
+    }
+
+    // a tilled patch with a low wooden border (camp farm plots, and the ones you build)
+    public static Renderer FarmPatch(Transform t)
+    {
+        var soil = Art.P(Cube, t, new Vector3(0, 0.06f, 0), new Vector3(2.8f, 0.1f, 2.2f), Art.Hex("#5E4630")).GetComponent<Renderer>();
+        for (int i = 0; i < 2; i++) Art.P(Cube, t, new Vector3(0, 0.115f, -0.45f + i * 0.9f), new Vector3(2.5f, 0.02f, 0.5f), Art.Hex("#6E5238"));
+        for (int s = -1; s <= 1; s += 2)
+        {
+            Art.P(Cube, t, new Vector3(s * 1.45f, 0.12f, 0), new Vector3(0.1f, 0.22f, 2.3f), Wood);
+            Art.P(Cube, t, new Vector3(0, 0.12f, s * 1.15f), new Vector3(3f, 0.22f, 0.1f), Wood);
+        }
+        return soil;
+    }
+
     // a bunk bed for one more survivor: two frames, mattresses, blankets and a ladder
     public static void BunkBed(Transform parent, Vector3 pos, float rot)
     {

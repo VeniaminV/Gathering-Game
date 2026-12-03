@@ -457,17 +457,15 @@ public partial class World : MonoBehaviour
             "Find someone who understands the crystal", null, null, null);
     }
 
-    // a tilled patch with furrows (farming comes later; for now they're ready and waiting)
+    // a camp farm plot (v0.13: you can plant on these)
+    int farmPlots;
     void FarmPlot(Vector3 p)
     {
         var t = Art.Node("Farm plot", Root, p);
-        Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.06f, 0), new Vector3(2.8f, 0.1f, 2.2f), Art.Hex("#5E4630"));
-        for (int i = 0; i < 4; i++) Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.13f, -0.8f + i * 0.53f), new Vector3(2.5f, 0.06f, 0.22f), Art.Hex("#6E5238"));
-        for (int s = -1; s <= 1; s += 2)
-        {
-            Art.P(PrimitiveType.Cube, t, new Vector3(s * 1.45f, 0.12f, 0), new Vector3(0.1f, 0.22f, 2.3f), Models.Wood);
-            Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.12f, s * 1.15f), new Vector3(3f, 0.22f, 0.1f), Models.Wood);
-        }
+        var fp = t.gameObject.AddComponent<FarmPlot>();
+        fp.id = "camp" + farmPlots++;
+        fp.soil = Models.FarmPatch(t);
+        fp.range = 2.3f;
         Mark(p, 1.8f);
     }
 
@@ -1199,6 +1197,12 @@ public partial class World : MonoBehaviour
             case 10: Models.Well(box, p, rot); break;
             case 11: Models.Scarecrow(box, p, rot); break;
             case 12: Models.BunkBed(box, p, rot); break;
+            case 13:
+                var fpt = Art.Node("Farm plot", box, p);
+                fpt.localEulerAngles = new Vector3(0, rot, 0);
+                var soil = Models.FarmPatch(fpt);
+                if (live) { var fpc = fpt.gameObject.AddComponent<FarmPlot>(); fpc.id = $"d{Mathf.RoundToInt(p.x * 2)}_{Mathf.RoundToInt(p.z * 2)}"; fpc.soil = soil; fpc.range = 2.3f; }
+                break;
         }
         if (t != null && live)
         {

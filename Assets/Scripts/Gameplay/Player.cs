@@ -291,6 +291,8 @@ public class Player : MonoBehaviour
             case Item.BerryPie: regen = 20f * G.FoodBuffMult; break;
             case Item.MeatSkewer: S.buffDmg = 180f * G.FoodBuffMult; break;
             case Item.Stew: S.buffGather = 300f * G.FoodBuffMult; break;
+            case Item.PumpkinPie: S.buffGather = Mathf.Max(S.buffGather, 240f * G.FoodBuffMult); S.buffSprint = Mathf.Max(S.buffSprint, 240f * G.FoodBuffMult); break;
+            case Item.HerbalTea: regen = 25f * G.FoodBuffMult; break;
         }
         Sfx.Play(Sfx.Heal);
         Fx.Burst(transform.position + Vector3.up, new Color(0.5f, 1f, 0.6f), 8, 2f);

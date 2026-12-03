@@ -19,10 +19,14 @@ public class Weather : MonoBehaviour
 
     int Wanted()
     {
+        if (World.InCave(G.player.transform.position)) return 0;
         int z = G.zones.Current;
         if (z == 3) return 1;                         // snow
         if (z == 4) return 2;                         // crystal motes
-        if (G.dayNight.IsNight && z <= 1) return 3;   // fireflies
+        var c = G.climate;
+        if (c != null && c.Raining) return 4;          // rain (and storms)
+        if (c != null && c.Now == Climate.Sky.Snow) return 1;
+        if (G.dayNight.IsNight && z <= 1 && (c == null || c.Season != 3)) return 3; // fireflies (not in winter)
         return 0;
     }
 
@@ -53,13 +57,13 @@ public class Weather : MonoBehaviour
         foreach (var f in pool) if (f.t != null) Destroy(f.t.gameObject);
         pool.Clear();
         if (m == 0) return;
-        int count = Mathf.RoundToInt((m == 1 ? 220 : m == 2 ? 70 : 40) * Settings.ParticleMult);
-        Color col = m == 1 ? new Color(0.96f, 0.98f, 1f) : m == 2 ? Models.Crystal : new Color(1f, 0.92f, 0.45f);
-        float glow = m == 1 ? 0.4f : 2f;
+        int count = Mathf.RoundToInt((m == 1 ? 220 : m == 2 ? 70 : m == 4 ? 260 : 40) * Settings.ParticleMult);
+        Color col = m == 1 ? new Color(0.96f, 0.98f, 1f) : m == 2 ? Models.Crystal : m == 4 ? new Color(0.72f, 0.8f, 0.92f) : new Color(1f, 0.92f, 0.45f);
+        float glow = m == 1 ? 0.4f : m == 4 ? 0f : 2f;
         var c = G.player.transform.position;
         for (int i = 0; i < count; i++)
         {
-            var go = Art.P(m == 1 ? PrimitiveType.Cube : PrimitiveType.Sphere, root, Vector3.zero, Vector3.one * (m == 1 ? 0.08f : 0.12f), col, false, glow);
+            var go = Art.P(m == 1 || m == 4 ? PrimitiveType.Cube : PrimitiveType.Sphere, root, Vector3.zero, m == 4 ? new Vector3(0.025f, 0.5f, 0.025f) : Vector3.one * (m == 1 ? 0.08f : 0.12f), col, false, glow);
             go.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             var f = new Flake { t = go.transform };
             Respawn(f, c);
@@ -76,6 +80,11 @@ public class Weather : MonoBehaviour
                 f.t.position = c + new Vector3(Random.Range(-17f, 17f), Random.Range(8f, 12f), Random.Range(-14f, 17f));
                 f.vel = new Vector3(Random.Range(-0.6f, 0.2f), Random.Range(-2.2f, -1.4f), 0);
                 f.life = 10f;
+                break;
+            case 4:
+                f.t.position = c + new Vector3(Random.Range(-17f, 17f), Random.Range(7f, 11f), Random.Range(-14f, 17f));
+                f.vel = new Vector3(-0.8f, Random.Range(-16f, -13f), 0);
+                f.life = 2f;
                 break;
             case 2:
                 f.t.position = c + new Vector3(Random.Range(-16f, 16f), Random.Range(0.3f, 4f), Random.Range(-12f, 16f));

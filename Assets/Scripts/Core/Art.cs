@@ -21,6 +21,8 @@ public static class Art
         }
     }
 
+    public static IEnumerable<Material> CachedMaterials => cache.Values; // seasons tint the leafy ones
+
     public static Material Mat(Color c, float glow = 0f)
     {
         string key = ColorUtility.ToHtmlStringRGBA(c) + glow;

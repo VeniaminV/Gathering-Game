@@ -201,7 +201,8 @@ public class SideQuests : MonoBehaviour
             ready = () => G.Total(Res.Fiber) >= 15 && S.items[(int)Item.Berries] >= 10,
             progress = () => $"{Mathf.Min(15, G.Total(Res.Fiber))}/15 Fiber, {Mathf.Min(10, S.items[(int)Item.Berries])}/10 Berries",
             consume = () => { G.Pay(Data.C(fiber: 15)); S.items[(int)Item.Berries] -= 10; },
-            rewardText = "2 Hearty Stews, +20 gold", reward = () => { S.items[(int)Item.Stew] += 2; S.coins += 20; }
+            rewardText = "Corn, pumpkin, cotton, flax and herb seed stock, +20 gold",
+            reward = () => { S.items[(int)Item.Corn] += 2; S.items[(int)Item.Pumpkin] += 1; S.items[(int)Item.Cotton] += 2; S.items[(int)Item.Flax] += 2; S.items[(int)Item.Herb] += 2; S.coins += 20; }
         });
         Add(new SideQuest
         {

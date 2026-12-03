@@ -1268,6 +1268,128 @@ public static class Program
             G.player.Teleport(World.BaseCenter + new Vector3(0, 0, -3)); Frames(5);
         }
 
+        {
+            Console.WriteLine("\n-- farming / seasons / weather --");
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            DevTools.God = true;
+            G.S.time = 0.5f;
+            int nights0 = G.S.nights;
+            int baseN = (nights0 / 16 + 1) * 16; // start of a spring
+            G.S.nights = baseN + 4; Frames(2);   // summer
+            Check(G.climate.Season == 1 && G.climate.SeasonName == "Summer" && G.climate.DayOfSeason == 1, "seasons follow the days (4 each)");
+            // the weather changes, but the same half-day always has the same weather
+            var seen = new HashSet<Climate.Sky>();
+            for (int i = 0; i < 48; i++) { G.S.nights = baseN + i; G.climate.Unforce(); Frames(1); seen.Add(G.climate.Now); }
+            Check(seen.Contains(Climate.Sky.Rain) && seen.Contains(Climate.Sky.Clear) && seen.Contains(Climate.Sky.Snow) && seen.Contains(Climate.Sky.Fog), "over a year there's clear days, rain, fog and snow: " + string.Join(", ", seen));
+            G.S.nights = baseN + 5; G.climate.Unforce(); Frames(1); var w1 = G.climate.Now;
+            G.climate.Unforce(); Frames(1);
+            Check(G.climate.Now == w1, "the weather for a day doesn't change on a reload");
+            // trees change colour
+            var leaf = Art.Mat(Models.Leaf);
+            G.S.nights = baseN + 4; Frames(2);
+            var summer = leaf.color;
+            Check(Mathf.Abs(summer.g - Models.Leaf.g) < 0.01f, "summer leaves are their normal green");
+            G.S.nights = baseN + 8; Frames(2);
+            Check(leaf.color.r > leaf.color.g, $"autumn leaves turn orange ({leaf.color.r:0.00},{leaf.color.g:0.00},{leaf.color.b:0.00})");
+            G.S.nights = baseN + 12; Frames(2);
+            Check(leaf.color.b > Models.Leaf.b + 0.2f, "winter frosts them over");
+            var rock = Art.Mat(Models.Stone);
+            Check(Mathf.Abs(rock.color.r - Models.Stone.r) < 0.01f, "grey rocks stay grey");
+            G.S.nights = baseN + 4; Frames(2);
+            Check(G.hud != null && G.climate.Label.StartsWith("Summer"), "the clock pill shows the season: " + G.climate.Label);
+
+            // weather on the light
+            G.player.Teleport(World.BaseCenter + new Vector3(0, 0, -3)); Frames(2);
+            var sun = GameObject.Everything.Select(g => g.GetComponent<Light>()).First(l => l != null && l.type == LightType.Directional);
+            G.climate.Force(Climate.Sky.Clear); Frames(300);
+            float clearSun = sun.intensity;
+            G.climate.Force(Climate.Sky.Storm); Frames(300);
+            Check(G.climate.Stormy && sun.intensity < clearSun * 0.8f, $"storms darken the sky ({clearSun:0.00} -> {sun.intensity:0.00})");
+            G.climate.Force(Climate.Sky.Clear); Frames(300);
+
+            // farm plots at camp
+            var plots = FarmPlot.All.Where(f => f.id.StartsWith("camp")).ToList();
+            Check(plots.Count == 3 && plots.All(f => World.InBase(f.transform.position)), "three farm plots at camp");
+            var plot = plots[0];
+            var P = plot.P;
+            P.crop = -1; P.grow = 0; P.wet = 0;
+            Check(plot.Prompt == "Plant something", "an empty plot asks you to plant something");
+            G.S.items[(int)Item.Carrot] = 2;
+            Check(G.farm.Plant(P, 0) && G.S.items[(int)Item.Carrot] == 1 && P.crop == 0, "plant a carrot (uses one)");
+            Frames(60);
+            Check(Mathf.Abs(P.grow - 1f / 480f) < 0.0006f, $"it grows over real time ({P.grow:0.0000} after 1s, 8 min to ripen)");
+            Check(plot.transform.Find("plants") != null, "you can see the little plants");
+            foreach (var w in Placed.All.Where(x => x.Type == 10).ToArray()) w.Demolish();
+            Check(!G.farm.Water(P), "watering needs a Water Well");
+            Vector3 FreeSpot2()
+            {
+                for (float r = 6; r < 17; r += 1.3f)
+                    for (int k = 0; k < 24; k++)
+                    {
+                        var pp = World.BaseCenter + Quaternion.Euler(0, k * 15f, 0) * Vector3.forward * r;
+                        if (G.world.CanPlaceDecor(pp) && Vector3.Distance(pp, World.BaseCenter) > 5) return pp;
+                    }
+                return Vector3.zero;
+            }
+            G.world.PlaceDecor(10, FreeSpot2(), 0);
+            Check(G.farm.Water(P) && G.farm.Wet(P), "with a well you can water it");
+            float wetRate = G.farm.RatePerSec(P);
+            P.wet = 0;
+            Check(Mathf.Abs(wetRate / G.farm.RatePerSec(P) - 1.5f) < 0.01f, "watered crops grow 50% faster");
+            G.climate.Force(Climate.Sky.Rain); Frames(2);
+            Check(G.farm.Wet(P), "rain waters them for free");
+            G.climate.Force(Climate.Sky.Clear); Frames(2);
+            G.S.nights = baseN + 12; Frames(2);
+            float winterRate = G.farm.RatePerSec(P);
+            G.S.nights = baseN; Frames(2);
+            Check(G.farm.RatePerSec(P) > winterRate * 2.4f, "spring crops grow much faster than winter ones");
+            G.S.nights = baseN + 4; Frames(2);
+            P.grow = 0.9999f; Frames(30);
+            Check(Farm.Ripe(P) && plot.Prompt.StartsWith("Harvest"), "it ripens");
+            int c0 = G.S.items[(int)Item.Carrot];
+            plot.Interact(G.player);
+            int got = G.S.items[(int)Item.Carrot] - c0;
+            Check(got >= 4 && got <= 6 && P.crop == -1, $"harvest gives a few back, +1 in summer ({got})");
+            // offline growth
+            G.S.items[(int)Item.Potato] = 3;
+            G.farm.Plant(P, 1, true);
+            long saved = G.S.lastSaveTicks;
+            G.S.lastSaveTicks = DateTime.UtcNow.AddMinutes(-6).Ticks;
+            G.farm.ApplyOffline();
+            G.S.lastSaveTicks = saved;
+            Check(P.grow > 0.45f && P.grow < 0.55f, $"crops keep growing while the game is closed ({P.grow:0.00} after 6 of 12 min)");
+            // Jonah looks after it
+            Check(G.HasPerk("jonah"), "Jonah is at camp");
+            P.grow = 1f; int pot0 = G.S.items[(int)Item.Potato];
+            Frames(60 * 6);
+            Check(P.crop == 1 && P.grow < 0.5f && G.S.items[(int)Item.Potato] >= pot0 + 2, "Jonah harvests and replants on his own");
+            Check(P.wet > 0, "and waters it from the well");
+            // a farm plot of your own
+            int fp0 = FarmPlot.All.Count;
+            Check(G.world.DecorUnlocked(Data.FarmPlotDecor, out _), "Farm Plots are in the Build menu");
+            G.world.PlaceDecor(Data.FarmPlotDecor, FreeSpot2(), 0); Frames(2);
+            Check(FarmPlot.All.Count == fp0 + 1, "a built Farm Plot can be planted too");
+
+            // cooking and weaving
+            int Rec(string n) => Data.Recipes.FindIndex(x => x.name == n);
+            void Make(string n) { G.Craft(Rec(n)); foreach (var j in G.S.jobs) j.endTicks = 0; Frames(2); }
+            DevTools.Level("workbench", 2);
+            G.S.items[(int)Item.Carrot] = 2; G.S.items[(int)Item.Potato] = 2; G.S.items[(int)Item.VeggieSoup] = 0;
+            Make("Veggie Soup");
+            Check(G.S.items[(int)Item.VeggieSoup] == 1 && G.S.items[(int)Item.Carrot] == 0, "carrots + potatoes make Veggie Soup at the campfire");
+            Check(Data.FeedSeconds(Item.VeggieSoup) > Data.FeedSeconds(Item.Stew), "workers love Veggie Soup");
+            G.S.items[(int)Item.Cotton] = 2; G.S.items[(int)Item.Cloth] = 0; G.S.items[(int)Item.Herb] = 1; int band0 = G.S.items[(int)Item.Bandage];
+            Make("Cloth (from cotton)"); Make("Herbal Bandages x3");
+            Check(G.S.items[(int)Item.Bandage] == band0 + 3, "cotton -> cloth -> herbal bandages");
+            Check(Data.Recipes.First(x => x.name == "Herbal Tonic").show(), "Priya's Herbal Tonic shows up (she's at camp)");
+            G.S.items[(int)Item.PumpkinPie] = 1; G.S.buffGather = 0;
+            G.player.Eat(Item.PumpkinPie);
+            Check(G.S.buffGather > 0 && G.S.buffSprint > 0, "Pumpkin Pie gives a gathering and sprint buff");
+
+            G.climate.Unforce();
+            G.S.nights = nights0; Frames(2);
+        }
+
         // snapshots for the 3D preview (real generated world, fade state from the simulation)
         foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
         G.S.time = 0.4f;

@@ -5,7 +5,7 @@ using UnityEngine;
 // all the UI, drawn with IMGUI (zero scene setup). rounded cards, cozy palette.
 public partial class HUD : MonoBehaviour
 {
-    public enum Win { None, Inventory, Craft, Survivor, Note, Map, Build, Shop, Pause, Customize, Offline, Building, Journal, Tasks, Settings, Dev }
+    public enum Win { None, Inventory, Craft, Survivor, Note, Map, Build, Shop, Pause, Customize, Offline, Building, Journal, Tasks, Settings, Dev, Plant }
     public Win win;
 
     // a quick fade to black and back, with something happening in the dark (going into a cave)
@@ -675,16 +675,16 @@ public partial class HUD : MonoBehaviour
         if (S.fedTime > 0) Pill("Workers fed " + Mins(S.fedTime), Accent);
 
         // zone + clock pill
-        var zr = new Rect(card.xMax + 12, 12, 236, 54);
+        var zr = new Rect(card.xMax + 12, 12, 320, 54);
         Card(zr, 27);
         bool night = G.dayNight.IsNight;
         var ic = new Vector2(zr.x + 30, zr.y + 27);
         if (night) { Dot(ic, 11, new Color(0.9f, 0.92f, 1f)); Dot(ic + new Vector2(5, -4), 10, PanelC); }
         else { Dot(ic, 12, new Color(1f, 0.85f, 0.35f, 0.35f)); Dot(ic, 9, new Color(1f, 0.8f, 0.3f)); }
-        Txt(new Rect(zr.x + 50, zr.y + 8, 180, 22), World.ZoneNames[Mathf.Max(0, G.zones.Current)], h2);
-        string sub = G.dayNight.Clock;
+        Txt(new Rect(zr.x + 50, zr.y + 8, 264, 22), World.ZoneNames[Mathf.Max(0, G.zones.Current)], h2);
+        string sub = G.dayNight.Clock + (G.climate != null ? "  ·  " + G.climate.Label : "");
         if (G.raids.NightsUntil == 0 && !G.raids.Active) sub += "  ·  <color=#ff9a8a>raid tonight</color>";
-        Txt(new Rect(zr.x + 50, zr.y + 30, 180, 18), sub, small, Muted);
+        Txt(new Rect(zr.x + 50, zr.y + 30, 264, 18), sub, small, Muted);
 
         // gold + menu buttons (top-right)
         float bx = VW - 12;
@@ -1001,6 +1001,7 @@ public partial class HUD : MonoBehaviour
             case Win.Survivor: DrawSurvivor(); break;
             case Win.Note: DrawNote(); break;
             case Win.Map: DrawMap(); break;
+            case Win.Plant: DrawPlant(); break;
             case Win.Build: DrawBuild(); break;
             case Win.Shop: DrawShop(); break;
             case Win.Pause: DrawPause(); break;
@@ -1024,6 +1025,7 @@ public partial class HUD : MonoBehaviour
             case Win.Survivor: return survivor != null ? survivor.displayName : "";
             case Win.Note: return noteTitle;
             case Win.Map: return "Map";
+            case Win.Plant: return "Farm plot";
             case Win.Build: return "Build";
             case Win.Shop: return "Shop";
             case Win.Pause: return "Paused";
@@ -1154,6 +1156,7 @@ public partial class HUD : MonoBehaviour
             }
         }
         if (!anyHeal) Line1("Pick berries, hunt animals for meat, or craft bandages.", small, Muted);
+        DrawFarmGoods();
         GUILayout.EndScrollView();
     }
 

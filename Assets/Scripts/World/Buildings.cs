@@ -76,6 +76,7 @@ public class Fader : MonoBehaviour
             originals[i] = m;
             if (m == null) continue;
             if (!fades.TryGetValue(m, out var f)) { f = Art.FadeMat(m); fades[m] = f; }
+            var fc = m.color; fc.a = alpha; f.color = fc; // the source may have changed colour since (seasons)
             r.sharedMaterial = f;
             r.shadowCastingMode = ShadowCastingMode.Off; // let the sun into the room
         }

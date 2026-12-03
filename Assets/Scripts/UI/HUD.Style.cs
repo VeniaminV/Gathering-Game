@@ -175,7 +175,7 @@ public partial class HUD
         switch (w)
         {
             case Win.Inventory: return "bag";
-            case Win.Build: case Win.Building: case Win.Craft: return "hammer";
+            case Win.Build: case Win.Building: case Win.Craft: case Win.Plant: return "hammer";
             case Win.Map: return "map";
             case Win.Journal: case Win.Note: return "book";
             case Win.Tasks: return "tasks";

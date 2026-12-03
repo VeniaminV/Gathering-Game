@@ -176,6 +176,7 @@ public class Raids : MonoBehaviour
             e.raid = true;
             e.hp = e.maxHp = e.maxHp * hpMult;
             if (Twist == 3) e.speed *= 1.25f;
+            if (G.climate != null && G.climate.Stormy) { e.hp = e.maxHp = e.maxHp * 1.2f; e.dmg *= 1.15f; } // storms make them bolder
         }
         if (waveNo > 1) G.Toast($"Wave {waveNo} incoming!");
     }

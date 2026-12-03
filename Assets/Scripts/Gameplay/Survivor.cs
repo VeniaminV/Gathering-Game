@@ -104,6 +104,7 @@ public class Survivor : Interactable
         if (!Met) taskPay();
         Save.state = 1;
         G.S.AddStat("recruited");
+        if (id == "jonah") { G.S.items[(int)Item.Carrot] += 3; G.S.items[(int)Item.Potato] += 2; G.Toast("Jonah brought carrots and seed potatoes. Plant them on the farm plots at camp!"); }
         G.Toast($"{displayName} joined your camp!");
         Sfx.Play(Sfx.Quest, 0.7f);
         Fx.Burst(transform.position + Vector3.up, Models.GoldC, 16, 3f);

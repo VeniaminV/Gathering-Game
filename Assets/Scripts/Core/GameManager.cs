@@ -6,7 +6,7 @@ using UnityEngine;
 public class GameManager : MonoBehaviour
 {
     public static GameManager I;
-    public const string Version = "0.12 (Dec 3 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
+    public const string Version = "0.13 (Dec 3 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
 
     public SaveData S;
     public Player player;
@@ -25,6 +25,8 @@ public class GameManager : MonoBehaviour
     public Achievements achievements;
     public SideQuests sideQuests;
     public Expeditions expeditions;
+    public Climate climate;
+    public Farm farm;
     public Music music;
     public Weather weather;
     public Store store;
@@ -71,6 +73,8 @@ public class GameManager : MonoBehaviour
         achievements = gameObject.AddComponent<Achievements>();
         sideQuests = gameObject.AddComponent<SideQuests>();
         expeditions = gameObject.AddComponent<Expeditions>();
+        climate = gameObject.AddComponent<Climate>();
+        farm = gameObject.AddComponent<Farm>();
         music = gameObject.AddComponent<Music>();
         weather = gameObject.AddComponent<Weather>();
         store = gameObject.AddComponent<Store>();

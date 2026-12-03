@@ -15,7 +15,8 @@ public enum Item
     RawMeat, CookedMeat, Stew, CrystalRifle, CrystalCell, CrystalLantern, Tonic,
     Nails, SteelPipe, AxeHead, SwordBlade, Sinew, YewStave, PulleySet, // weapon upgrade parts
     BerryJuice, BerryPie, MeatSkewer, SawBlade, HuntingKnife, SteelRod, CrystalCore, SpareParts,
-    IronBar, CopperWire, GoldIngot, IronAxe, IronPickaxe, MinersLamp
+    IronBar, CopperWire, GoldIngot, IronAxe, IronPickaxe, MinersLamp,
+    Carrot, Potato, Corn, Pumpkin, Cotton, Flax, Herb, Cloth, VeggieSoup, PumpkinPie, HerbalTea // farming (v0.13)
 }
 
 public enum StationType { Workbench, Gunsmith, Workshop, Campfire, Lab, Forge }
@@ -68,6 +69,15 @@ public class ExpeditionDef
     public Color ground;
 }
 
+// something you can grow on a farm plot. You plant one of the crop itself and get a few back.
+public class CropDef
+{
+    public Item item;
+    public float minutes;      // real-time minutes to ripen in summer, unwatered
+    public int yMin, yMax;
+    public string use;
+}
+
 public class EnemyInfo
 {
     public string name, desc;
@@ -104,8 +114,22 @@ public static class Data
 
     public static readonly int ItemCount = Enum.GetValues(typeof(Item)).Length;
     public static readonly Item[] Weapons = { Item.None, Item.Bat, Item.Bow, Item.Pistol, Item.CrystalBlade, Item.CrystalRifle };
-    public static readonly Item[] Heals = { Item.Berries, Item.CannedFood, Item.CookedMeat, Item.Bandage, Item.BerryJuice, Item.MeatSkewer, Item.BerryPie,
-                                            Item.Stew, Item.Medkit, Item.Tonic };
+    public static readonly Item[] Heals = { Item.Berries, Item.Carrot, Item.Corn, Item.CannedFood, Item.CookedMeat, Item.Bandage, Item.BerryJuice, Item.MeatSkewer, Item.BerryPie,
+                                            Item.HerbalTea, Item.VeggieSoup, Item.PumpkinPie, Item.Stew, Item.Medkit, Item.Tonic };
+
+    public static readonly CropDef[] Crops =
+    {
+        new CropDef { item = Item.Carrot, minutes = 8, yMin = 3, yMax = 5, use = "eat raw, Veggie Soup" },
+        new CropDef { item = Item.Potato, minutes = 12, yMin = 3, yMax = 5, use = "Veggie Soup" },
+        new CropDef { item = Item.Corn, minutes = 16, yMin = 2, yMax = 4, use = "eat raw, feed workers" },
+        new CropDef { item = Item.Pumpkin, minutes = 24, yMin = 2, yMax = 3, use = "Pumpkin Pie" },
+        new CropDef { item = Item.Cotton, minutes = 15, yMin = 2, yMax = 4, use = "Cloth" },
+        new CropDef { item = Item.Flax, minutes = 10, yMin = 2, yMax = 4, use = "Cloth" },
+        new CropDef { item = Item.Herb, minutes = 10, yMin = 2, yMax = 3, use = "Herbal Tea, bandages, tonic" },
+    };
+    public static int CropIndex(Item i) { for (int k = 0; k < Crops.Length; k++) if (Crops[k].item == i) return k; return -1; }
+    public static readonly string[] SeasonNames = { "Spring", "Summer", "Autumn", "Winter" };
+    public static readonly float[] SeasonGrow = { 1.25f, 1f, 0.85f, 0.5f }; // crops grow fastest in spring, barely in winter
 
     // food does more than heal: some meals give a buff, most can feed your workers, meat and berries make bait
     public static string FoodBuff(Item i)
@@ -116,6 +140,8 @@ public static class Data
             case Item.BerryPie: return "heals 2 HP/s for 20s";
             case Item.MeatSkewer: return "+25% damage (3 min)";
             case Item.Stew: return "+30% gathering speed (5 min)";
+            case Item.PumpkinPie: return "+30% gathering and longer sprint (4 min)";
+            case Item.HerbalTea: return "heals 2 HP/s for 25s";
         }
         return null;
     }
@@ -130,10 +156,14 @@ public static class Data
             case Item.CookedMeat: case Item.MeatSkewer: return 600;
             case Item.BerryPie: return 900;
             case Item.Stew: return 1200;
+            case Item.Carrot: return 240;
+            case Item.Corn: return 300;
+            case Item.VeggieSoup: return 1500;
+            case Item.PumpkinPie: return 1800;
         }
         return 0;
     }
-    public static int FeedCount(Item i) => i == Item.Berries ? 5 : 1;
+    public static int FeedCount(Item i) => i == Item.Berries ? 5 : i == Item.Carrot ? 3 : 1;
     public static bool IsBait(Item i) => i == Item.RawMeat || i == Item.Berries;
 
     // weapon upgrade lines --------------------------------------------------
@@ -219,6 +249,10 @@ public static class Data
             case Item.Tonic: return "Crystal Tonic";
             case Item.Arrow: return "Arrows";
             case Item.Bullet: return "Bullets";
+            case Item.Herb: return "Healing Herbs";
+            case Item.VeggieSoup: return "Veggie Soup";
+            case Item.PumpkinPie: return "Pumpkin Pie";
+            case Item.HerbalTea: return "Herbal Tea";
         }
         return i.ToString();
     }
@@ -237,6 +271,11 @@ public static class Data
             case Item.BerryJuice: return 10;
             case Item.BerryPie: return 25;
             case Item.MeatSkewer: return 30;
+            case Item.Carrot: return 8;
+            case Item.Corn: return 10;
+            case Item.HerbalTea: return 30;
+            case Item.VeggieSoup: return 45;
+            case Item.PumpkinPie: return 50;
         }
         return 0;
     }
@@ -292,22 +331,22 @@ public static class Data
     }
 
     // decor / defenses you place freely inside camp ------------------------
-    public static readonly string[] DecorNames = { "Campfire", "Fence", "Lamp Post", "Flower Planter", "Bench", "Wooden Wall", "Spike Trap", "Turret", "Picnic Table", "Veggie Garden", "Water Well", "Scarecrow", "Bunk Bed" };
-    public static readonly string[] DecorNotes = { "heals you nearby", "slows raiders a bit", "lights up at night", "pretty!", "a place to sit", "blocks raiders until broken", "hurts and slows enemies", "shoots enemies near camp", "lunch for everyone", "carrots and cabbages", "every camp needs one", "keeps the crows away (mostly)", "+1 bed for a survivor" };
+    public static readonly string[] DecorNames = { "Campfire", "Fence", "Lamp Post", "Flower Planter", "Bench", "Wooden Wall", "Spike Trap", "Turret", "Picnic Table", "Veggie Garden", "Water Well", "Scarecrow", "Bunk Bed", "Farm Plot" };
+    public static readonly string[] DecorNotes = { "heals you nearby", "slows raiders a bit", "lights up at night", "pretty!", "a place to sit", "blocks raiders until broken", "hurts and slows enemies", "shoots enemies near camp", "lunch for everyone", "carrots and cabbages", "every camp needs one", "keeps the crows away (mostly)", "+1 bed for a survivor", "grow your own crops" };
     public static readonly int[][] DecorCosts =
     {
         C(wood: 5, stone: 3), C(wood: 3), C(wood: 1, scrap: 4), C(stone: 4, fiber: 2), C(wood: 6),
         C(wood: 8, stone: 4), C(wood: 4, scrap: 6), C(stone: 10, scrap: 25, crystal: 2),
-        C(wood: 8), C(wood: 4, fiber: 6), C(wood: 4, stone: 12), C(wood: 3, fiber: 5), C(wood: 14, fiber: 8)
+        C(wood: 8), C(wood: 4, fiber: 6), C(wood: 4, stone: 12), C(wood: 3, fiber: 5), C(wood: 14, fiber: 8), C(wood: 6, fiber: 4)
     };
     // building + level needed to unlock each decor (null = always)
-    public static readonly string[] DecorNeedsBuilding = { null, null, null, null, null, "workbench", "workbench", "workshop", null, null, null, null, "house1" };
-    public static readonly int[] DecorNeedsLevel = { 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0, 1 };
-    public const int BunkBed = 12;
+    public static readonly string[] DecorNeedsBuilding = { null, null, null, null, null, "workbench", "workbench", "workshop", null, null, null, null, "house1", null };
+    public static readonly int[] DecorNeedsLevel = { 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0, 1, 0 };
+    public const int BunkBed = 12, FarmPlotDecor = 13;
     public static bool IsDefense(int type) => type >= 5 && type <= 7;
     public static Item DecorPart(int type) => type == 7 ? Item.SpareParts : Item.None; // turrets need a spare part
-    public static readonly float[] DecorHp = { 80, 60, 40, 40, 40, 180, 90, 120, 50, 50, 80, 30, 60 };          // raiders can break these
-    public static readonly float[] DecorRadius = { 1.1f, 1.1f, 0.4f, 0.6f, 0.9f, 1.1f, 0.9f, 0.8f, 1.2f, 1.2f, 0.9f, 0.5f, 1.1f }; // footprint for placing
+    public static readonly float[] DecorHp = { 80, 60, 40, 40, 40, 180, 90, 120, 50, 50, 80, 30, 60, 40 };          // raiders can break these
+    public static readonly float[] DecorRadius = { 1.1f, 1.1f, 0.4f, 0.6f, 0.9f, 1.1f, 0.9f, 0.8f, 1.2f, 1.2f, 0.9f, 0.5f, 1.1f, 1.6f }; // footprint for placing
 
     // survivors you meet from v0.12 on: each gives the whole camp a small perk while they live there
     public static readonly Dictionary<string, string> Perks = new Dictionary<string, string>
@@ -315,7 +354,7 @@ public static class Data
         { "nell", "Food buffs last 50% longer" },
         { "kai", "Expeditions take 25% less time" },
         { "priya", "You heal slowly while you're in camp" },
-        { "jonah", "Feeding the workers lasts twice as long" },
+        { "jonah", "Tends the farm plots (waters, harvests, replants); feeding the workers lasts twice as long" },
         { "dana", "Turrets and guard robots hit 25% harder" },
     };
 
@@ -324,15 +363,15 @@ public static class Data
     {
         new ExpeditionDef { id = "farmhouse", name = "Old Farmhouse", zone = 0, minutes = 20, recruit = "jonah", ground = Art.Hex("#8DB255"),
             desc = "A farm past the suburb. Fields gone wild, a barn, and someone who still keeps the chickens.",
-            lo = C(wood: 6, fiber: 6), hi = C(wood: 14, fiber: 14), items = new[] { Item.Berries, Item.RawMeat }, itemMax = new[] { 6, 3 },
+            lo = C(wood: 6, fiber: 6), hi = C(wood: 14, fiber: 14), items = new[] { Item.Berries, Item.RawMeat, Item.Carrot, Item.Potato, Item.Corn, Item.Pumpkin }, itemMax = new[] { 6, 3, 3, 3, 2, 2 },
             events = new[] { "They found the old apple shed still half full.", "A boar chased them round the barn twice. Nobody got hurt.", "They came back muddy and laughing." } },
         new ExpeditionDef { id = "campground", name = "Lakeside Campground", zone = 1, minutes = 30, ground = Art.Hex("#5E9A48"),
             desc = "Cabins and tents by a lake in the forest. Campers left in a hurry.",
-            lo = C(wood: 8, stone: 6, fiber: 4), hi = C(wood: 16, stone: 12, fiber: 10), items = new[] { Item.CannedFood, Item.Arrow }, itemMax = new[] { 3, 15 },
+            lo = C(wood: 8, stone: 6, fiber: 4), hi = C(wood: 16, stone: 12, fiber: 10), items = new[] { Item.CannedFood, Item.Arrow, Item.Herb, Item.Flax }, itemMax = new[] { 3, 15, 3, 3 },
             events = new[] { "They spent the night in a cabin. First real roof in a while.", "Wolves howled across the lake all night.", "Someone fell in the lake. They brought back the story." } },
         new ExpeditionDef { id = "mall", name = "Abandoned Mall", zone = 2, minutes = 45, ground = Art.Hex("#9A9D96"),
             desc = "A shopping mall on the edge of the city. Raiders like it too.",
-            lo = C(scrap: 10, fiber: 6, copper: 2), hi = C(scrap: 22, fiber: 12, copper: 6), items = new[] { Item.Bandage, Item.CannedFood }, itemMax = new[] { 3, 3 },
+            lo = C(scrap: 10, fiber: 6, copper: 2), hi = C(scrap: 22, fiber: 12, copper: 6), items = new[] { Item.Bandage, Item.CannedFood, Item.Cotton }, itemMax = new[] { 3, 3, 3 },
             events = new[] { "They found a pharmacy the raiders missed.", "They hid in a changing room while a raider gang walked past.", "The escalator still works. Sort of." } },
         new ExpeditionDef { id = "checkpoint", name = "Military Checkpoint", zone = 2, minutes = 60, recruit = "dana", ground = Art.Hex("#8F8A70"),
             desc = "An army roadblock from the first days. Sandbags, crates, and someone guarding it alone.",
@@ -522,6 +561,21 @@ public static class Data
             desc = "Cheaper with copper wire" },
         new Recipe { name = "Sell a Gold Ingot (+6 gold)", item = Item.None, cost = C(), needItem = Item.GoldIngot, needCount = 1, station = StationType.Gunsmith,
             desc = "Rook buys gold", onCraft = () => { GameManager.I.S.coins += 6; } },
+        // farming (v0.13)
+        new Recipe { name = "Veggie Soup", item = Item.VeggieSoup, cost = C(), needItem = Item.Carrot, needCount = 2, needItem2 = Item.Potato, needCount2 = 2, station = StationType.Campfire, time = 8,
+            desc = "Heals 45. Workers love it: feeds them for 25 min" },
+        new Recipe { name = "Pumpkin Pie", item = Item.PumpkinPie, cost = C(), needItem = Item.Pumpkin, needCount = 1, needItem2 = Item.Berries, needCount2 = 3, station = StationType.Campfire, time = 10,
+            desc = "Heals 50, +30% gathering and longer sprint" },
+        new Recipe { name = "Herbal Tea x2", item = Item.HerbalTea, count = 2, cost = C(), needItem = Item.Herb, needCount = 2, station = StationType.Campfire, time = 5,
+            desc = "Heals over time" },
+        new Recipe { name = "Cloth (from cotton)", item = Item.Cloth, cost = C(), needItem = Item.Cotton, needCount = 2, station = StationType.Workbench, time = 5,
+            desc = "For bandages now, clothes and armor later" },
+        new Recipe { name = "Cloth (from flax)", item = Item.Cloth, cost = C(), needItem = Item.Flax, needCount = 3, station = StationType.Workbench, time = 5,
+            desc = "Linen: for bandages now, clothes and armor later" },
+        new Recipe { name = "Herbal Bandages x3", item = Item.Bandage, count = 3, cost = C(), needItem = Item.Herb, needCount = 1, needItem2 = Item.Cloth, needCount2 = 1, station = StationType.Workbench, time = 6,
+            desc = "Cleaner and cheaper than scrap ones" },
+        new Recipe { name = "Herbal Tonic", item = Item.Tonic, cost = C(crystal: 1), needItem = Item.Herb, needCount = 3, station = StationType.Campfire, time = 10,
+            desc = "Priya's recipe: a full heal", show = () => GameManager.I.HasPerk("priya") },
     };
 
     static bool Has(Item i) => GameManager.I != null && GameManager.I.Has(i);
