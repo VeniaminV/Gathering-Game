@@ -276,8 +276,13 @@ public class Searchable : Interactable
         if (bonus != Item.None) G.GivePart(bonus, 1f, transform.position);
         switch (kind) // random upgrade parts while you need them
         {
-            case LootKind.Toolbox: case LootKind.Desk: G.GivePart(Item.Nails, 0.3f, transform.position); break;
-            case LootKind.Locker: G.GivePart(Item.AxeHead, 0.25f, transform.position); break;
+            case LootKind.Toolbox: case LootKind.Desk:
+                if (!G.GivePart(Item.Nails, 0.3f, transform.position) && World.ZoneAt(transform.position.z) >= 2) G.GivePart(Item.SawBlade, 0.25f, transform.position);
+                break;
+            case LootKind.Shelf: if (World.ZoneAt(transform.position.z) >= 2) G.GivePart(Item.SawBlade, 0.12f, transform.position); break;
+            case LootKind.Locker:
+                if (!G.GivePart(Item.AxeHead, 0.25f, transform.position)) G.GivePart(Item.HuntingKnife, 0.2f, transform.position);
+                break;
         }
         string got = Loot.Roll(kind);
         Sfx.Play(Sfx.Creak, 0.45f);
@@ -476,6 +481,8 @@ public static class Obstacles
     static bool SegHitsBox(float ax, float az, float bx, float bz, float hx, float hz)
     {
         if (hx <= 0 || hz <= 0) return false;
+        // something standing partly inside a box (a big boss against a wall) isn't hidden by that box
+        if ((Mathf.Abs(ax) < hx && Mathf.Abs(az) < hz) || (Mathf.Abs(bx) < hx && Mathf.Abs(bz) < hz)) return false;
         float t0 = 0f, t1 = 1f, dx = bx - ax, dz = bz - az;
         if (!Clip(-dx, ax + hx, ref t0, ref t1) || !Clip(dx, hx - ax, ref t0, ref t1)) return false;
         if (!Clip(-dz, az + hz, ref t0, ref t1) || !Clip(dz, hz - az, ref t0, ref t1)) return false;

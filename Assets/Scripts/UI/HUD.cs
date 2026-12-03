@@ -88,6 +88,7 @@ public partial class HUD : MonoBehaviour
             Toast(GameInput.simulateTouch ? "Touch controls ON (mouse = finger)" : "Touch controls OFF");
         }
         if (G.cutscene.Playing || G.ads.Showing) return;
+        if (BuildMode && UpdateBuild()) return;
         if (GameInput.Down(KeyCode.F9) && (win == Win.None || win == Win.Pause)) { Open(Win.Dev); return; }
         if (win == Win.Dev) DevKeys();
         if (GameInput.Down(KeyCode.Escape)) { if (win != Win.None && win != Win.Offline) Close(); else if (win == Win.None) Open(Win.Pause); }
@@ -319,8 +320,32 @@ public partial class HUD : MonoBehaviour
             Txt(new Rect(0, VH / 2 - 50, VW, 60), "Knocked out...", bigS, Cream, true);
             Txt(new Rect(0, VH / 2, VW, 30), "waking up at camp", centerS, Muted, true);
         }
+        if (BuildMode) DrawBuildBar();
         if (win != Win.None) DrawWindow();
         if (G.ads.Showing) DrawAd();
+        DrawCrosshair();
+    }
+
+    // mouse crosshair while playing (the normal arrow comes back in menus)
+    void DrawCrosshair()
+    {
+        bool cross = !GameInput.UsingTouch && win == Win.None && !G.player.dead && !G.ads.Showing && !PointerOverUI(GameInput.MousePos);
+        if (Event.current.type == EventType.Repaint) Cursor.visible = !cross;
+        if (!cross) return;
+        var m = Event.current.mousePosition;
+        bool locked = G.player.aimTarget != null;
+        Color c = locked ? new Color(1f, 0.45f, 0.4f) : Color.white;
+        var sh = new Color(0, 0, 0, 0.45f);
+        float gap = locked ? 5 : 7, len = 7;
+        foreach (var d in new[] { Vector2.up, Vector2.down, Vector2.left, Vector2.right })
+        {
+            Vector2 a = m + d * gap, b = m + d * (gap + len);
+            var r = new Rect(Mathf.Min(a.x, b.x) - 1.5f, Mathf.Min(a.y, b.y) - 1.5f, Mathf.Abs(a.x - b.x) + 3f, Mathf.Abs(a.y - b.y) + 3f);
+            RR(new Rect(r.x - 1, r.y - 1, r.width + 2, r.height + 2), sh, 1);
+            RR(r, c, 1);
+        }
+        Dot(m, 2.6f, sh);
+        Dot(m, 1.8f, c);
     }
 
     void DrawVignette()
@@ -342,6 +367,17 @@ public partial class HUD : MonoBehaviour
 
     void DrawWorldMarkers()
     {
+        // inside a house: a pin over every spot you haven't searched yet
+        var inHouse = WalkIn.Current;
+        if (inHouse != null)
+            foreach (var lootSpot in inHouse.spots)
+            {
+                if (lootSpot.Searched || lootSpot.Searching) continue;
+                if (!ToGui(lootSpot.transform.position + Vector3.up * 1.7f, out var pp)) continue;
+                pp.y += Mathf.Sin(Time.time * 3f + lootSpot.transform.position.x) * 3f;
+                LootPin(pp, G.player.focusInteract == lootSpot);
+            }
+
         if (!Repaint) return;
         for (int i = popups.Count - 1; i >= 0; i--)
         {
@@ -364,14 +400,21 @@ public partial class HUD : MonoBehaviour
             Bar(r, e.hp / e.maxHp, e.IsMutant ? Purple : Bad);
         }
 
-        // barrier health while a raid is on
-        if (G.raids.Active)
-            foreach (var b in Barrier.All)
-            {
-                if (b.hp >= b.maxHp) continue;
-                if (!ToGui(b.transform.position + Vector3.up * 2.2f, out var p)) continue;
-                Bar(new Rect(p.x - 22, p.y, 44, 6), b.hp / b.maxHp, Accent);
-            }
+        // health of damaged things you built, and of camp buildings raiders are hitting
+        foreach (var b in Placed.All)
+        {
+            if (b.hp >= b.maxHp) continue;
+            if (!ToGui(b.Pos + Vector3.up * 2.2f, out var p)) continue;
+            Bar(new Rect(p.x - 22, p.y, 44, 6), b.hp / b.maxHp, Accent);
+        }
+        foreach (var id in GameManager.RaidableBuildings)
+        {
+            if (!G.Built(id) || G.BuildingDamage(id) <= 0) continue;
+            if (!ToGui(G.world.Spot(id) + Vector3.up * 3.6f, out var p)) continue;
+            bool wrecked = G.Wrecked(id);
+            Bar(new Rect(p.x - 36, p.y, 72, 8), 1f - G.BuildingDamage(id) / G.BuildingMaxHp(id), wrecked ? Bad : Gold);
+            if (wrecked) Txt(new Rect(p.x - 60, p.y - 22, 120, 20), "WRECKED - repair it", new GUIStyle(tiny) { alignment = TextAnchor.UpperCenter }, Bad, true);
+        }
 
         // stamina over your head while sprinting / catching your breath
         var me = G.player;
@@ -483,6 +526,25 @@ public partial class HUD : MonoBehaviour
         }
     }
 
+    // little map-pin: round head with a magnifying glass, pointy tip underneath
+    void LootPin(Vector2 p, bool focused)
+    {
+        float r = focused ? 13f : 10f;
+        Color c = focused ? Good : Gold;
+        for (int k = 0; k < 4; k++) // tip
+        {
+            float w = r * (0.9f - k * 0.22f);
+            RR(new Rect(p.x - w / 2, p.y + r * 0.55f + k * r * 0.22f, w, r * 0.26f), c, 1f);
+        }
+        Dot(p + new Vector2(0, 2), r + 1.5f, ShadowC);
+        Dot(p, r + 1.5f, new Color(0.2f, 0.14f, 0.08f));
+        Dot(p, r, c);
+        Dot(p + new Vector2(-1.5f, -1.5f), r * 0.42f, new Color(0.2f, 0.14f, 0.08f)); // magnifier lens
+        Dot(p + new Vector2(-1.5f, -1.5f), r * 0.26f, c);
+        var h = new Rect(p.x + r * 0.12f, p.y + r * 0.12f, r * 0.42f, r * 0.18f);
+        RR(h, new Color(0.2f, 0.14f, 0.08f), 1f);
+    }
+
     static string StripTags(string s) => System.Text.RegularExpressions.Regex.Replace(s, "<.*?>", "");
 
     static void DrawHouseIcon(Vector2 c, float r, Color col)
@@ -533,6 +595,24 @@ public partial class HUD : MonoBehaviour
             Txt(new Rect(card.x + 186, y + 4, 70, 20), $"camp {S.stored[i]}", small, Muted);
             y += 26;
         }
+        // active food buffs
+        float bxp = card.x, byp = card.yMax + 6;
+        void Pill(string t, Color c)
+        {
+            float w = t.Length * 6.6f + 20;
+            var pr = new Rect(bxp, byp, w, 22);
+            RR(pr, new Color(0.13f, 0.1f, 0.08f, 0.85f), 11);
+            Dot(new Vector2(pr.x + 11, pr.y + 11), 4, c);
+            Txt(new Rect(pr.x + 18, pr.y + 3, w - 20, 18), t, tiny, Cream);
+            bxp += w + 5;
+            if (bxp > card.xMax - 40) { bxp = card.x; byp += 26; }
+        }
+        string Mins(float sec) => sec >= 60 ? $"{Mathf.CeilToInt(sec / 60f)}m" : $"{Mathf.CeilToInt(sec)}s";
+        if (S.buffSprint > 0) Pill("Long sprint " + Mins(S.buffSprint), Blue);
+        if (S.buffDmg > 0) Pill("+25% dmg " + Mins(S.buffDmg), Bad);
+        if (S.buffGather > 0) Pill("Fast gather " + Mins(S.buffGather), Gold);
+        if (p.regen > 0) Pill("Healing " + Mins(p.regen), Good);
+        if (S.fedTime > 0) Pill("Workers fed " + Mins(S.fedTime), Accent);
 
         // zone + clock pill
         var zr = new Rect(card.xMax + 12, 12, 236, 54);
@@ -596,7 +676,8 @@ public partial class HUD : MonoBehaviour
 
         // interaction prompt
         string key = null, prompt = null;
-        if (p.focusInteract != null) { key = touch ? "Use" : "E"; prompt = p.focusInteract.Prompt; }
+        if (BuildMode) { }
+        else if (p.focusInteract != null) { key = touch ? "Use" : "E"; prompt = p.focusInteract.Prompt; }
         else if (p.focusNode != null) { key = touch ? "Gather" : "Space"; prompt = p.focusNode.berries ? "Pick berries" : "Gather " + Data.ResNames[(int)p.focusNode.res]; }
         if (prompt != null)
         {
@@ -613,7 +694,7 @@ public partial class HUD : MonoBehaviour
 
         if (!touch)
         {
-            DrawHotbar();
+            if (!BuildMode) DrawHotbar();
             if (Settings.Minimap) DrawMinimap(VW - 184, VH - 184);
             if (showHelp && playTime < 120f)
             {
@@ -646,7 +727,7 @@ public partial class HUD : MonoBehaviour
         switch (i)
         {
             case Item.None: return "Fist";
-            case Item.Bat: return new[] { "Bat", "Spike", "Metal", "Axe", "Sword" }[Data.BatTier];
+            case Item.Bat: return Data.BatShort[Data.BatTier];
             case Item.Bow: return new[] { "Bow", "Hunt", "Long", "Comp" }[Data.BowTier];
             case Item.Pistol: return "Gun";
             case Item.CrystalBlade: return "Blade";
@@ -939,24 +1020,50 @@ public partial class HUD : MonoBehaviour
         }
 
         Header("Food & meds");
-        bool anyHeal = false;
-        foreach (var it in Data.Heals)
+        Line1("Eat it, share it with your workers (they gather 40% faster), or throw meat and berries as bait for animals.", tiny);
+        bool anyHeal = false, workers = false;
+        foreach (var sv in G.survivors) if (sv.IsWorker) workers = true;
+        if (S.fedTime > 0) Line1($"Workers are well fed for {Mathf.CeilToInt(S.fedTime / 60f)} more min", small, Good);
+        var foods = new System.Collections.Generic.List<Item>(Data.Heals);
+        foods.Insert(0, Item.RawMeat);
+        foreach (var it in foods)
         {
             if (!G.Has(it)) continue;
             anyHeal = true;
-            var r = Row(46);
-            Txt(new Rect(r.x + 16, r.y + 6, 250, 22), $"{Data.Name(it)}  <color=#c9b89e>x{S.items[(int)it]}</color>", h2);
-            Txt(new Rect(r.x + 16, r.y + 26, 300, 18), $"+{Data.Heal(it)} health", small, Good);
-            if (Button(new Rect(r.xMax - 106, r.y + 7, 94, 32), "Use", Good, G.player.health < G.player.maxHealth))
-            { S.items[(int)it]--; G.player.Heal(Data.Heal(it)); Sfx.Play(Sfx.Heal); }
+            var r = Row(52);
+            Txt(new Rect(r.x + 16, r.y + 6, 260, 22), $"{Data.Name(it)}  <color=#c9b89e>x{S.items[(int)it]}</color>", h2);
+            string what = it == Item.RawMeat ? "cook it at the campfire first" : $"+{Data.Heal(it)} health";
+            var buff = Data.FoodBuff(it);
+            if (buff != null) what += "  ·  " + buff;
+            Txt(new Rect(r.x + 16, r.y + 28, r.width - 300, 18), what, small, it == Item.RawMeat ? Muted : Good);
+            float bx = r.xMax - 12;
+            var st = new GUIStyle(centerS) { fontSize = 13 };
+            if (Data.IsBait(it))
+            {
+                bx -= 76;
+                if (Button(new Rect(bx, r.y + 9, 70, 34), "Bait", new Color(0.6f, 0.4f, 0.3f), true, st))
+                {
+                    S.items[(int)it]--;
+                    Bait.Throw(it, G.player.transform.position + G.player.aimDir * 2.2f);
+                    Toast(it == Item.RawMeat ? "Meat thrown - wolves and boars will go for it" : "Berries dropped - boars will go for them");
+                    Close();
+                    return;
+                }
+            }
+            if (Data.FeedSeconds(it) > 0)
+            {
+                bx -= 76;
+                int n = Data.FeedCount(it);
+                if (Button(new Rect(bx, r.y + 9, 70, 34), n > 1 ? $"Feed {n}" : "Feed", Blue, workers && S.items[(int)it] >= n, st)) G.FeedWorkers(it);
+            }
+            if (it != Item.RawMeat)
+            {
+                bx -= 76;
+                bool hasBuff = buff != null;
+                if (Button(new Rect(bx, r.y + 9, 70, 34), "Eat", Good, hasBuff || G.player.health < G.player.maxHealth, st)) G.player.Eat(it);
+            }
         }
-        if (G.Has(Item.RawMeat))
-        {
-            var r = Row(46);
-            Txt(new Rect(r.x + 16, r.y + 6, 250, 22), $"Raw Meat  <color=#c9b89e>x{S.items[(int)Item.RawMeat]}</color>", h2);
-            Txt(new Rect(r.x + 16, r.y + 26, 360, 18), "Cook it at the campfire in camp", small, Muted);
-        }
-        if (!anyHeal && !G.Has(Item.RawMeat)) Line1("Pick berries, hunt animals for meat, or craft bandages.", small, Muted);
+        if (!anyHeal) Line1("Pick berries, hunt animals for meat, or craft bandages.", small, Muted);
         GUILayout.EndScrollView();
     }
 
@@ -1044,6 +1151,19 @@ public partial class HUD : MonoBehaviour
                 G.Upgrade(buildingId, G.world.Spot(buildingId));
         }
         else if (def.maxLevel > 1) Txt(new Rect(r.x + 16, r.y + 62, 300, 20), "Fully upgraded!", small, Good);
+
+        if (System.Array.IndexOf(GameManager.RaidableBuildings, buildingId) >= 0 && G.BuildingDamage(buildingId) > 0)
+        {
+            bool wrecked = G.Wrecked(buildingId);
+            var dr = Row(70);
+            float hpf = 1f - G.BuildingDamage(buildingId) / G.BuildingMaxHp(buildingId);
+            Txt(new Rect(dr.x + 16, dr.y + 8, 300, 22), wrecked ? "Wrecked by raiders!" : "Damaged in a raid", h2, wrecked ? Bad : Gold);
+            Bar(new Rect(dr.x + 16, dr.y + 34, 200, 10), hpf, wrecked ? Bad : Gold);
+            var rc = G.RepairCost(buildingId);
+            CostChips(dr.x + 230, dr.y + 30, rc);
+            if (Button(new Rect(dr.xMax - 120, dr.y + 16, 106, 38), "Repair", Good, G.CanAfford(rc))) G.Repair(buildingId);
+            if (wrecked) { Line1("Can't use it until it's repaired.", small, Muted); GUILayout.EndScrollView(); return; }
+        }
 
         switch (buildingId)
         {
@@ -1262,9 +1382,13 @@ public partial class HUD : MonoBehaviour
 
     void DrawBuild()
     {
-        bool inCamp = G.world.CanPlaceDecor(G.player.transform.position + G.player.aimDir * 2f);
-        Line1(inCamp ? "Places the item in front of you (it faces the way you're aiming)." : "<color=#ff9a8a>Stand inside your camp (the dirt circle) to build.</color>", body);
+        bool inCamp = World.InBase(G.player.transform.position, 6f);
+        Line1(inCamp ? "Pick something, then place it where you want (green = it fits). Enemies leave you alone while you build."
+                     : "<color=#ff9a8a>Go back to your camp to build.</color>", body);
         Line1("Big buildings are rebuilt and upgraded from the ruins around camp - walk up and press E.", tiny);
+        GUILayout.BeginHorizontal();
+        if (LBtn($"Demolish mode (get {Mathf.RoundToInt(Placed.Refund * 100)}% back)", new Color(0.6f, 0.35f, 0.3f), inCamp && Placed.All.Count > 0)) StartDemolish();
+        GUILayout.EndHorizontal();
         GUILayout.Space(6);
         scroll = GUILayout.BeginScrollView(scroll);
         for (int i = 0; i < Data.DecorNames.Length; i++)
@@ -1278,18 +1402,7 @@ public partial class HUD : MonoBehaviour
             Txt(new Rect(r.x + 70, r.y + 8, 440, 22), Data.DecorNames[i] + $"  <color=#c9b89e><size=12>{Data.DecorNotes[i]}</size></color>", h2, unlocked ? Cream : Muted);
             if (!unlocked) { Txt(new Rect(r.x + 70, r.y + 38, 400, 20), why, small, Muted); continue; }
             CostChips(r.x + 70, r.y + 36, c);
-            if (Button(new Rect(r.xMax - 112, r.y + 17, 100, 36), "Place", Accent, inCamp && G.CanAfford(c)))
-            {
-                G.Pay(c);
-                Vector3 pos = G.player.transform.position + G.player.aimDir * 2f;
-                pos = new Vector3(Mathf.Round(pos.x), 0, Mathf.Round(pos.z));
-                float rot = Mathf.Round(Quaternion.LookRotation(G.player.aimDir).eulerAngles.y / 90f) * 90f;
-                G.world.PlaceDecor(i, pos, rot);
-                G.S.AddStat("decor");
-                G.S.AddStat("decor_" + i);
-                Sfx.Play(Sfx.Build);
-                Toast(Data.DecorNames[i] + " placed!");
-            }
+            if (Button(new Rect(r.xMax - 112, r.y + 17, 100, 36), "Build", Accent, inCamp && G.CanAfford(c))) StartPlacing(i);
         }
         GUILayout.EndScrollView();
     }

@@ -27,7 +27,7 @@ public class Cutscene : MonoBehaviour
             "The crystal pulses. Slowly. Like a heartbeat.",
             "It isn't a rock from space. It's alive - and this is only a root.",
             "Something bigger is pulling the strings, somewhere up north...",
-            "Maybe Ada can make sense of the research log."
+            "Maybe Ruvim can make sense of the research log."
         }, World.CraterCenter, false, null));
     }
 

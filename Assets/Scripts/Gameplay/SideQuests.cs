@@ -18,6 +18,14 @@ public class SideQuests : MonoBehaviour
     GameManager G => GameManager.I;
     SaveData S => G.S; // property, not a captured local: survives new game / save import
 
+    // any flower planter or veggie garden standing in camp counts for Mara's garden
+    static int GardenCount()
+    {
+        int n = 0;
+        foreach (var p in Placed.All) if (p.Type == 3 || p.Type == 9) n++;
+        return n;
+    }
+
     void Awake()
     {
         Add(new SideQuest
@@ -31,9 +39,10 @@ public class SideQuests : MonoBehaviour
         Add(new SideQuest
         {
             id = "mara_garden", giver = "mara", title = "A Garden for Mara", requires = "mara_locket",
-            offer = "This camp needs some color. Could you put down a flower planter? (Build menu)",
+            offer = "This camp needs some color. Could you build a Flower Planter or a Veggie Garden? Open the Build menu (B, or the Build button), pick one, and set it down inside camp.",
             thanks = "Look at that! Our camp finally feels like home.",
-            statKey = "decor_3", statNeed = 1, rewardText = "2 Medkits, +8 gold",
+            ready = () => GardenCount() > 0, progress = () => GardenCount() > 0 ? "planted!" : "build a Flower Planter or Veggie Garden in camp",
+            rewardText = "2 Medkits, +8 gold",
             reward = () => { S.items[(int)Item.Medkit] += 2; S.coins += 8; }
         });
         Add(new SideQuest

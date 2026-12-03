@@ -520,7 +520,9 @@ public static class Houses
         s.Spot(a2, new Vector3(0, 0.6f, -0.75f), id + "_aisle2", pharmacy ? "Medicine shelf" : "Shelf", k).AddMover(p2, new Vector3(0, 0, -35), new Vector3(0, -0.6f, -0.5f));
         var ws = s.F("wallshelf", -1.6f, 2.7f, 0);
         var p3 = StoreShelf(ws, 4.2f, 3, pharmacy);
-        s.Spot(ws, new Vector3(0, 0.6f, -0.75f), id + "_wall", "Back shelf", k).AddMover(p3, new Vector3(0, 0, 30), new Vector3(0, -0.6f, -0.5f));
+        var back = s.Spot(ws, new Vector3(0, 0.6f, -0.75f), id + "_wall", "Back shelf", k);
+        back.AddMover(p3, new Vector3(0, 0, 30), new Vector3(0, -0.6f, -0.5f));
+        if (!pharmacy) back.bonus = Item.SawBlade;
         var co = s.F("cooler", 2.75f, 2.6f, 0);
         var cd = Cooler(co);
         s.Spot(co, new Vector3(0, 0.8f, -0.9f), id + "_cooler", pharmacy ? "Medicine fridge" : "Drinks cooler", pharmacy ? LootKind.Medicine : LootKind.Fridge).AddMover(cd, new Vector3(0, -100, 0), Vector3.zero);
@@ -558,7 +560,9 @@ public static class Houses
 
         BunkBed(s.F("bunk", -2.35f, 1.3f, 0), Art.Hex("#4F81BD"), Art.Hex("#C0504D"));
         var l1 = s.F("locker1", -3.03f, -0.75f, -90);
-        s.Spot(l1, new Vector3(0, 0.8f, -0.75f), id + "_locker1", "Locker", LootKind.Locker).AddMover(Locker(l1, Art.Hex("#5A7A9A")), new Vector3(0, 110, 0), Vector3.zero);
+        var lk1 = s.Spot(l1, new Vector3(0, 0.8f, -0.75f), id + "_locker1", "Locker", LootKind.Locker);
+        lk1.AddMover(Locker(l1, Art.Hex("#5A7A9A")), new Vector3(0, 110, 0), Vector3.zero);
+        lk1.bonus = Item.SteelRod;
         var l2 = s.F("locker2", -3.03f, -1.45f, -90);
         s.Spot(l2, new Vector3(0, 0.8f, -0.75f), id + "_locker2", "Locker", LootKind.Locker).AddMover(Locker(l2, Art.Hex("#7A5A9A")), new Vector3(0, 110, 0), Vector3.zero);
         var dk = s.F("desk", 1.9f, 1.95f, 0);

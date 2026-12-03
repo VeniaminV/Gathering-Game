@@ -50,6 +50,7 @@ public class RuinBuilding : Interactable
     {
         get
         {
+            if (IsBuilt && G.Wrecked(id)) return $"Repair {title} (wrecked!)";
             if (IsBuilt) return hasStation ? $"Use {title} (Lv {G.BLevel(id)})" : $"{title} (Lv {G.BLevel(id)})";
             if (canBuild != null && !canBuild()) return $"{title} (ruined) - {lockedReason}";
             return $"Rebuild {title}: {Data.CostText(cost)}";
@@ -277,13 +278,12 @@ public class Blinker : MonoBehaviour
     }
 }
 
-// walls + fences: raiders have to chew through these
+// walls + fences: raiders have to chew through these (the health lives on the Placed container)
 public class Barrier : MonoBehaviour
 {
     public static readonly List<Barrier> All = new List<Barrier>();
-    public DecorSave save;
-    public float hp, maxHp, halfLen = 1f;
-    float shake;
+    public Placed placed;
+    public float halfLen = 1f;
 
     void OnEnable() { All.Add(this); }
     void OnDisable() { All.Remove(this); }
@@ -299,31 +299,7 @@ public class Barrier : MonoBehaviour
         return Vector3.Distance(c, p);
     }
 
-    public void Damage(float d)
-    {
-        hp -= d;
-        shake = 0.25f;
-        if (hp > 0) return;
-        Fx.Burst(transform.position + Vector3.up * 0.6f, Models.Wood, 18, 4f);
-        Sfx.Play(Sfx.Hit, 0.6f);
-        if (save != null) GameManager.I.S.decor.Remove(save);
-        GameManager.I.Toast("A wall was destroyed!");
-        Destroy(gameObject);
-    }
-
-    public void Repair() { hp = maxHp; }
-
-    Vector3 home;
-    void Start() { home = transform.position; }
-
-    void Update()
-    {
-        if (shake <= 0) return;
-        shake -= Time.deltaTime;
-        var o = UnityEngine.Random.insideUnitSphere * 0.06f * Mathf.Max(0, shake / 0.25f);
-        o.y = 0;
-        transform.position = shake > 0 ? home + o : home;
-    }
+    public void Damage(float d) { if (placed != null) placed.Damage(d); }
 }
 
 public class SpikeTrap : MonoBehaviour

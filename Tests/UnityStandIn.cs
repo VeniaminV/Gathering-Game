@@ -24,6 +24,12 @@ namespace UnityEngine
             if (o is Component c && !ReferenceEquals(c.gameObject, null)) c.gameObject.components.Remove(c);
             if (o is GameObject g)
             {
+                if (g.destroyedOnce) return;
+                g.destroyedOnce = true;
+                // like Unity: destroying runs OnDisable / OnDestroy on its scripts (and its children's)
+                foreach (var mb in g.components.OfType<MonoBehaviour>().ToArray())
+                    foreach (var name in new[] { "OnDisable", "OnDestroy" })
+                        mb.GetType().GetMethod(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)?.Invoke(mb, null);
                 GameObject.Everything.Remove(g);
                 foreach (var ch in g.transform.children.ToArray()) Kill(ch.gameObject);
                 if (!ReferenceEquals(g.transform.parent, null)) g.transform.parent.children.Remove(g.transform);
@@ -68,6 +74,7 @@ namespace UnityEngine
 
     public class GameObject : Object
     {
+        internal bool destroyedOnce;
         internal readonly List<Component> components = new List<Component>();
         public PrimitiveType? primitive;
         bool active = true;
@@ -318,7 +325,7 @@ namespace UnityEngine
     public struct Vector2
     {
         public float x, y; public Vector2(float x, float y) { this.x = x; this.y = y; }
-        public float magnitude => (float)Math.Sqrt(x * x + y * y); public float sqrMagnitude => x * x + y * y; public static Vector2 zero => default;
+        public float magnitude => (float)Math.Sqrt(x * x + y * y); public float sqrMagnitude => x * x + y * y; public static Vector2 zero => default; public static Vector2 up => new Vector2(0, 1); public static Vector2 down => new Vector2(0, -1); public static Vector2 left => new Vector2(-1, 0); public static Vector2 right => new Vector2(1, 0);
         public Vector2 normalized { get { float m = magnitude; return m > 1e-5f ? this / m : zero; } }
         public static Vector2 ClampMagnitude(Vector2 v, float m) => v.magnitude > m ? v.normalized * m : v; public static float Distance(Vector2 a, Vector2 b) => (a - b).magnitude;
         public static Vector2 operator +(Vector2 a, Vector2 b) => new Vector2(a.x + b.x, a.y + b.y); public static Vector2 operator -(Vector2 a, Vector2 b) => new Vector2(a.x - b.x, a.y - b.y);
@@ -332,6 +339,7 @@ namespace UnityEngine
         public Vector3 normalized { get { float m = magnitude; return m > 1e-5f ? this / m : zero; } }
         public static Vector3 zero => default; public static Vector3 one => new Vector3(1, 1, 1); public static Vector3 up => new Vector3(0, 1, 0); public static Vector3 down => new Vector3(0, -1, 0);
         public static Vector3 forward => new Vector3(0, 0, 1); public static Vector3 right => new Vector3(1, 0, 0);
+        public static float Angle(Vector3 a, Vector3 b) { float d = a.magnitude * b.magnitude; return d < 1e-6f ? 0f : (float)(Math.Acos(Math.Max(-1.0, Math.Min(1.0, Dot(a, b) / d))) * 180.0 / Math.PI); }
         public static float Distance(Vector3 a, Vector3 b) => (a - b).magnitude; public static float Dot(Vector3 a, Vector3 b) => a.x * b.x + a.y * b.y + a.z * b.z;
         public static Vector3 Lerp(Vector3 a, Vector3 b, float t) { t = Mathf.Clamp01(t); return a + (b - a) * t; }
         public static Vector3 Cross(Vector3 a, Vector3 b) => new Vector3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
@@ -510,6 +518,7 @@ namespace UnityEngine
     public enum KeyCode { None, Alpha0, Alpha7, Alpha8, Alpha9, LeftShift, RightShift, F9, J, T, Alpha6, C, R, H, Backspace, Tab, Return, Escape, Space, Alpha1, Alpha2, Alpha3, Alpha4, Alpha5, A, B, D, E, F, G, I, M, Q, S, W, UpArrow, DownArrow, RightArrow, LeftArrow, F1 }
     public enum TouchPhase { Began, Moved, Stationary, Ended, Canceled }
     public struct Touch { public int fingerId; public Vector2 position; public TouchPhase phase; }
+    public static class Cursor { public static bool visible = true; }
     public static class Input
     {
         public static readonly System.Collections.Generic.HashSet<KeyCode> held = new System.Collections.Generic.HashSet<KeyCode>(), pressed = new System.Collections.Generic.HashSet<KeyCode>();

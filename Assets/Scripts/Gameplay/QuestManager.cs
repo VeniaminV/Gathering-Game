@@ -57,15 +57,15 @@ public class QuestManager : MonoBehaviour
         // act 3: city
         Add("Explore the City Ruins", "Watch out for raiders. Mutants hate arrows.", () => G.zones.Current >= 2, at("gate2"));
         Add("Find the engineer", "The radio signal came from the west side of the city.", () => w.SurvivorById("ada").Recruited, who("ada")).Skip(() => DevTools.Recruit("ada"));
-        Add("Rebuild the Workshop", "Ada needs a workshop at camp.", () => G.Built("workshop"), at("workshop")).Skip(() => DevTools.Build("workshop"));
+        Add("Rebuild the Workshop", "Ruvim needs a workshop at camp.", () => G.Built("workshop"), at("workshop")).Skip(() => DevTools.Build("workshop"));
         Add("Craft a Metal Pickaxe", "Workbench level 2. You'll need lots of scrap.", () => G.Has(Item.MetalPickaxe), at("workbench")).Skip(() => DevTools.Give(Item.MetalPickaxe));
         Add("Mine 5 Alien Crystal", "The crater is at the far end of the city.", () => S.gathered[(int)Res.Crystal] >= 5, () => World.CraterCenter).Skip(() => DevTools.Gathered(Res.Crystal, 5));
         var log = Add("Read the research log", "Someone left notes right by the crater.", () => G.HasFlag("note3"), at("note3"), true).Skip(() => G.SetFlag("note3"));
         log.onDone = () => G.cutscene.Midpoint();
 
         // act 4: north
-        var talk = Add("Tell Ada what you found", "Ada is at her Workshop in camp.", () => G.HasFlag("talk_ada_heart"), who("ada")).Skip(() => G.SetFlag("talk_ada_heart"));
-        talk.talkTo = "ada"; talk.talkButton = "Show Ada the research log";
+        var talk = Add("Tell Ruvim what you found", "Ruvim is at his Workshop in camp.", () => G.HasFlag("talk_ada_heart"), who("ada")).Skip(() => G.SetFlag("talk_ada_heart"));
+        talk.talkTo = "ada"; talk.talkButton = "Show Ruvim the research log";
         talk.talkLine = "'It feeds on warmth'... so the cold north is where it's hiding. There's a crystal wall past the crater. Something big guards it. Break through and find the station.";
         Add("Break through the crystal wall", "A Crystal Brute guards the wall at the far end of the city.", () => S.zonesUnlocked >= 4, at("gate3"), true).Skip(() => DevTools.OpenGate(3));
         Add("Explore the Frozen Research Station", "Go north through the broken crystal wall.", () => G.zones.Current >= 3, at("gate3"));

@@ -13,12 +13,13 @@ public enum Item
     Arrow, Bullet,
     Berries, CannedFood, Bandage, Medkit,
     RawMeat, CookedMeat, Stew, CrystalRifle, CrystalCell, CrystalLantern, Tonic,
-    Nails, SteelPipe, AxeHead, SwordBlade, Sinew, YewStave, PulleySet // weapon upgrade parts
+    Nails, SteelPipe, AxeHead, SwordBlade, Sinew, YewStave, PulleySet, // weapon upgrade parts
+    BerryJuice, BerryPie, MeatSkewer, SawBlade, HuntingKnife, SteelRod, CrystalCore
 }
 
 public enum StationType { Workbench, Gunsmith, Workshop, Campfire, Lab }
 
-public enum EnemyKind { Wolf, Boar, Raider, Mutant, MutantBoar, FrostWolf, Crawler, AlphaWolf, RaiderBoss, CrystalBrute, FrostStalker, Heart }
+public enum EnemyKind { Wolf, Boar, Raider, Mutant, MutantBoar, FrostWolf, Crawler, AlphaWolf, RaiderBoss, CrystalBrute, FrostStalker, Heart, RaiderBrute, Bomber, RaiderArcher }
 
 public class Recipe
 {
@@ -73,24 +74,56 @@ public static class Data
     {
         "Trees everywhere. An axe makes it much faster.",
         "Rocks. A pickaxe speeds it up.",
-        "Junk piles, cars and ruins. Rook and Ada need lots of it.",
+        "Junk piles, cars and ruins. Rook and Ruvim need lots of it.",
         "Tall grass bushes. Used for bandages, bows and backpacks.",
         "Grows around the crater. Needs a Metal Pickaxe. It hums when you hold it."
     };
 
     // units per minute a worker brings in; valuable stuff comes in slower
-    public static readonly float[] WorkerRate = { 3f, 2f, 1.5f, 3f, 0.5f }; // per minute
+    public static readonly float[] WorkerRate = { 2.2f, 1.5f, 1.1f, 2.2f, 0.35f }; // per minute
 
     public static readonly int ItemCount = Enum.GetValues(typeof(Item)).Length;
     public static readonly Item[] Weapons = { Item.None, Item.Bat, Item.Bow, Item.Pistol, Item.CrystalBlade, Item.CrystalRifle };
-    public static readonly Item[] Heals = { Item.Berries, Item.CannedFood, Item.CookedMeat, Item.Bandage, Item.Stew, Item.Medkit, Item.Tonic };
+    public static readonly Item[] Heals = { Item.Berries, Item.CannedFood, Item.CookedMeat, Item.Bandage, Item.BerryJuice, Item.MeatSkewer, Item.BerryPie,
+                                            Item.Stew, Item.Medkit, Item.Tonic };
+
+    // food does more than heal: some meals give a buff, most can feed your workers, meat and berries make bait
+    public static string FoodBuff(Item i)
+    {
+        switch (i)
+        {
+            case Item.BerryJuice: return "sprint lasts twice as long (3 min)";
+            case Item.BerryPie: return "heals 2 HP/s for 20s";
+            case Item.MeatSkewer: return "+25% damage (3 min)";
+            case Item.Stew: return "+30% gathering speed (5 min)";
+        }
+        return null;
+    }
+
+    public static int FeedSeconds(Item i)
+    {
+        switch (i)
+        {
+            case Item.Berries: return 240;
+            case Item.BerryJuice: return 300;
+            case Item.CannedFood: return 480;
+            case Item.CookedMeat: case Item.MeatSkewer: return 600;
+            case Item.BerryPie: return 900;
+            case Item.Stew: return 1200;
+        }
+        return 0;
+    }
+    public static int FeedCount(Item i) => i == Item.Berries ? 5 : 1;
+    public static bool IsBait(Item i) => i == Item.RawMeat || i == Item.Berries;
 
     // weapon upgrade lines --------------------------------------------------
-    public static readonly string[] BatTiers = { "Bat", "Spiked Bat", "Metal Bat", "Fighter Axe", "Sword" };
+    public static readonly string[] BatTiers = { "Bat", "Spiked Bat", "Metal Bat", "Machete", "Fighter Axe", "Twin Daggers", "War Spear", "Sword", "Crystal Sword" };
+    public static readonly string[] BatShort = { "Bat", "Spike", "Metal", "Mach.", "Axe", "Dagr", "Spear", "Sword", "C.Swd" };
     public static readonly string[] BowTiers = { "Bow", "Hunting Bow", "Longbow", "Compound Bow" };
-    public static readonly Item[] BatParts = { Item.Nails, Item.SteelPipe, Item.AxeHead, Item.SwordBlade };  // part needed to go from tier n to n+1
+    public static readonly Item[] BatParts = { Item.Nails, Item.SteelPipe, Item.SawBlade, Item.AxeHead, Item.HuntingKnife, Item.SteelRod, Item.SwordBlade, Item.CrystalCore }; // part for tier n -> n+1
     public static readonly Item[] BowParts = { Item.Sinew, Item.YewStave, Item.PulleySet };
-    public static readonly Item[] Parts = { Item.Nails, Item.SteelPipe, Item.AxeHead, Item.SwordBlade, Item.Sinew, Item.YewStave, Item.PulleySet };
+    public static readonly Item[] Parts = { Item.Nails, Item.SteelPipe, Item.SawBlade, Item.AxeHead, Item.HuntingKnife, Item.SteelRod, Item.SwordBlade, Item.CrystalCore,
+                                            Item.Sinew, Item.YewStave, Item.PulleySet };
     static SaveData Save => GameManager.I != null ? GameManager.I.S : null;
     public static int BatTier => Save != null ? Mathf.Clamp(Save.batTier, 0, BatTiers.Length - 1) : 0;
     public static int BowTier => Save != null ? Mathf.Clamp(Save.bowTier, 0, BowTiers.Length - 1) : 0;
@@ -110,11 +143,15 @@ public static class Data
         {
             case Item.Nails: return "toolboxes and desks (the ranger's cabin has some for sure), supply crates";
             case Item.SteelPipe: return "Brick, the raider boss, carries one. Raiders sometimes drop them";
+            case Item.SawBlade: return "toolboxes and shelves in the City Ruins (the corner store has one for sure), sometimes raiders";
             case Item.AxeHead: return "the hunter's cabin, lockers, sometimes raiders";
+            case Item.HuntingKnife: return "Rook can make one at the Gunsmith (level 2), or check lockers";
+            case Item.SteelRod: return "the research hut up north, sometimes city mutants";
+            case Item.CrystalCore: return "the Crystal Brute carries one, or Dr. Ilse can grow one at the Lab";
             case Item.SwordBlade: return "the Frost Stalker guards one. Crystal creatures in the Hollow may drop one";
             case Item.Sinew: return "the Alpha Wolf, and sometimes regular wolves";
             case Item.YewStave: return "chopping trees in the Whispering Forest, or the hunter's toolbox";
-            case Item.PulleySet: return "Ada can build one at the Workshop (level 2)";
+            case Item.PulleySet: return "Ruvim can build one at the Workshop (level 2)";
         }
         return "";
     }
@@ -133,6 +170,13 @@ public static class Data
             case Item.Sinew: return "Wolf Sinew";
             case Item.YewStave: return "Yew Stave";
             case Item.PulleySet: return "Pulley Set";
+            case Item.SawBlade: return "Saw Blade";
+            case Item.HuntingKnife: return "Hunting Knife";
+            case Item.SteelRod: return "Steel Rod";
+            case Item.CrystalCore: return "Crystal Core";
+            case Item.BerryJuice: return "Berry Juice";
+            case Item.BerryPie: return "Berry Pie";
+            case Item.MeatSkewer: return "Meat Skewer";
             case Item.StoneAxe: return "Stone Axe";
             case Item.StonePickaxe: return "Stone Pickaxe";
             case Item.MetalAxe: return "Metal Axe";
@@ -163,6 +207,9 @@ public static class Data
             case Item.Stew: return 60;
             case Item.Medkit: return 80;
             case Item.Tonic: return 150;
+            case Item.BerryJuice: return 10;
+            case Item.BerryPie: return 25;
+            case Item.MeatSkewer: return 30;
         }
         return 0;
     }
@@ -176,8 +223,12 @@ public static class Data
                 {
                     case 1: return new WeaponInfo { dmg = 21, range = 2.1f, rate = 0.55f };
                     case 2: return new WeaponInfo { dmg = 27, range = 2.2f, rate = 0.5f };
-                    case 3: return new WeaponInfo { dmg = 36, range = 2.4f, rate = 0.65f }; // heavy and slow
-                    case 4: return new WeaponInfo { dmg = 44, range = 2.6f, rate = 0.42f }; // quick and sharp
+                    case 3: return new WeaponInfo { dmg = 30, range = 2.3f, rate = 0.42f };  // machete: quick chops
+                    case 4: return new WeaponInfo { dmg = 40, range = 2.4f, rate = 0.55f };  // fighter axe: big hits
+                    case 5: return new WeaponInfo { dmg = 24, range = 1.9f, rate = 0.27f };  // twin daggers: very fast, short
+                    case 6: return new WeaponInfo { dmg = 46, range = 3.2f, rate = 0.5f };   // war spear: long reach
+                    case 7: return new WeaponInfo { dmg = 50, range = 2.6f, rate = 0.45f };  // sword
+                    case 8: return new WeaponInfo { dmg = 64, range = 2.8f, rate = 0.42f, crystal = true }; // crystal sword
                 }
                 return new WeaponInfo { dmg = 16, range = 2.1f, rate = 0.55f };
             case Item.Bow:
@@ -224,6 +275,8 @@ public static class Data
     // building + level needed to unlock each decor (null = always)
     public static readonly string[] DecorNeedsBuilding = { null, null, null, null, null, "workbench", "workbench", "workshop", null, null, null, null };
     public static readonly int[] DecorNeedsLevel = { 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0 };
+    public static readonly float[] DecorHp = { 80, 60, 40, 40, 40, 180, 90, 120, 50, 50, 80, 30 };          // raiders can break these
+    public static readonly float[] DecorRadius = { 1.1f, 1.1f, 0.4f, 0.6f, 0.9f, 1.1f, 0.9f, 0.8f, 1.2f, 1.2f, 0.9f, 0.5f }; // footprint for placing
 
     // base buildings + upgrades ---------------------------------------------
     public static readonly Dictionary<string, BuildingDef> Buildings = new Dictionary<string, BuildingDef>
@@ -279,6 +332,9 @@ public static class Data
             case EnemyKind.CrystalBrute: return new EnemyInfo { name = "Crystal Brute", desc = "A giant fused with crystal. Fires shard volleys.", boss = true };
             case EnemyKind.FrostStalker: return new EnemyInfo { name = "Frost Stalker", desc = "A frozen mutant beast. Watch the red line - it charges.", boss = true };
             case EnemyKind.Heart: return new EnemyInfo { name = "The Crystal Heart", desc = "The living core that fell from the sky. Everything starts here.", boss = true };
+            case EnemyKind.RaiderBrute: return new EnemyInfo { name = "Raider Brute", desc = "Shows up on raids with a sledgehammer. Goes straight for your buildings and walls." };
+            case EnemyKind.Bomber: return new EnemyInfo { name = "Crystal Bomber", desc = "A mutant swollen with unstable crystal. Runs at your stuff and blows up - shoot it from far away." };
+            case EnemyKind.RaiderArcher: return new EnemyInfo { name = "Raider Archer", desc = "Keeps its distance and shoots. Close the gap or use cover." };
         }
         return new EnemyInfo { name = k.ToString(), desc = "" };
     }
@@ -316,7 +372,7 @@ public static class Data
 
         new Recipe { name = "Helper Robot", item = Item.None, cost = C(scrap: 30, crystal: 5), station = StationType.Workshop, time = 60,
             onCraft = () => GameManager.I.AddRobot(0), desc = "Gathers any resource, no bed needed" },
-        new Recipe { name = "Medkit (Ada's recipe)", item = Item.Medkit, cost = C(fiber: 6, scrap: 6), station = StationType.Workshop, time = 8 },
+        new Recipe { name = "Medkit (Ruvim's recipe)", item = Item.Medkit, cost = C(fiber: 6, scrap: 6), station = StationType.Workshop, time = 8 },
 
         // ---- added in the content update ----
         new Recipe { name = "Cooked Meat", item = Item.CookedMeat, cost = C(wood: 1), needItem = Item.RawMeat, needCount = 1, station = StationType.Campfire, desc = "+35 health" },
@@ -339,9 +395,9 @@ public static class Data
         new Recipe { name = "Upgrade: Metal Bat", cost = C(stone: 6, scrap: 15), needItem = Item.SteelPipe, needCount = 1, single = true, minLevel = 2, time = 15,
             desc = "Steel pipe, taped grip. 27 damage", show = () => Has(Item.Bat) && BatTier == 1, onCraft = () => Up(true) },
         new Recipe { name = "Upgrade: Fighter Axe", cost = C(wood: 10, scrap: 20), needItem = Item.AxeHead, needCount = 1, single = true, minLevel = 2, time = 25,
-            desc = "Heavy hits. 36 damage, a bit slower", show = () => Has(Item.Bat) && BatTier == 2, onCraft = () => Up(true) },
+            desc = "Heavy hits. 40 damage, a bit slower", show = () => Has(Item.Bat) && BatTier == 3, onCraft = () => Up(true) },
         new Recipe { name = "Upgrade: Sword", cost = C(scrap: 25, crystal: 3), needItem = Item.SwordBlade, needCount = 1, single = true, minLevel = 3, time = 40,
-            desc = "Fast and sharp. 44 damage", show = () => Has(Item.Bat) && BatTier == 3, onCraft = () => Up(true) },
+            desc = "Fast and sharp. 50 damage", show = () => Has(Item.Bat) && BatTier == 6, onCraft = () => Up(true) },
         new Recipe { name = "Upgrade: Hunting Bow", cost = C(wood: 10, fiber: 6), needItem = Item.Sinew, needCount = 1, single = true, station = StationType.Gunsmith,
             desc = "Tighter string. 28 damage, longer range", show = () => Has(Item.Bow) && BowTier == 0, onCraft = () => Up(false) },
         new Recipe { name = "Upgrade: Longbow", cost = C(wood: 16, fiber: 8), needItem = Item.YewStave, needCount = 1, single = true, station = StationType.Gunsmith, minLevel = 2, time = 20,
@@ -350,6 +406,26 @@ public static class Data
             desc = "Pulleys and cables. 44 damage, quick shots", show = () => Has(Item.Bow) && BowTier == 2, onCraft = () => Up(false) },
         new Recipe { name = "Pulley Set", item = Item.PulleySet, cost = C(scrap: 15, crystal: 2), station = StationType.Workshop, minLevel = 2, time = 20, single = true,
             desc = "Part for the Compound Bow", show = () => Has(Item.Bow) && BowTier == 2 && !Has(Item.PulleySet) },
+
+        // longer melee line (v0.8), appended so saved crafting jobs keep their index
+        new Recipe { name = "Upgrade: Machete", cost = C(wood: 6, scrap: 18), needItem = Item.SawBlade, needCount = 1, single = true, minLevel = 2, time = 20,
+            desc = "Quick chops. 30 damage, fast swings", show = () => Has(Item.Bat) && BatTier == 2, onCraft = () => Up(true) },
+        new Recipe { name = "Upgrade: Twin Daggers", cost = C(scrap: 22, fiber: 6), needItem = Item.HuntingKnife, needCount = 1, single = true, minLevel = 2, time = 25,
+            desc = "One in each hand. Very fast, short reach", show = () => Has(Item.Bat) && BatTier == 4, onCraft = () => Up(true) },
+        new Recipe { name = "Upgrade: War Spear", cost = C(wood: 12, scrap: 25), needItem = Item.SteelRod, needCount = 1, single = true, minLevel = 3, time = 30,
+            desc = "Long reach. 46 damage, hit them before they hit you", show = () => Has(Item.Bat) && BatTier == 5, onCraft = () => Up(true) },
+        new Recipe { name = "Upgrade: Crystal Sword", cost = C(scrap: 30, crystal: 12), needItem = Item.CrystalCore, needCount = 1, single = true, minLevel = 3, time = 60,
+            desc = "64 damage, full damage vs mutants. The best blade there is", show = () => Has(Item.Bat) && BatTier == 7, onCraft = () => Up(true) },
+        new Recipe { name = "Hunting Knife", item = Item.HuntingKnife, cost = C(wood: 4, scrap: 12), station = StationType.Gunsmith, minLevel = 2, time = 15, single = true,
+            desc = "Part for the Twin Daggers", show = () => Has(Item.Bat) && BatTier == 4 && !Has(Item.HuntingKnife) },
+        new Recipe { name = "Berry Juice", item = Item.BerryJuice, cost = C(), needItem = Item.Berries, needCount = 4, station = StationType.Campfire,
+            desc = "+10 health, sprint lasts twice as long for 3 min" },
+        new Recipe { name = "Meat Skewer", item = Item.MeatSkewer, cost = C(wood: 1), needItem = Item.RawMeat, needCount = 1, needItem2 = Item.Berries, needCount2 = 2,
+            station = StationType.Campfire, desc = "+30 health, +25% damage for 3 min" },
+        new Recipe { name = "Berry Pie", item = Item.BerryPie, cost = C(wood: 2, fiber: 2), needItem = Item.Berries, needCount = 6, station = StationType.Campfire, time = 10,
+            desc = "+25 health and slowly heals you. Workers love it" },
+        new Recipe { name = "Crystal Core", item = Item.CrystalCore, cost = C(scrap: 10, crystal: 15), station = StationType.Lab, time = 40, single = true,
+            desc = "Part for the Crystal Sword", show = () => Has(Item.Bat) && BatTier == 7 && !Has(Item.CrystalCore) },
     };
 
     static bool Has(Item i) => GameManager.I != null && GameManager.I.Has(i);

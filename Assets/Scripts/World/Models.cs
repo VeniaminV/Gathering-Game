@@ -189,14 +189,31 @@ public static class Models
                 Art.P(Cyl, root, new Vector3(0, 0, 0.52f), new Vector3(0.085f, 0.24f, 0.085f), new Vector3(90, 0, 0), Steel);
                 Art.P(Cyl, root, new Vector3(0, 0, 0.765f), new Vector3(0.09f, 0.01f, 0.09f), new Vector3(90, 0, 0), Art.Hex("#8A939C"));
                 break;
-            case 3: // fighter axe: long handle, wide head on one side, spike on the back
+            case 3: // machete: wrapped grip, long flat blade with a dark spine and a clipped tip
+                Art.P(Cube, root, new Vector3(0, 0, 0.08f), new Vector3(0.045f, 0.06f, 0.2f), Grip);
+                Art.P(Cube, root, new Vector3(0, 0, 0.19f), new Vector3(0.05f, 0.11f, 0.03f), Tape);
+                Art.P(Cube, root, new Vector3(0, 0.015f, 0.47f), new Vector3(0.018f, 0.12f, 0.54f), Steel);
+                Art.P(Cube, root, new Vector3(0, 0.07f, 0.47f), new Vector3(0.024f, 0.02f, 0.54f), Art.Hex("#6B737C"));
+                Art.P(Cube, root, new Vector3(0, -0.005f, 0.76f), new Vector3(0.018f, 0.09f, 0.1f), new Vector3(-35, 0, 0), Steel);
+                break;
+            case 4: // fighter axe: long handle, wide head on one side, spike on the back
                 Art.P(Cyl, root, new Vector3(0, 0, 0.36f), new Vector3(0.05f, 0.4f, 0.05f), new Vector3(90, 0, 0), DarkWood);
                 Art.P(Cyl, root, new Vector3(0, 0, 0.1f), new Vector3(0.06f, 0.1f, 0.06f), new Vector3(90, 0, 0), Grip);
                 Art.P(Cube, root, new Vector3(0, 0.15f, 0.66f), new Vector3(0.05f, 0.26f, 0.2f), Steel);
                 Art.P(Cube, root, new Vector3(0, 0.29f, 0.66f), new Vector3(0.03f, 0.03f, 0.3f), Art.Hex("#EEF2F5"));
                 Art.P(Cube, root, new Vector3(0, -0.08f, 0.66f), new Vector3(0.04f, 0.12f, 0.06f), Steel);
                 break;
-            default: // sword: wrapped hilt, crossguard, long blade
+            case 5: // twin daggers (the second one goes in the other hand, see Player)
+                Dagger(root);
+                break;
+            case 6: // war spear: long shaft, binding, leaf blade, red tassel
+                Art.P(Cyl, root, new Vector3(0, 0, 0.42f), new Vector3(0.045f, 0.82f, 0.045f), new Vector3(90, 0, 0), DarkWood);
+                Art.P(Cyl, root, new Vector3(0, 0, 1.22f), new Vector3(0.06f, 0.06f, 0.06f), new Vector3(90, 0, 0), Grip);
+                Art.P(Cube, root, new Vector3(0, 0, 1.42f), new Vector3(0.02f, 0.11f, 0.28f), Steel);
+                Art.P(Cube, root, new Vector3(0, 0, 1.58f), new Vector3(0.02f, 0.07f, 0.07f), new Vector3(45, 0, 0), Steel);
+                Art.P(Cube, root, new Vector3(0, -0.08f, 1.2f), new Vector3(0.03f, 0.14f, 0.03f), new Vector3(15, 0, 0), Art.Hex("#C0392B"));
+                break;
+            case 7: // sword: wrapped hilt, crossguard, long blade
                 Art.P(Cube, root, new Vector3(0, 0, 0.0f), new Vector3(0.07f, 0.07f, 0.06f), GoldC);
                 Art.P(Cube, root, new Vector3(0, 0, 0.1f), new Vector3(0.05f, 0.05f, 0.18f), Grip);
                 Art.P(Cube, root, new Vector3(0, 0, 0.21f), new Vector3(0.05f, 0.3f, 0.05f), GoldC);
@@ -204,10 +221,28 @@ public static class Models
                 Art.P(Cube, root, new Vector3(0, 0, 1.03f), new Vector3(0.024f, 0.07f, 0.05f), Steel);
                 Art.P(Cube, root, new Vector3(0.014f, 0, 0.6f), new Vector3(0.003f, 0.02f, 0.66f), Art.Hex("#8A939C"));
                 break;
+            default: // crystal sword: dark hilt, crystal guard, glowing blade with a bright core
+                Art.P(Cube, root, new Vector3(0, 0, 0.0f), new Vector3(0.07f, 0.07f, 0.06f), Crystal, false, 1.5f);
+                Art.P(Cube, root, new Vector3(0, 0, 0.1f), new Vector3(0.05f, 0.05f, 0.18f), Art.Hex("#2E2638"));
+                Art.P(Cube, root, new Vector3(0, 0, 0.21f), new Vector3(0.06f, 0.34f, 0.06f), new Vector3(0, 0, 0), Art.Hex("#4A3F5C"));
+                Art.P(Cube, root, new Vector3(0, 0.17f, 0.24f), new Vector3(0.05f, 0.06f, 0.08f), new Vector3(45, 0, 0), Crystal, false, 1.5f);
+                Art.P(Cube, root, new Vector3(0, -0.17f, 0.24f), new Vector3(0.05f, 0.06f, 0.08f), new Vector3(45, 0, 0), Crystal, false, 1.5f);
+                Art.P(Cube, root, new Vector3(0, 0, 0.67f), new Vector3(0.03f, 0.13f, 0.86f), Crystal, false, 1.2f);
+                Art.P(Cube, root, new Vector3(0, 0, 0.64f), new Vector3(0.034f, 0.035f, 0.74f), Art.Hex("#F3D9FF"), false, 2.5f);
+                Art.P(Cube, root, new Vector3(0, 0, 1.13f), new Vector3(0.028f, 0.09f, 0.09f), new Vector3(45, 0, 0), Crystal, false, 1.2f);
+                break;
         }
     }
 
-    static void BowModel(Transform root, int t)
+    public static void Dagger(Transform root)
+    {
+        Art.P(Cube, root, new Vector3(0, 0, 0.05f), new Vector3(0.04f, 0.045f, 0.13f), Grip);
+        Art.P(Cube, root, new Vector3(0, 0, 0.125f), new Vector3(0.035f, 0.15f, 0.03f), Art.Hex("#6B737C"));
+        Art.P(Cube, root, new Vector3(0, 0, 0.29f), new Vector3(0.016f, 0.07f, 0.3f), Steel);
+        Art.P(Cube, root, new Vector3(0, 0, 0.45f), new Vector3(0.016f, 0.05f, 0.05f), new Vector3(45, 0, 0), Steel);
+    }
+
+    public static void BowModel(Transform root, int t)
     {
         Color limb = t == 0 ? DarkWood : t == 1 ? Wood : t == 2 ? Art.Hex("#B07A3C") : Art.Hex("#3A4048");
         float h = t >= 2 ? 1.15f : 0.9f;

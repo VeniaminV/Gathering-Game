@@ -19,6 +19,8 @@ public class Enemy : MonoBehaviour
     int pending, specialCount; // 0 none, 1 slam, 2 dash
     bool angry, dying;
     Telegraph tele;
+    Raids.Target raidTarget;
+    float retargetT, fuse, rageT;
 
     GameManager G => GameManager.I;
     public bool IsMutant => kind == EnemyKind.Mutant || kind == EnemyKind.MutantBoar || kind == EnemyKind.Crawler || kind == EnemyKind.CrystalBrute || kind == EnemyKind.Heart;
@@ -62,25 +64,41 @@ public class Enemy : MonoBehaviour
             case EnemyKind.Crawler:
                 e.Stats(18, 6, 5.2f, 11, 0.5f); e.rig = Crawler(t); e.radius = 0.45f; break;
             case EnemyKind.AlphaWolf:
-                e.Stats(260, 14, 4.6f, 18, 1f); e.rig = Models.Animal(t, Art.Hex("#4A4E55"), Art.Hex("#2A2D33"), false, 0);
+                e.Stats(350, 15, 4.6f, 18, 1f); e.rig = Models.Animal(t, Art.Hex("#4A4E55"), Art.Hex("#2A2D33"), false, 0);
                 e.scale = 1.8f; e.radius = 1.1f; break;
             case EnemyKind.RaiderBoss:
-                e.Stats(380, 18, 3.1f, 16, 1f);
+                e.Stats(520, 19, 3.2f, 16, 1f);
                 e.rig = Models.Character(t, Models.Skins[2], Art.Hex("#2E2E2E"), Art.Hex("#1E1E1E"), Art.Hex("#C03030"));
                 Models.Held(e.rig.hand, Item.Bat, false, false, 0).transform.localScale = Vector3.one * 1.6f;
                 e.scale = 1.6f; e.radius = 1f; break;
             case EnemyKind.CrystalBrute:
-                e.Stats(520, 20, 2.6f, 18, 0.5f);
+                e.Stats(700, 22, 2.8f, 20, 0.5f);
                 e.rig = Models.Character(t, Art.Hex("#9C8FB5"), Art.Hex("#4A3F5C"), Art.Hex("#2E2638"), Art.Hex("#6B3FA0"), 1f, 1.5f);
                 for (int i = 0; i < 6; i++)
                     Art.P(PrimitiveType.Cube, e.rig.root, new Vector3(Random.Range(-0.35f, 0.35f), Random.Range(0.6f, 1.5f), Random.Range(-0.35f, 0.1f)),
                         new Vector3(0.15f, Random.Range(0.3f, 0.6f), 0.15f), new Vector3(Random.Range(-30, 30), Random.Range(0, 90), Random.Range(-30, 30)), Models.Crystal, false, 1f);
                 e.scale = 2.1f; e.radius = 1.3f; break;
             case EnemyKind.FrostStalker:
-                e.Stats(560, 22, 4.2f, 20, 0.7f); e.rig = Models.Animal(t, Art.Hex("#DDE8F0"), Art.Hex("#7FA6C2"), true, 1f);
+                e.Stats(760, 24, 4.3f, 20, 0.7f); e.rig = Models.Animal(t, Art.Hex("#DDE8F0"), Art.Hex("#7FA6C2"), true, 1f);
                 e.scale = 2.1f; e.radius = 1.4f; break;
             case EnemyKind.Heart:
                 e.Stats(1200, 0, 0, 40, 0.6f); e.rig = HeartModel(t); e.radius = 2.3f; break;
+            case EnemyKind.RaiderBrute:
+                e.Stats(220, 22, 2.7f, 9, 1f);
+                e.rig = Models.Character(t, Models.Skins[3], Art.Hex("#4A3B2A"), Art.Hex("#2A2A2A"), Art.Hex("#1A1A1A"));
+                Sledgehammer(e.rig.hand);
+                Art.P(PrimitiveType.Cube, e.rig.root, new Vector3(0, 1.32f, -0.05f), new Vector3(0.5f, 0.12f, 0.38f), Art.Hex("#8A939C")); // shoulder plate
+                e.scale = 1.4f; e.radius = 0.85f; break;
+            case EnemyKind.Bomber:
+                e.Stats(32, 0, 4.4f, 14, 0.6f); e.rig = Crawler(t);
+                Art.P(PrimitiveType.Sphere, e.rig.root, new Vector3(0, 0.78f, -0.1f), Vector3.one * 0.55f, Art.Hex("#FF7A3C"), false, 2.2f);
+                Art.P(PrimitiveType.Sphere, e.rig.root, new Vector3(0, 0.78f, -0.1f), Vector3.one * 0.3f, Art.Hex("#FFE08A"), false, 3f);
+                e.scale = 1.3f; e.radius = 0.55f; break;
+            case EnemyKind.RaiderArcher:
+                e.Stats(40, 9, 3.3f, 16, 1f);
+                e.rig = Models.Character(t, Models.Skins[0], Art.Hex("#5A6B3A"), Art.Hex("#3A3226"), Art.Hex("#B03030"));
+                Models.BowModel(Art.Node("Held", e.rig.hand, Vector3.zero), 0);
+                break;
             default:
                 e.Stats(70, 13, 3f, 11, 0.4f);
                 e.rig = Models.Character(t, Art.Hex("#9C8FB5"), Art.Hex("#4A3F5C"), Art.Hex("#2E2638"), Art.Hex("#6B3FA0"), 1f, 1.5f);
@@ -96,6 +114,13 @@ public class Enemy : MonoBehaviour
         }
         e.rig.root.localScale = Vector3.one * e.scale;
         return e;
+    }
+
+    static void Sledgehammer(Transform hand)
+    {
+        var h = Art.Node("Held", hand, Vector3.zero);
+        Art.P(PrimitiveType.Cylinder, h, new Vector3(0, 0, 0.4f), new Vector3(0.06f, 0.45f, 0.06f), new Vector3(90, 0, 0), Models.DarkWood);
+        Art.P(PrimitiveType.Cube, h, new Vector3(0, 0, 0.85f), new Vector3(0.22f, 0.22f, 0.34f), new Vector3(0, 90, 0), Art.Hex("#5A5F66"));
     }
 
     static Models.Rig Crawler(Transform t)
@@ -165,11 +190,24 @@ public class Enemy : MonoBehaviour
         if (kind == EnemyKind.Heart) { HeartUpdate(dt, dist); return; }
 
         float range = (angry ? aggro * 2f : aggro) * (G.dayNight.IsNight ? 1.4f : 1f);
+        if (raid) range = kind == EnemyKind.RaiderArcher ? 16f : kind == EnemyKind.Wolf || kind == EnemyKind.FrostWolf ? 14f : angry ? 12f : 7.5f; // close = you're the target
         bool inZone = World.ZoneAt(p.transform.position.z) == zone;
-        bool chase = !p.dead && dist < range && (raid || boss || (inZone && !World.InBase(p.transform.position)));
+        bool chase = !p.dead && !G.hud.BuildMode && dist < range && (raid || boss || (inZone && !World.InBase(p.transform.position)));
+        if (G.hud.BuildMode && !raid) angry = false;
+        rageT -= dt;
+
+        // bomber fuse: blink, then boom
+        if (fuse > 0)
+        {
+            fuse -= dt;
+            rig.root.localScale = Vector3.one * scale * (1f + Mathf.Abs(Mathf.Sin(fuse * 25f)) * 0.25f);
+            if (fuse <= 0) Explode();
+            return;
+        }
 
         Vector3 vel = Vector3.zero;
         float spd = speed;
+        var bait = Bait.All.Count > 0 ? Bait.For(this) : null;
         foreach (var sp in SpikeTrap.All)
             if (sp.Touching(transform.position)) { spd *= 0.45f; hp -= 10f * dt; if (hp <= 0) { Die(); return; } }
 
@@ -195,17 +233,69 @@ public class Enemy : MonoBehaviour
                 else Sfx.Play(Sfx.Swing, 0.3f);
             }
         }
+        else if (bait != null)
+        {
+            // munching on the bait you threw
+            angry = false;
+            Vector3 tb = bait.transform.position - transform.position; tb.y = 0;
+            if (tb.magnitude > radius + 0.5f) vel = tb.normalized * spd * 0.8f;
+            else { Face(tb, dt); punch = Mathf.Max(punch, Mathf.Repeat(animT, 0.6f) < 0.1f ? 0.4f : 0f); }
+            chase = false;
+        }
+        else if (chase && kind == EnemyKind.RaiderArcher)
+        {
+            // keep some distance and shoot
+            bool clear = !Obstacles.Blocked(transform.position, p.transform.position);
+            if (dist < 6f) vel = -to.normalized * spd * 0.8f;
+            else if (dist > 12f || !clear) vel = to.normalized * spd;
+            if (clear && dist < 15f && attackCd <= 0)
+            {
+                attackCd = 1.7f; punch = 1f;
+                EnemyProjectile.Spawn(transform.position + Vector3.up * 1.1f + to.normalized * 0.6f, to, 17f, dmg, Art.Hex("#E8D8B0"));
+                Sfx.Play(Sfx.Shoot, 0.3f);
+            }
+        }
+        else if (chase && kind == EnemyKind.Bomber)
+        {
+            if (dist > 2f) vel = to.normalized * spd;
+            else LightFuse();
+        }
         else if (chase)
         {
+            if (rageT > 0) spd *= 1.6f; // bosses charge you when you plink them from far away
             if (boss && specialCd <= 0) StartSpecial(to, dist);
             else if (dist > Reach || Obstacles.Blocked(transform.position, p.transform.position)) vel = to.normalized * spd; // a wall in the way: go around
             else if (attackCd <= 0) windup = boss ? 0.45f : 0.38f;
         }
         else if (raid)
         {
-            Vector3 tb = World.BaseCenter - transform.position; tb.y = 0;
-            if (tb.magnitude < 3.2f) { Steal(); return; }
-            vel = tb.normalized * spd;
+            // go for the stash (thieves), or the nearest building / wall / turret
+            retargetT -= dt;
+            if (retargetT <= 0 || !raidTarget.Valid)
+            {
+                retargetT = 3f;
+                raidTarget = kind == EnemyKind.Raider ? new Raids.Target { stash = true, pos = World.BaseCenter, radius = 2.2f }
+                    : Raids.PickTarget(this, kind == EnemyKind.RaiderBrute || kind == EnemyKind.Bomber);
+            }
+            Vector3 tt = raidTarget.pos - transform.position; tt.y = 0;
+            float reachT = raidTarget.radius + (kind == EnemyKind.RaiderArcher ? 7f : Reach + 0.5f);
+            bool there = tt.magnitude < reachT || (stuckT > 0.8f && tt.magnitude < reachT + 2f);
+            if (!there) vel = tt.normalized * spd;
+            else if (raidTarget.stash) { Steal(); return; }
+            else if (kind == EnemyKind.Bomber) LightFuse();
+            else
+            {
+                Face(tt, dt);
+                if (attackCd <= 0)
+                {
+                    attackCd = kind == EnemyKind.RaiderArcher ? 1.8f : 1.2f;
+                    punch = 1f;
+                    float mult = kind == EnemyKind.RaiderBrute ? 1.8f : kind == EnemyKind.RaiderArcher ? 0.6f : 1f;
+                    Raids.Hit(raidTarget, Mathf.Max(6f, dmg) * mult);
+                    Fx.Burst(raidTarget.pos + Vector3.up * 1.2f + (transform.position - raidTarget.pos).normalized * raidTarget.radius, new Color(0.7f, 0.6f, 0.45f), 5, 2.5f);
+                    Sfx.Play(Sfx.Hit, 0.3f);
+                }
+            }
         }
         else
         {
@@ -292,6 +382,12 @@ public class Enemy : MonoBehaviour
     {
         specialCount++;
         var pos = transform.position;
+        // being sniped from far away: the big ones close the gap
+        if (rageT > 0 && dist > 6f && (kind == EnemyKind.CrystalBrute || kind == EnemyKind.RaiderBoss))
+        {
+            BeginDash(to, 0.6f, Mathf.Min(dist, 12f), 3f);
+            return;
+        }
         switch (kind)
         {
             case EnemyKind.AlphaWolf:
@@ -312,8 +408,8 @@ public class Enemy : MonoBehaviour
                 BeginSlam(3.8f, 1.0f, 5f);
                 break;
             case EnemyKind.CrystalBrute:
-                if (specialCount % 3 == 0) BeginSlam(4.5f, 1.1f, 4f);
-                else { Volley(to, 5, 40f, 12f, 12f); specialCd = 3.5f; }
+                if (specialCount % 3 == 0) BeginSlam(4.5f, 1.0f, 3.5f);
+                else { Volley(to, hp < maxHp * 0.5f ? 9 : 7, 50f, 14f, 13f); specialCd = 3f; }
                 break;
             case EnemyKind.FrostStalker:
                 if (specialCount % 3 == 0) { Volley(to, 7, 70f, 10f, 14f); specialCd = 3.5f; }
@@ -329,9 +425,11 @@ public class Enemy : MonoBehaviour
         return n;
     }
 
+    float Phase2 => hp < maxHp * 0.5f ? 0.7f : 1f; // below half health, specials come faster
+
     void BeginSlam(float r, float delay, float cd)
     {
-        pending = 1; pendingT = delay; specialCd = cd;
+        pending = 1; pendingT = delay; specialCd = cd * Phase2;
         tele = Telegraph.Circle(transform.position, r, delay);
         slamR = r;
     }
@@ -339,7 +437,7 @@ public class Enemy : MonoBehaviour
 
     void BeginDash(Vector3 to, float delay, float len, float cd)
     {
-        pending = 2; pendingT = delay; specialCd = cd;
+        pending = 2; pendingT = delay; specialCd = cd * Phase2;
         dashDir = to.sqrMagnitude > 0.01f ? to.normalized : rig.root.forward;
         tele = Telegraph.Line(transform.position, dashDir, len, radius * 2f, delay);
     }
@@ -351,7 +449,7 @@ public class Enemy : MonoBehaviour
             G.cam.Shake(0.5f);
             Sfx.Play(Sfx.Build, 0.8f);
             Fx.Burst(transform.position + Vector3.up * 0.2f, kind == EnemyKind.CrystalBrute ? Models.Crystal : new Color(0.6f, 0.5f, 0.4f), 26, 6f);
-            if (dist < slamR && !Obstacles.Blocked(transform.position, G.player.transform.position)) G.player.Damage(dmg * 1.4f);
+            if (dist < slamR + 0.35f && !Obstacles.Blocked(transform.position, G.player.transform.position)) G.player.Damage(dmg * 1.4f);
             punch = 1f;
         }
         else if (pending == 2)
@@ -368,7 +466,7 @@ public class Enemy : MonoBehaviour
         for (int i = 0; i < n; i++)
         {
             float a = n == 1 ? 0 : Mathf.Lerp(-spread / 2, spread / 2, i / (float)(n - 1));
-            EnemyProjectile.Spawn(transform.position + Vector3.up * 1.2f * scale, Quaternion.Euler(0, a, 0) * dir, spd, d, kind == EnemyKind.FrostStalker ? Models.Ice : Models.Crystal);
+            EnemyProjectile.Spawn(transform.position + Vector3.up * 1.3f + dir * radius, Quaternion.Euler(0, a, 0) * dir, spd, d, kind == EnemyKind.FrostStalker ? Models.Ice : Models.Crystal);
         }
         punch = 1f;
         Sfx.Play(Sfx.Shoot, 0.5f);
@@ -412,6 +510,33 @@ public class Enemy : MonoBehaviour
     }
 
     // raids ---------------------------------------------------------------------
+    void LightFuse()
+    {
+        if (fuse > 0) return;
+        fuse = 0.8f;
+        tele = Telegraph.Circle(transform.position, 3.2f, 0.8f);
+        Sfx.Play(Sfx.Hurt, 0.4f);
+    }
+
+    void Explode()
+    {
+        const float R = 3.2f;
+        Vector3 c = transform.position;
+        Fx.Burst(c + Vector3.up * 0.5f, new Color(1f, 0.6f, 0.25f), 40, 9f);
+        Fx.Burst(c + Vector3.up * 0.5f, Models.Crystal, 20, 6f);
+        G.cam.Shake(0.5f);
+        Sfx.Play(Sfx.Build, 1f);
+        var p = G.player;
+        if (Vector3.Distance(p.transform.position, c) < R && !Obstacles.Blocked(c, p.transform.position)) p.Damage(24f);
+        foreach (var pl in Placed.All.ToArray())
+            if (Vector3.Distance(pl.Pos, c) < R + pl.Radius) pl.Damage(80f);
+        foreach (var id in GameManager.RaidableBuildings)
+            if (G.Built(id) && Vector3.Distance(G.world.Spot(id), c) < R + GameManager.BuildingRadius(id)) G.DamageBuilding(id, 60f);
+        dying = true;
+        All.Remove(this);
+        Destroy(gameObject);
+    }
+
     void Steal()
     {
         var S = G.S;
@@ -440,6 +565,17 @@ public class Enemy : MonoBehaviour
         if (dying) return;
         if (melee && !crystal) d *= meleeRes;
         if (kind == EnemyKind.Heart && crystal) d *= 1.5f;
+        if (boss && kind != EnemyKind.Heart && !melee)
+        {
+            // bosses shrug off arrows and bullets, and come for you if you snipe from far away
+            d *= crystal ? 0.8f : 0.55f;
+            if (Vector3.Distance(G.player.transform.position, transform.position) > 9f)
+            {
+                if (rageT <= 0) G.hud.ToastOnce($"{Data.Enemy(kind).name} charges! Bosses resist ranged hits - get in close or use crystal weapons.");
+                rageT = 2.5f;
+                specialCd = Mathf.Min(specialCd, 0.6f);
+            }
+        }
         hp -= d;
         punch = 0.6f;
         angry = true;
@@ -478,10 +614,21 @@ public class Enemy : MonoBehaviour
                 G.hud.Popup(transform.position, "+2 Raw Meat", new Color(1f, 0.6f, 0.55f));
                 break;
             case EnemyKind.Raider:
-                if (G.GivePart(Item.SteelPipe, 0.06f, transform.position) || G.GivePart(Item.AxeHead, 0.04f, transform.position)) { }
+                if (G.GivePart(Item.SteelPipe, 0.06f, transform.position) || G.GivePart(Item.AxeHead, 0.04f, transform.position) || G.GivePart(Item.SawBlade, 0.04f, transform.position)) { }
                 else if (r < 0.5f) { G.S.items[(int)Item.CannedFood]++; G.Toast("Raider dropped Canned Food"); }
                 else if (r < 0.75f) { G.S.items[(int)Item.Bullet] += 3; G.Toast("Raider dropped 3 Bullets"); }
                 G.AddCarried(Res.Scrap, 2, false);
+                break;
+            case EnemyKind.RaiderBrute:
+                G.AddCarried(Res.Scrap, 6, false);
+                G.GivePart(Item.SteelPipe, 0.25f, transform.position);
+                break;
+            case EnemyKind.RaiderArcher:
+                G.S.items[(int)Item.Arrow] += 3;
+                G.hud.Popup(transform.position, "+3 Arrows", Color.white);
+                break;
+            case EnemyKind.Bomber:
+                G.AddCarried(Res.Crystal, 1, false);
                 break;
             case EnemyKind.Crawler:
                 if (zone >= 4) G.GivePart(Item.SwordBlade, 0.03f, transform.position);
@@ -489,6 +636,7 @@ public class Enemy : MonoBehaviour
                 break;
             case EnemyKind.Mutant:
                 G.AddCarried(Res.Scrap, 2, false);
+                if (zone >= 2) G.GivePart(Item.SteelRod, 0.03f, transform.position);
                 if (r < 0.2f) { G.S.items[(int)Item.Bandage]++; G.Toast("Found a Bandage"); }
                 break;
         }
@@ -501,6 +649,7 @@ public class Enemy : MonoBehaviour
             if (kind == EnemyKind.AlphaWolf) G.GivePart(Item.Sinew, 1f, transform.position);
             if (kind == EnemyKind.RaiderBoss) G.GivePart(Item.SteelPipe, 1f, transform.position);
             if (kind == EnemyKind.FrostStalker) G.GivePart(Item.SwordBlade, 1f, transform.position);
+            if (kind == EnemyKind.CrystalBrute) G.GivePart(Item.CrystalCore, 1f, transform.position);
             G.Toast($"{Data.Enemy(kind).name} defeated! +15 gold, crystal sent to camp");
             Sfx.Play(Sfx.Quest, 0.9f);
             G.cam.Shake(0.6f);
@@ -644,7 +793,8 @@ public class EnemyProjectile : MonoBehaviour
         transform.position += dir * step;
         transform.Rotate(0, 0, 400 * Time.deltaTime);
         var pp = g.player.transform.position + Vector3.up * 0.8f;
-        if (!g.player.dead && (pp - transform.position).magnitude < 0.75f)
+        Vector3 flat = pp - transform.position; flat.y = 0; // big bosses shoot from up high: only the ground distance counts
+        if (!g.player.dead && flat.magnitude < 0.8f)
         {
             g.player.Damage(dmg);
             Destroy(gameObject);

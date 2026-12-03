@@ -12,7 +12,8 @@ public class Player : MonoBehaviour
 
     CharacterController cc;
     Models.Rig rig;
-    GameObject held;
+    GameObject held, held2;
+    Transform handL;
     string heldKey = "";
     float vy, attackCd, gatherTimer, swing, deadTimer, animT, hurtT, recoil, lean, bank, prevYaw, mouseIdle = 99f, deathT, popT = 1f;
     Vector3 vel, lead, lastMouse;
@@ -47,6 +48,7 @@ public class Player : MonoBehaviour
         var S = G.S;
         rig = Models.Character(transform, Models.Skins[S.skin % Models.Skins.Length], Models.Shirts[S.shirt % Models.Shirts.Length],
             Models.Pants[S.pants % Models.Pants.Length], Models.Hairs[S.hair % Models.Hairs.Length]);
+        handL = Art.Node("HandL", rig.armL, rig.hand.localPosition);
         heldKey = "";
     }
 
@@ -78,12 +80,13 @@ public class Player : MonoBehaviour
         lead = Vector3.Lerp(lead, vel * 0.28f, 1f - Mathf.Exp(-3f * dt));
         G.cam.lead = lead;
 
+        if (!blocked) TickBuffs(dt);
         UpdateAim(move, blocked);
         FindFocus();
         gathering = false;
         attackCd -= dt;
 
-        if (!blocked)
+        if (!blocked && !G.hud.BuildMode)
         {
             if (GameInput.InteractDown && focusInteract != null) focusInteract.Interact(this);
             if (GameInput.WeaponNextDown) CycleWeapon();
@@ -97,6 +100,7 @@ public class Player : MonoBehaviour
             else if (attack) { if (attackCd <= 0) Attack(); }
             else if (GameInput.GatherHeld) Gather(dt);
         }
+        UpdateAimGuide(blocked);
 
         Animate(move, dt);
     }
@@ -109,7 +113,7 @@ public class Player : MonoBehaviour
         Sprinting = want && !winded && stamina > 0f;
         if (Sprinting)
         {
-            if (!DevTools.God) stamina = Mathf.Max(0f, stamina - dt / SprintTime);
+            if (!DevTools.God) stamina = Mathf.Max(0f, stamina - dt / (SprintTime * (G.S.buffSprint > 0 ? 2f : 1f)));
             staminaDelay = 0.8f;
         }
         else if ((staminaDelay -= dt) <= 0f) stamina = Mathf.Min(1f, stamina + dt / RecoverTime);
@@ -171,7 +175,7 @@ public class Player : MonoBehaviour
             else if (n.res != Res.Fiber) tool = new[] { 0.55f, 1.15f, 1.65f }[G.PickTier];
             else tool = 1.0f;
         }
-        return tool * (1f + 0.04f * (G.Level(n.res) - 1));
+        return tool * (1f + 0.04f * (G.Level(n.res) - 1)) * (G.S.buffGather > 0 ? 1.3f : 1f);
     }
 
     void Gather(float dt)
@@ -211,12 +215,13 @@ public class Player : MonoBehaviour
         var w = Data.Weapon(Weapon);
         attackCd = w.rate;
         swing = 1f;
+        aimDir = AssistedAim(w, out _); // soft aim assist: snaps to an enemy close to where you point
         if (w.ranged)
         {
             if (G.S.items[(int)w.ammo] <= 0) { G.hud.ToastOnce($"Out of {Data.Name(w.ammo)}! Rook can make more."); return; }
             G.S.items[(int)w.ammo]--;
             Color c = w.ammo == Item.Arrow ? Art.Hex("#E8D8B0") : w.ammo == Item.CrystalCell ? Models.Crystal : Art.Hex("#FFD24A");
-            Projectile.Spawn(transform.position + Vector3.up * 0.9f + aimDir * 0.7f, aimDir, w.projSpeed, w.dmg, w.range, c, w.crystal);
+            Projectile.Spawn(transform.position + Vector3.up * 0.9f + aimDir * 0.7f, aimDir, w.projSpeed, w.dmg * DamageMult, w.range, c, w.crystal);
             recoil = 1f;
             Sfx.Play(Sfx.Shoot, 0.45f);
             return;
@@ -228,7 +233,7 @@ public class Player : MonoBehaviour
             if (i >= Enemy.All.Count) continue;
             var e = Enemy.All[i];
             Vector3 d = e.transform.position - c0; d.y = 0;
-            if (d.magnitude <= w.range * 0.6f + e.radius && !Obstacles.Blocked(transform.position, e.transform.position)) { e.Damage(w.dmg, true, w.crystal); hitAny = true; }
+            if (d.magnitude <= w.range * 0.6f + e.radius && !Obstacles.Blocked(transform.position, e.transform.position)) { e.Damage(w.dmg * DamageMult, true, w.crystal); hitAny = true; }
         }
         if (!hitAny) Sfx.Play(Sfx.Swing, 0.35f);
     }
@@ -253,23 +258,116 @@ public class Player : MonoBehaviour
     {
         if (health >= maxHealth) { G.hud.ToastOnce("Already at full health"); return; }
         foreach (var it in Data.Heals)
-        {
-            if (!G.Has(it)) continue;
-            G.S.items[(int)it]--;
-            Heal(Data.Heal(it));
-            Sfx.Play(Sfx.Heal);
-            Fx.Burst(transform.position + Vector3.up, new Color(0.5f, 1f, 0.6f), 8, 2f);
-            G.hud.Popup(transform.position, "+" + Data.Heal(it) + " HP", new Color(0.4f, 1f, 0.5f));
-            return;
-        }
+            if (G.Has(it)) { Eat(it); return; }
         G.hud.ToastOnce("No food or meds! Pick berries or craft bandages.");
+    }
+
+    // eat / use one food or med item: heals, and some meals give a buff
+    public float regen;
+    public bool Eat(Item it)
+    {
+        if (!G.Has(it)) return false;
+        G.S.items[(int)it]--;
+        Heal(Data.Heal(it));
+        var S = G.S;
+        switch (it)
+        {
+            case Item.BerryJuice: S.buffSprint = 180f; break;
+            case Item.BerryPie: regen = 20f; break;
+            case Item.MeatSkewer: S.buffDmg = 180f; break;
+            case Item.Stew: S.buffGather = 300f; break;
+        }
+        Sfx.Play(Sfx.Heal);
+        Fx.Burst(transform.position + Vector3.up, new Color(0.5f, 1f, 0.6f), 8, 2f);
+        G.hud.Popup(transform.position, "+" + Data.Heal(it) + " HP", new Color(0.4f, 1f, 0.5f));
+        var buff = Data.FoodBuff(it);
+        if (buff != null) G.Toast($"{Data.Name(it)}: {buff}");
+        return true;
+    }
+
+    void TickBuffs(float dt)
+    {
+        var S = G.S;
+        S.buffSprint = Mathf.Max(0, S.buffSprint - dt);
+        S.buffDmg = Mathf.Max(0, S.buffDmg - dt);
+        S.buffGather = Mathf.Max(0, S.buffGather - dt);
+        S.fedTime = Mathf.Max(0, S.fedTime - dt);
+        if (regen > 0) { regen -= dt; Heal(2f * dt); }
+    }
+
+    public float DamageMult => G.S.buffDmg > 0 ? 1.25f : 1f;
+
+    // aim help -----------------------------------------------------------------
+    // a faint line shows where you'll shoot / swing; shots bend a little toward an enemy near the line
+    Transform aimLine, aimDot;
+    Material lineMat, dotMat, lockMat;
+    public Enemy aimTarget;
+
+    public Vector3 AssistedAim(WeaponInfo w, out Enemy target)
+    {
+        target = null;
+        float cone = w.ranged ? (GameInput.UsingTouch ? 14f : 7f) : 50f;
+        float reach = w.ranged ? w.range : w.range * 1.3f + 0.6f;
+        float best = cone;
+        foreach (var e in Enemy.All)
+        {
+            Vector3 d = e.transform.position - transform.position; d.y = 0;
+            float dist = d.magnitude;
+            if (dist > reach + e.radius || dist < 0.05f) continue;
+            float ang = Vector3.Angle(aimDir, d);
+            if (ang < best && !Obstacles.Blocked(transform.position, e.transform.position)) { best = ang; target = e; }
+        }
+        if (target == null) return aimDir;
+        Vector3 t = target.transform.position - transform.position; t.y = 0;
+        return t.normalized;
+    }
+
+    void UpdateAimGuide(bool blocked)
+    {
+        if (aimLine == null)
+        {
+            lineMat = Art.FadeMat(Art.Mat(Color.white)); Art.SetAlpha(lineMat, 0.28f);
+            dotMat = Art.FadeMat(Art.Mat(Color.white)); Art.SetAlpha(dotMat, 0.45f);
+            lockMat = Art.FadeMat(Art.Mat(new Color(1f, 0.35f, 0.3f))); Art.SetAlpha(lockMat, 0.6f);
+            aimLine = Art.P(PrimitiveType.Cube, G.world.Root, Vector3.zero, Vector3.one, Color.white).transform;
+            aimDot = Art.P(PrimitiveType.Cylinder, G.world.Root, Vector3.zero, new Vector3(0.38f, 0.01f, 0.38f), Color.white).transform;
+            aimLine.name = "AimLine"; aimDot.name = "AimDot";
+            foreach (var r in new[] { aimLine.GetComponent<Renderer>(), aimDot.GetComponent<Renderer>() })
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            aimLine.GetComponent<Renderer>().sharedMaterial = lineMat;
+        }
+        bool aiming = GameInput.UsingTouch ? GameInput.touchAim.sqrMagnitude > 0.04f : mouseIdle < 2f || GameInput.AttackHeld;
+        bool show = !blocked && !dead && !gathering && Weapon != Item.None && aiming && !G.hud.BuildMode;
+        aimLine.gameObject.SetActive(show);
+        aimDot.gameObject.SetActive(show);
+        aimTarget = null;
+        if (!show) return;
+
+        var w = Data.Weapon(Weapon);
+        Vector3 dir = AssistedAim(w, out aimTarget);
+        Vector3 from = transform.position + Vector3.up * 0.06f + dir * 0.5f;
+        float len = Mathf.Max(0.5f, (w.ranged ? w.range : w.range * 0.9f) - 0.5f);
+        if (aimTarget != null) len = Mathf.Min(len, Vector3.Distance(transform.position, aimTarget.transform.position) - 0.5f);
+        // stop the line at walls (shots stop there too)
+        if (Obstacles.Blocked(from, from + dir * len))
+        {
+            float lo = 0, hi = len;
+            for (int i = 0; i < 8; i++) { float m = (lo + hi) / 2; if (Obstacles.Blocked(from, from + dir * m)) hi = m; else lo = m; }
+            len = Mathf.Max(0.3f, lo);
+        }
+        aimLine.position = from + dir * (len / 2f);
+        aimLine.rotation = Quaternion.LookRotation(dir);
+        aimLine.localScale = new Vector3(w.ranged ? 0.07f : 0.12f, 0.02f, len);
+        aimDot.position = from + dir * len + Vector3.up * 0.01f;
+        aimDot.GetComponent<Renderer>().sharedMaterial = aimTarget != null ? lockMat : dotMat;
+        aimDot.localScale = aimTarget != null ? new Vector3(0.55f, 0.01f, 0.55f) : new Vector3(0.38f, 0.01f, 0.38f);
     }
 
     public void Heal(float amt) { health = Mathf.Min(maxHealth, health + amt); }
 
     public void Damage(float dmg)
     {
-        if (dead || G.Blocked || DevTools.God) return;
+        if (dead || G.Blocked || DevTools.God || G.hud.BuildMode) return; // nothing hurts you while you're in build mode
         health -= dmg;
         hurtT = 1f;
         G.cam.Shake(Settings.Shake ? 0.15f : 0f);
@@ -399,7 +497,9 @@ public class Player : MonoBehaviour
         {
             heldKey = key;
             if (held != null) Destroy(held);
+            if (held2 != null) Destroy(held2);
             held = Models.Held(rig.hand, gathering ? Item.None : Weapon, axe, pick, axe ? G.AxeTier : G.PickTier);
+            if (key == "Bat5") { held2 = Art.Node("Offhand", handL, Vector3.zero).gameObject; Models.Dagger(held2.transform); } // twin daggers
         }
     }
 }

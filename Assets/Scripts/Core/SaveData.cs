@@ -5,7 +5,7 @@ using UnityEngine;
 
 [Serializable] public class SurvivorSave { public string id; public int state; public int assigned = -1; public int role; }
 [Serializable] public class KV { public string k; public int v; }
-[Serializable] public class DecorSave { public int type; public float x, z, rot; }
+[Serializable] public class DecorSave { public int type; public float x, z, rot; public float hp = -1; } // hp -1 = full
 [Serializable] public class CraftJob { public int recipe; public long endTicks; }
 
 [Serializable]
@@ -31,6 +31,10 @@ public class SaveData
     public int robots;
     public int workerLevel = 1;
     public int batTier, bowTier; // weapon upgrades: 0 = Bat/Bow
+    public int meleeVer;          // 1 = the 9-step melee line (v0.8+)
+    public float buffSprint, buffDmg, buffGather, fedTime; // food buffs, seconds left
+    public List<KV> bdmg = new List<KV>(); // raid damage on camp buildings
+    public int nextRaid = -1;     // raid type picked at dusk
     public long boostEndTicks;
     public float health = 100;
     public int weapon;
@@ -93,6 +97,8 @@ public static class SaveSystem
         if (d.discovered == null || d.discovered.Length < Data.ResCount) Array.Resize(ref d.discovered, Data.ResCount);
         if (d.built == null) d.built = new List<string>();
         if (d.flags == null) d.flags = new List<string>();
+        if (d.bdmg == null) d.bdmg = new List<KV>();
+        if (d.meleeVer < 1) { if (d.batTier == 3) d.batTier = 4; else if (d.batTier >= 4) d.batTier = 7; d.meleeVer = 1; } // old Fighter Axe / Sword
         if (d.survivors == null) d.survivors = new List<SurvivorSave>();
         if (d.decor == null) d.decor = new List<DecorSave>();
         if (d.jobs == null) d.jobs = new List<CraftJob>();

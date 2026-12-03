@@ -498,8 +498,9 @@ public static class Program
             Check(G.S.batTier == 1 && !G.Has(Item.Nails) && Data.Name(Item.Bat) == "Spiked Bat" && Data.Weapon(Item.Bat).dmg > 16, "bat -> spiked bat, nails used up");
             Check(!spiked.show() && Data.Recipes[Up("Upgrade: Metal Bat")].show(), "next upgrade replaces the old one in the list");
             Check(!G.GivePart(Item.Nails, 1f, Vector3.zero), "nails stop dropping once you're past that tier");
-            string[] batRecipes = { "Upgrade: Metal Bat", "Upgrade: Fighter Axe", "Upgrade: Sword" };
-            float lastDmg = Data.Weapon(Item.Bat).dmg;
+            string[] batRecipes = { "Upgrade: Metal Bat", "Upgrade: Machete", "Upgrade: Fighter Axe", "Upgrade: Twin Daggers", "Upgrade: War Spear", "Upgrade: Sword", "Upgrade: Crystal Sword" };
+            float Dps() => Data.Weapon(Item.Bat).dmg / Data.Weapon(Item.Bat).rate;
+            float lastDmg = Dps();
             foreach (var rn in batRecipes)
             {
                 var rc = Data.Recipes[Up(rn)];
@@ -507,10 +508,10 @@ public static class Program
                 G.Craft(Up(rn));
                 foreach (var j in G.S.jobs) j.endTicks = 0;
                 Frames(2);
-                Check(Data.Weapon(Item.Bat).dmg > lastDmg, $"{rn.Substring(9)}: {Data.Name(Item.Bat)} hits harder ({Data.Weapon(Item.Bat).dmg})");
-                lastDmg = Data.Weapon(Item.Bat).dmg;
+                Check(Data.Name(Item.Bat) == rn.Substring(9) && Dps() > lastDmg, $"{rn.Substring(9)}: more damage per second ({Data.Weapon(Item.Bat).dmg} dmg / {Data.Weapon(Item.Bat).rate}s = {Dps():0})");
+                lastDmg = Dps();
             }
-            Check(G.S.batTier == 4 && Data.Name(Item.Bat) == "Sword", "bat line ends at the Sword");
+            Check(G.S.batTier == 8 && Data.Name(Item.Bat) == "Crystal Sword" && Data.Weapon(Item.Bat).crystal, "bat line ends at the Crystal Sword (full damage vs mutants)");
             G.S.items[(int)Item.Bow] = 1;
             G.Craft(Up("Upgrade: Hunting Bow"));
             Check(G.S.bowTier == 0, "bow needs sinew first");
@@ -524,7 +525,7 @@ public static class Program
             G.Craft(Up("Upgrade: Compound Bow")); foreach (var j in G.S.jobs) j.endTicks = 0; Frames(2);
             Check(G.S.bowTier == 3 && Data.Name(Item.Bow) == "Compound Bow" && Data.Weapon(Item.Bow).dmg > 40, "bow line: hunting -> long -> compound");
             G.player.SelectWeapon(Item.Bat); Frames(2);
-            Check(Priv<string>(G.player, "heldKey") == "Bat4", "the sword model is what's in your hand");
+            Check(Priv<string>(G.player, "heldKey") == "Bat8", "the crystal sword model is what's in your hand");
             foreach (var p in Data.Parts) Check(!string.IsNullOrEmpty(Data.PartWhere(p)), "hint for where to find " + Data.Name(p));
 
             // offline gathering is capped
@@ -556,6 +557,203 @@ public static class Program
             G.player.health = G.player.maxHealth; DevTools.God = true; G.player.Damage(50); Check(G.player.health >= G.player.maxHealth, "god mode takes no damage");
             DevTools.God = false; G.hud.win = HUD.Win.None;
             Frames(10);
+        }
+
+        // round 3: workers, aim help, food, build mode, raids, bosses, renamed engineer, loot pins
+        {
+            Console.WriteLine("\n-- workers / aim / food / build mode / raids / bosses --");
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            G.S.quest = G.quests.steps.Count - 1; // free play: everything open
+            Check(G.world.SurvivorById("ada").displayName == "Ruvim", "the engineer is called Ruvim now");
+
+            // old saves: Fighter Axe / Sword map onto the longer line
+            var old = new SaveData { batTier = 4, meleeVer = 0 };
+            typeof(SaveSystem).GetMethod("Fix", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { old });
+            Check(old.batTier == 7 && old.meleeVer == 1, "an old save's Sword is still a Sword");
+
+            // workers: only gather in daylight
+            var mara = G.world.SurvivorById("mara");
+            mara.Save.assigned = 0; G.S.fedTime = 0;
+            G.S.time = 0.9f; Frames(5);
+            int w0 = G.S.stored[0]; Frames(60 * 30);
+            Check(G.S.stored[0] == w0, "workers rest at night (nothing gathered)");
+            G.S.time = 0.4f; Frames(5);
+            w0 = G.S.stored[0]; Frames(60 * 60);
+            int perMin = G.S.stored[0] - w0;
+            Check(perMin >= 1 && perMin <= 4, $"a worker brings in a few wood a minute by day ({perMin}/min)");
+
+            // food: feed workers, buffs, bait
+            G.S.items[(int)Item.Berries] = 4;
+            Check(!G.FeedWorkers(Item.Berries), "feeding workers berries takes 5 of them");
+            G.S.items[(int)Item.Berries] = 10;
+            float m0 = G.WorkerMult;
+            Check(G.FeedWorkers(Item.Berries) && G.S.items[(int)Item.Berries] == 5 && G.WorkerMult > m0 * 1.3f, "fed workers gather 40% faster");
+            G.S.items[(int)Item.BerryJuice] = 1; G.S.items[(int)Item.MeatSkewer] = 1; G.S.items[(int)Item.Stew] = 1;
+            G.player.Eat(Item.BerryJuice); G.player.Eat(Item.MeatSkewer); G.player.Eat(Item.Stew);
+            Check(G.S.buffSprint > 0 && G.S.buffDmg > 0 && G.S.buffGather > 0 && G.player.DamageMult > 1.2f, "juice, skewer and stew give their buffs");
+            int jr = Data.Recipes.FindIndex(x => x.name == "Berry Juice");
+            G.S.items[(int)Item.Berries] = 8; int juice0 = G.S.items[(int)Item.BerryJuice];
+            G.Craft(jr);
+            Check(G.S.items[(int)Item.BerryJuice] == juice0 + 1 && G.S.items[(int)Item.Berries] == 4, "berry juice is made at the campfire from 4 berries");
+            G.S.buffDmg = G.S.buffSprint = G.S.buffGather = 0;
+
+            G.player.Teleport(World.ZoneEntry(1) + new Vector3(0, 0, 12));
+            Frames(5);
+            G.player.health = G.player.maxHealth;
+            var wolf = Enemy.Spawn(EnemyKind.Wolf, G.player.transform.position + new Vector3(6, 0, 0), 1, false);
+            Bait.Throw(Item.RawMeat, G.player.transform.position + new Vector3(10, 0, 4));
+            for (int i = 0; i < 180; i++) Frames(1);
+            Check(G.player.health >= G.player.maxHealth && Vector3.Distance(wolf.transform.position, Bait.All[0].transform.position) < 2f, "a wolf goes for thrown meat instead of you");
+            UnityEngine.Object.Destroy(wolf.gameObject); foreach (var b in Bait.All.ToArray()) UnityEngine.Object.Destroy(b.gameObject);
+            Frames(2);
+
+            // aim help: line shows while aiming a weapon, shots snap to an enemy near the line
+            G.mobile.enabled = false;
+            GameInput.simulateTouch = true;
+            G.S.items[(int)Item.Bow] = 1; G.S.weapon = (int)Item.Bow;
+            var pp = G.player.transform.position;
+            var foe = Enemy.Spawn(EnemyKind.Boar, pp + Quaternion.Euler(0, 8, 0) * new Vector3(0, 0, 9), 1, false);
+            GameInput.touchAim = new Vector2(0, 1);
+            Frames(2);
+            var line = G.world.Root.Find("AimLine");
+            Check(line != null && line.gameObject.activeSelf, "aim line shows while you aim");
+            var dir = G.player.AssistedAim(Data.Weapon(Item.Bow), out var locked);
+            Check(locked == foe && Vector3.Angle(dir, foe.transform.position - pp) < 1f, "aim assist snaps the shot to the enemy next to the line");
+            GameInput.touchAim = Vector2.zero; Frames(2);
+            Check(!line.gameObject.activeSelf, "and hides when you stop aiming");
+            UnityEngine.Object.Destroy(foe.gameObject);
+            GameInput.simulateTouch = false;
+            G.mobile.enabled = true;
+
+            // bosses shrug off ranged hits and charge
+            var boss = Enemy.Spawn(EnemyKind.AlphaWolf, G.player.transform.position + new Vector3(0, 0, 14), 1, false);
+            float bh = boss.hp;
+            boss.Damage(100, false, false);
+            Check(bh - boss.hp < 60f && Priv<float>(boss, "rageT") > 0, $"bosses take less from arrows and charge when shot from far ({bh - boss.hp:0} of 100)");
+            UnityEngine.Object.Destroy(boss.gameObject); Frames(2);
+
+            // the crystal brute's slam and shard volley actually land, even right next to its crystal wall
+            var gate3 = G.world.gates.First(g => g.index == 3);
+            G.player.Teleport(gate3.transform.position + new Vector3(0, 0, -7)); Frames(3);
+            var brute = G.world.SpawnBoss(EnemyKind.CrystalBrute, gate3.transform.position + new Vector3(0, 0, -4.5f));
+            G.player.health = G.player.maxHealth; DevTools.God = false;
+            float lowest = G.player.health;
+            for (int i = 0; i < 60 * 12; i++)
+            {
+                G.player.Teleport(brute.transform.position + new Vector3(0, 0, -2.6f)); // stand in the slam circle
+                Frames(1);
+                lowest = Math.Min(lowest, G.player.health);
+                if (G.player.dead) break;
+                if (G.player.health < 40) G.player.health = G.player.maxHealth;
+            }
+            Check(lowest < G.player.maxHealth - 25, $"standing next to the Crystal Brute hurts (lowest health {lowest:0})");
+            float hitByShards = 0;
+            G.player.health = G.player.maxHealth;
+            G.player.Teleport(brute.transform.position + new Vector3(0, 0, -9f)); Frames(2);
+            for (int i = 0; i < 60 * 10; i++)
+            {
+                float h0 = G.player.health;
+                G.player.Teleport(brute.transform.position + new Vector3(0, 0, -9f));
+                Frames(1);
+                if (G.player.health < h0) hitByShards += h0 - G.player.health;
+                if (G.player.health < 40) G.player.health = G.player.maxHealth;
+            }
+            Check(hitByShards > 0, $"its shard volleys hit you from range ({hitByShards:0} damage)");
+            G.player.Teleport(brute.transform.position + new Vector3(0, 0, -12f)); Frames(1);
+            brute.Damage(80, false, false);
+            Check(Priv<float>(brute, "rageT") > 0, "sniping it makes it charge");
+            UnityEngine.Object.Destroy(brute.gameObject); Frames(2);
+            G.player.health = G.player.maxHealth;
+
+            // build mode at camp: preview, place, mobs leave you alone, demolish for 80%
+            G.player.Teleport(World.BaseCenter + new Vector3(6, 0, -3));
+            G.player.aimDir = new Vector3(1, 0, 0);
+            Frames(5);
+            GameInput.simulateTouch = true; G.mobile.enabled = false;
+            DevTools.AddRes(200);
+            int placed0 = Placed.All.Count, wood0 = G.S.stored[0];
+            G.hud.StartPlacing(5); // wooden wall
+            Frames(3);
+            var ghost = G.world.Root.Find("BuildGhost");
+            Check(G.hud.BuildMode && ghost != null && ghost.gameObject.activeSelf, "build mode shows a see-through preview");
+            Check(ghost.GetComponentsInChildren<Collider>(true).Length == 0, "the preview doesn't block anything");
+            Check(G.hud.GhostOk, "open camp ground is a valid spot");
+            Check(G.hud.PlaceNow() && Placed.All.Count == placed0 + 1 && G.S.stored[0] < wood0, "green button places it and pays for it");
+            Frames(2);
+            Check(!G.hud.GhostOk, "can't stack two things on the same spot");
+            var mut = Enemy.Spawn(EnemyKind.Wolf, G.player.transform.position + new Vector3(-1.5f, 0, 0), 0, false);
+            typeof(Enemy).GetField("angry", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(mut, true);
+            mut.raid = true;
+            G.player.health = G.player.maxHealth;
+            for (int i = 0; i < 120; i++) { mut.transform.position = G.player.transform.position + new Vector3(-1.5f, 0, 0); Frames(1); }
+            Check(G.player.health >= G.player.maxHealth, "enemies don't hurt you while you're building");
+            UnityEngine.Object.Destroy(mut.gameObject);
+            mara.Save.assigned = -1;
+            var wall = Placed.All.Last();
+            int[] before = (int[])G.S.stored.Clone();
+            G.hud.StartDemolish();
+            G.hud.DemolishPickAt(wall.Pos);
+            Check(G.hud.DemolishPick == wall && G.hud.DemolishNow(), "pick it in demolish mode and take it down");
+            Frames(2);
+            var cost = Data.DecorCosts[5];
+            bool refunded = true;
+            for (int i = 0; i < cost.Length; i++) if (G.S.stored[i] - before[i] != Mathf.FloorToInt(cost[i] * 0.8f)) refunded = false;
+            Check(refunded && !Placed.All.Contains(wall) && !G.S.decor.Contains(wall.save), "demolishing gives back 80% and removes it from the save");
+            G.hud.StopBuilding(); GameInput.simulateTouch = false; G.mobile.enabled = true;
+            G.player.Teleport(World.BaseCenter + new Vector3(30, 0, 40)); Frames(5);
+            Check(!G.hud.BuildMode, "build mode is off");
+
+            // raids: buildings take damage when you're not around
+            foreach (var id in new[] { "workbench", "house1", "house2", "gunsmith", "workshop", "radio", "lab" }) DevTools.Build(id);
+            G.S.bdmg.Clear();
+            var w1 = G.world.PlaceDecor(5, World.BaseCenter + new Vector3(-9, 0, -6), 0);
+            var t1 = G.world.PlaceDecor(7, World.BaseCenter + new Vector3(9, 0, 8), 0);
+            G.player.Teleport(World.ZoneEntry(1) + new Vector3(0, 0, 20)); Frames(5);
+            G.S.time = 0.85f; G.S.nextRaid = (int)Raids.Kind.Siege * 10;
+            G.raids.StartRaid();
+            Check(G.raids.Active && G.raids.Type == Raids.Kind.Siege, "a siege raid starts");
+            var kinds = new HashSet<EnemyKind>();
+            float dmgSeen = 0;
+            for (int i = 0; i < 60 * 70; i++)
+            {
+                Frames(1);
+                foreach (var e in Enemy.All) if (e.raid) kinds.Add(e.kind);
+                if (i % 60 == 0)
+                {
+                    float d = 0;
+                    foreach (var id in GameManager.RaidableBuildings) d += G.BuildingDamage(id);
+                    foreach (var pl in Placed.All) d += pl.maxHp - pl.hp;
+                    dmgSeen = Math.Max(dmgSeen, d);
+                }
+            }
+            Check(kinds.Contains(EnemyKind.RaiderBrute) || kinds.Contains(EnemyKind.Bomber), $"siege brings brutes and bombers ({string.Join(", ", kinds)})");
+            Check(dmgSeen > 50, $"raiders attack buildings and defenses ({dmgSeen:0} damage done)");
+            bool anyWrecked = GameManager.RaidableBuildings.Any(id => G.Wrecked(id));
+            Console.WriteLine($"  after the siege: {string.Join(", ", GameManager.RaidableBuildings.Where(id => G.BuildingDamage(id) > 0).Select(id => id + " " + G.BuildingDamage(id)))}");
+            if (anyWrecked)
+            {
+                var wid = GameManager.RaidableBuildings.First(id => G.Wrecked(id));
+                DevTools.AddRes(100);
+                G.Repair(wid);
+                Check(!G.Wrecked(wid) && G.BuildingDamage(wid) == 0, "a wrecked building can be repaired");
+            }
+            G.S.time = 0.4f; Frames(5);
+            Check(!G.raids.Active && !Enemy.All.Any(e => e.raid), "dawn ends the raid");
+
+            // a raider gang: archers shoot at you from range
+            G.player.Teleport(World.BaseCenter + new Vector3(0, 0, 6)); Frames(5);
+            G.S.time = 0.85f; G.S.nextRaid = (int)Raids.Kind.Gang * 10;
+            G.raids.StartRaid();
+            G.player.health = G.player.maxHealth;
+            DevTools.God = true; // just watching who attacks how
+            int arrowsSeen = 0;
+            for (int i = 0; i < 60 * 25; i++) { Frames(1); arrowsSeen = Math.Max(arrowsSeen, GameObject.Everything.Count(g => g.GetComponent<EnemyProjectile>() != null)); if (G.player.dead) break; }
+            Check(arrowsSeen > 0, "raider archers shoot at you");
+            DevTools.God = false;
+            G.S.time = 0.4f; Frames(5);
+            G.S.bdmg.Clear();
+            foreach (var pl in Placed.All.ToArray()) if (pl == w1 || pl == t1) UnityEngine.Object.Destroy(pl.gameObject);
+            Frames(200);
         }
 
         // let the world run for a while in a few places (enemies, survivors, raids, weather...)

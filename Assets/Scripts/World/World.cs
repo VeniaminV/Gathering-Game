@@ -648,7 +648,7 @@ public class World : MonoBehaviour
         }
         Art.PointLight(b3, new Vector3(0, 2, -2), Models.Crystal, 14, 2);
         b3.gameObject.AddComponent<BoxCollider>().size = new Vector3(HalfW * 2, 5, 2.5f);
-        MakeGate(g3, b3, 3, QuestManager.NorthPassStep, "A wall of living crystal. Ada might know how to get through.", "Shatter the crystal wall", EnemyKind.CrystalBrute);
+        MakeGate(g3, b3, 3, QuestManager.NorthPassStep, "A wall of living crystal. Ruvim might know how to get through.", "Shatter the crystal wall", EnemyKind.CrystalBrute);
 
         // frozen station -> hollow: ice wall
         var g4 = Art.Node("Gate Hollow", Root, new Vector3(0, 0, ZoneLen * 4));
@@ -684,7 +684,7 @@ public class World : MonoBehaviour
         AddSurvivor("rook", "Rook", new Vector3(-14, 0, 122), true, "gunsmith", 3, 2, 3, 0,
             new[] { "Name's Rook. I used to fix guns. Now I fix whatever's left.", "Get me some scrap metal and I'll make you arrows, bullets, whatever you need." },
             "Bring 10 Scrap", () => G.Total(Res.Scrap) >= 10, () => G.Pay(Data.C(scrap: 10)));
-        AddSurvivor("ada", "Ada", new Vector3(-20, 0, 160), true, "workshop", 5, 3, 1, 2,
+        AddSurvivor("ada", "Ruvim", new Vector3(-20, 0, 160), true, "workshop", 5, 3, 1, 2,
             new[] { "Careful! The crystals hum when you get close... I've been studying them.", "I cut myself on the rubble. Got any bandages? Then I'll help you build some real tech." },
             "Bring 2 Bandages", () => G.S.items[(int)Item.Bandage] >= 2, () => G.S.items[(int)Item.Bandage] -= 2);
         AddSurvivor("lena", "Lena", new Vector3(20, 0, 178), false, null, 4, 1, 2, 1,
@@ -805,46 +805,68 @@ public class World : MonoBehaviour
         return false;
     }
 
-    public void PlaceDecor(int type, Vector3 p, float rot)
+    public Placed PlaceDecor(int type, Vector3 p, float rot)
     {
         var d = new DecorSave { type = type, x = p.x, z = p.z, rot = rot };
         G.S.decor.Add(d);
-        SpawnDecor(d, true);
+        return SpawnDecor(d, true);
     }
 
-    void SpawnDecor(DecorSave d, bool fresh)
+    // every placed thing lives in its own container (sitting at the world origin, so the models keep world coordinates)
+    Placed SpawnDecor(DecorSave d, bool fresh)
     {
         var p = new Vector3(d.x, 0, d.z);
+        var box = Art.Node(Data.DecorNames[d.type], Root, Vector3.zero);
+        var placed = box.gameObject.AddComponent<Placed>();
+        placed.Init(d);
+        DecorModel(d.type, box, p, d.rot, true);
+        if (fresh) Fx.Burst(p + Vector3.up * 0.3f, new Color(0.8f, 0.7f, 0.5f), 14, 3f);
+        return placed;
+    }
+
+    // live = the real thing (lights, turret brain, walls that block). not live = the see-through preview in build mode
+    public static void DecorModel(int type, Transform box, Vector3 p, float rot, bool live)
+    {
         Transform t = null;
-        switch (d.type)
+        switch (type)
         {
             case 0:
-                var fire = Art.Node("Fire", Root, p);
-                fire.gameObject.AddComponent<Campfire>().fireLight = Models.Campfire(fire, Vector3.zero);
+                var fire = Art.Node("Fire", box, p);
+                var fl = Models.Campfire(fire, Vector3.zero);
+                if (live) fire.gameObject.AddComponent<Campfire>().fireLight = fl;
                 break;
-            case 1: t = Models.Fence(Root, p, d.rot); break;
-            case 2: DayNight.NightLights.Add(Art.PointLight(Models.LampPost(Root, p), new Vector3(0, 2.6f, 0), Art.Hex("#FFE0A0"), 10, 2)); break;
-            case 3: Models.Planter(Root, p); break;
-            case 4: Models.Bench(Root, p, d.rot); break;
-            case 5: t = Models.WallSegment(Root, p, d.rot); break;
-            case 6: Models.Spikes(Root, p).gameObject.AddComponent<SpikeTrap>(); break;
+            case 1: t = Models.Fence(box, p, rot); break;
+            case 2:
+                var lamp = Art.PointLight(Models.LampPost(box, p), new Vector3(0, 2.6f, 0), Art.Hex("#FFE0A0"), 10, 2);
+                if (live) DayNight.NightLights.Add(lamp);
+                break;
+            case 3: Models.Planter(box, p); break;
+            case 4: Models.Bench(box, p, rot); break;
+            case 5: t = Models.WallSegment(box, p, rot); break;
+            case 6:
+                var sp = Models.Spikes(box, p);
+                if (live) sp.gameObject.AddComponent<SpikeTrap>();
+                break;
             case 7:
-                var head = Models.Turret(Root, p, out var tr);
-                tr.gameObject.AddComponent<Turret>().head = head;
+                var head = Models.Turret(box, p, out var tr);
+                if (live) tr.gameObject.AddComponent<Turret>().head = head;
                 break;
-            case 8: Models.PicnicTable(Root, p, d.rot); break;
-            case 9: Models.VeggieGarden(Root, p, d.rot); break;
-            case 10: Models.Well(Root, p, d.rot); break;
-            case 11: Models.Scarecrow(Root, p, d.rot); break;
+            case 8: Models.PicnicTable(box, p, rot); break;
+            case 9: Models.VeggieGarden(box, p, rot); break;
+            case 10: Models.Well(box, p, rot); break;
+            case 11: Models.Scarecrow(box, p, rot); break;
         }
-        if (t != null)
+        if (t != null && live)
         {
             var b = t.gameObject.AddComponent<Barrier>();
-            b.save = d;
-            b.maxHp = b.hp = d.type == 5 ? 160 : 50;
+            b.placed = box.GetComponent<Placed>();
             b.halfLen = 1.1f;
         }
-        if (fresh) Fx.Burst(p + Vector3.up * 0.3f, new Color(0.8f, 0.7f, 0.5f), 14, 3f);
+        if (!live)
+        {
+            foreach (var c in box.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+            foreach (var l in box.GetComponentsInChildren<Light>(true)) l.enabled = false;
+        }
     }
 
     public Enemy SpawnBoss(EnemyKind k, Vector3 pos)

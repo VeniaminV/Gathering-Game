@@ -135,7 +135,8 @@ public class Survivor : Interactable
         else if (robot && Role == 2) vel = GuardUpdate();
         else if (IsWorker && s.assigned >= 0)
         {
-            prodAcc += RatePerMin(s.assigned) / 60f * Time.deltaTime;
+            // they only bring stuff in during the day (at night they're resting by the fire)
+            if (!G.dayNight.IsNight || robot) prodAcc += RatePerMin(s.assigned) / 60f * dt;
             if (prodAcc >= 1f)
             {
                 int n = Mathf.FloorToInt(prodAcc);

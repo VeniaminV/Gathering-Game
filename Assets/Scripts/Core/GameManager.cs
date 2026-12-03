@@ -6,7 +6,7 @@ using UnityEngine;
 public class GameManager : MonoBehaviour
 {
     public static GameManager I;
-    public const string Version = "0.7 (Dec 2 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
+    public const string Version = "0.8 (Dec 2 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
 
     public SaveData S;
     public Player player;
@@ -291,6 +291,7 @@ public class GameManager : MonoBehaviour
         var r = Data.Recipes[index];
         if (r.single && r.item != Item.None && Has(r.item)) { Toast("You already have one"); return; }
         if (!Unlocked(r)) { Toast($"Upgrade this station to level {r.minLevel} first"); return; }
+        if (Wrecked(Data.StationBuilding(r.station) ?? "")) { Toast("This station is wrecked. Repair it first."); return; }
         if (!HasIngredients(r)) { Toast("Missing ingredients"); return; }
         float time = CraftTime(r);
         if (time > 0 && JobAt(r.station) != null) { Toast("This station is busy"); return; }
@@ -368,7 +369,7 @@ public class GameManager : MonoBehaviour
     }
 
     public bool Boosted => DateTime.UtcNow.Ticks < S.boostEndTicks;
-    public float WorkerMult => (1f + 0.25f * (S.workerLevel - 1)) * (Boosted ? 2f : 1f);
+    public float WorkerMult => (1f + 0.25f * (S.workerLevel - 1)) * (Boosted ? 2f : 1f) * (S.fedTime > 0 ? 1.4f : 1f);
     public float OfflineCapSeconds => 7200f + 3600f * (BLevel("stash") - 1); // 2h, up to 4h with a level 3 stash
 
     public void Boost(float minutes)
@@ -413,6 +414,60 @@ public class GameManager : MonoBehaviour
             any = true;
         }
         if (any) hud.ShowOffline(got, (float)secs);
+    }
+
+    // raid damage on camp buildings ----------------------------------------
+    public static readonly string[] RaidableBuildings = { "workbench", "house1", "house2", "gunsmith", "workshop", "radio", "lab" };
+    public static float BuildingRadius(string id) => id.StartsWith("house") ? 3.2f : id == "lab" ? 3f : id == "workshop" || id == "gunsmith" ? 2.4f : 1.8f;
+    public float BuildingMaxHp(string id) => 400f + 150f * (BLevel(id) - 1);
+    public float BuildingDamage(string id) => S.Get(S.bdmg, id);
+    public bool Wrecked(string id) => Built(id) && BuildingDamage(id) >= BuildingMaxHp(id);
+
+    public void DamageBuilding(string id, float d)
+    {
+        if (!Built(id) || Wrecked(id)) return;
+        int dmg = Mathf.Min(Mathf.CeilToInt(BuildingMaxHp(id)), Mathf.CeilToInt(BuildingDamage(id) + d));
+        S.Set(S.bdmg, id, dmg);
+        if (!Wrecked(id)) return;
+        Toast($"Raiders wrecked your {Data.Buildings[id].title}! Repair it to use it again.");
+        Sfx.Play(Sfx.Hurt, 0.7f);
+        Fx.Burst(world.Spot(id) + Vector3.up * 1.5f, new Color(0.35f, 0.32f, 0.3f), 30, 5f);
+        raids.OnStructureLost();
+    }
+
+    public int[] RepairCost(string id)
+    {
+        float f = BuildingDamage(id) / BuildingMaxHp(id);
+        return Data.C(wood: Mathf.CeilToInt(20 * f), stone: Mathf.CeilToInt(14 * f), scrap: Mathf.CeilToInt(10 * f));
+    }
+
+    public void Repair(string id)
+    {
+        var c = RepairCost(id);
+        if (!CanAfford(c)) { Toast("Need " + Data.CostText(c)); return; }
+        Pay(c);
+        S.Set(S.bdmg, id, 0);
+        Sfx.Play(Sfx.Build, 0.7f);
+        Fx.Burst(world.Spot(id) + Vector3.up, new Color(0.82f, 0.72f, 0.55f), 24, 4f);
+        Toast(Data.Buildings[id].title + " repaired!");
+    }
+
+    // share a meal with the camp: workers gather 40% faster for a while
+    public bool FeedWorkers(Item it)
+    {
+        int secs = Data.FeedSeconds(it), n = Data.FeedCount(it);
+        if (secs <= 0) return false;
+        bool any = false;
+        foreach (var sv in survivors) if (sv.IsWorker) any = true;
+        if (!any) { Toast("No workers at camp to feed yet"); return false; }
+        if (S.items[(int)it] < n) { Toast($"Need {n} {Data.Name(it)}"); return false; }
+        if (S.fedTime >= 3600f) { Toast("Your workers are stuffed! (max 1 hour)"); return false; }
+        S.items[(int)it] -= n;
+        S.fedTime = Mathf.Min(3600f, S.fedTime + secs);
+        S.AddStat("fed");
+        Sfx.Play(Sfx.Heal, 0.6f);
+        Toast($"Workers are well fed: +40% gathering for {Mathf.CeilToInt(S.fedTime / 60f)} min");
+        return true;
     }
 
     // weapon upgrade parts: only drop while you still need them, one at a time

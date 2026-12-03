@@ -54,19 +54,19 @@ Reopen the project and check the version at the bottom of the pause menu (Esc). 
 - **Base:** one main camp. Ruins get rebuilt (Workbench, 2 Houses, Gunsmith Stand, Workshop, Radio Mast, Lab) and then **upgraded** to level 2-3 (walk up and press E). Upgrades unlock recipes, beds, faster crafting and longer offline gathering, and the buildings visibly grow.
 - **Build menu:** campfire, picket fences, hanging-lantern lamps, flower planters, benches, picnic table, veggie garden, water well, scarecrow, plus **defenses** (palisade walls, spike traps, turrets).
 - **Tree variety:** oaks, birches, apple trees, autumn maples and bushy trees in the suburb; pines, tall spruces, layered firs and young pines in the forest; three kinds of snowy pine and three kinds of dead tree. Each spot always grows the same kind.
-- **Workshops:** the workbench has a tool board, vise, drawers and a clamp lamp, gains a forge, anvil and grindstone at level 2 and crystal tools plus a banner at level 3. The gunsmith stall has a weapon rack, ammo boxes and an arrow barrel; Ada's workshop has a blueprint board, gears, a robot head and a little tesla coil.
+- **Workshops:** the workbench has a tool board, vise, drawers and a clamp lamp, gains a forge, anvil and grindstone at level 2 and crystal tools plus a banner at level 3. The gunsmith stall has a weapon rack, ammo boxes and an arrow barrel; Ruvim's workshop has a blueprint board, gears, a robot head and a little tesla coil.
 - **Nicer world:** detailed cars, apartment blocks with window grids and rooftop water tanks, a lattice radio tower, a striped-awning gunsmith/workshop stall, a workbench with a pegboard, sidewalks, street lamps, power lines, a bus stop, traffic lights, butterflies, and chimney smoke at camp.
 - **Night raids:** every third night (after the forest opens) crystal-crazed mutants attack camp and try to steal from the Stash. Walls, traps, turrets and Guard Bots help. A clean defense pays out gold and crystal.
 - **Cooking:** raw meat → Cooked Meat, meat + berries → Hearty Stew at the campfire.
 - **Survivors:**
   - Basic workers (Mara, Tobi, Lena) gather any resource you assign them, also while you're offline (capped).
-  - Special survivors (Rook the gunsmith, Ada the engineer, Dr. Ilse the scientist) wait where you find them until you build their station.
-  - Ada builds **robots with jobs**: Helper (worker), Hauler (follows you and beams your backpack home), Guard (patrols camp and shoots).
+  - Special survivors (Rook the gunsmith, Ruvim the engineer, Dr. Ilse the scientist) wait where you find them until you build their station.
+  - Ruvim builds **robots with jobs**: Helper (worker), Hauler (follows you and beams your backpack home), Guard (patrols camp and shoots).
   - Each survivor has a **side-quest chain** with its own reward.
 - **Combat:** fists, bat, bow, pistol, crystal blade, crystal rifle. Ranged weapons need ammo. Melee is weak against mutants (except crystal weapons). Walls block hits both ways: animals, raiders and bosses can't hit you through a wall, and you can't hit them.
 - **Weapon upgrades:** the bat and the bow level up, and every step needs a special part:
   - Bat → Spiked Bat (Box of Nails) → Metal Bat (Steel Pipe) → Fighter Axe (Axe Head) → Sword (Old Sword Blade), at the Workbench.
-  - Bow → Hunting Bow (Wolf Sinew) → Longbow (Yew Stave) → Compound Bow (Pulley Set, which Ada builds), at the Gunsmith.
+  - Bow → Hunting Bow (Wolf Sinew) → Longbow (Yew Stave) → Compound Bow (Pulley Set, which Ruvim builds), at the Gunsmith.
   - Each part has one sure spot (the ranger's toolbox, Brick, the hunter's footlocker, the Frost Stalker, the Alpha Wolf...) plus a small random chance from searching, crates, enemies or chopping forest trees. Parts only drop while you still need them. The Bag shows your next upgrade and where to look.
 - **Journal (J):** story progress and found notes, people bios, a bestiary, resource tips, achievements and side quests.
 - **Daily/weekly tasks + 7-day login calendar (T)** with gold rewards.

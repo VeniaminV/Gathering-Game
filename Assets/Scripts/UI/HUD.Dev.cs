@@ -162,7 +162,16 @@ public partial class HUD
         }
         GUILayout.EndHorizontal();
         GUILayout.Space(6);
-        if (LBtn(G.raids.Active ? "Raid in progress" : "Start a raid now", Bad, !G.raids.Active)) { G.raids.StartRaid(); Close(); }
+        if (LBtn(G.raids.Active ? "Raid in progress" : "Start a random raid now", Bad, !G.raids.Active)) { G.raids.StartRaid(); Close(); }
+        GUILayout.Space(4);
+        GUILayout.BeginHorizontal();
+        for (int k = 0; k < Raids.KindNames.Length; k++)
+        {
+            if (LBtn(Raids.KindNames[k], new Color(0.55f, 0.3f, 0.28f), !G.raids.Active, 0, 32)) { G.S.nextRaid = k * 10; G.raids.StartRaid(); Close(); }
+            if (k < Raids.KindNames.Length - 1) GUILayout.Space(4);
+        }
+        GUILayout.EndHorizontal();
+        if (LBtn("Repair every building", Dim)) { G.S.bdmg.Clear(); foreach (var pl in Placed.All) { pl.hp = pl.maxHp; pl.save.hp = -1; } Toast("Everything repaired"); }
 
         Header("Teleport");
         for (int z = 0; z < World.ZoneNames.Length; z++)
