@@ -107,6 +107,7 @@ public partial class HUD
             if (Vector3.Distance(pl.Pos, pos) < pl.Radius + Data.DecorRadius[type] - 0.3f) { why = $"Too close to your {pl.Title}"; return false; }
         if (Vector3.Distance(G.player.transform.position, pos) < Data.DecorRadius[type] * 0.7f + 0.3f) { why = "Step out of the way first"; return false; }
         if (!G.CanAfford(Data.DecorCosts[type])) { why = "Need " + Data.CostText(Data.DecorCosts[type]); return false; }
+        if (Data.DecorPart(type) != Item.None && !G.Has(Data.DecorPart(type))) { why = $"Need 1 {Data.Name(Data.DecorPart(type))} (Ruvim's Workshop)"; return false; }
         return true;
     }
 
@@ -139,6 +140,7 @@ public partial class HUD
         if (buildMode != 1) return false;
         if (!ghostOk) { ToastOnce(ghostWhy); return false; }
         G.Pay(Data.DecorCosts[buildType]);
+        if (Data.DecorPart(buildType) != Item.None) G.S.items[(int)Data.DecorPart(buildType)]--;
         G.world.PlaceDecor(buildType, ghostPos, buildRot);
         G.S.AddStat("decor");
         G.S.AddStat("decor_" + buildType);
@@ -186,6 +188,36 @@ public partial class HUD
         return true;
     }
 
+    // fixing something that raiders damaged: turrets take a spare part, the rest some of their wood/stone back
+    string RepairLabel(Placed pl) => pl.Type == 7 ? "Repair (1 part)" : "Repair";
+    public int[] PlacedRepairCost(Placed pl)
+    {
+        var c = Data.DecorCosts[pl.Type];
+        var r = new int[c.Length];
+        float f = 1f - pl.hp / pl.maxHp;
+        for (int i = 0; i < c.Length; i++) r[i] = Mathf.CeilToInt(c[i] * 0.5f * f);
+        return r;
+    }
+
+    public bool RepairPlaced(Placed pl)
+    {
+        if (pl.Type == 7)
+        {
+            if (!G.Has(Item.SpareParts)) { Toast("Turrets need 1 Spare Parts to repair (Ruvim's Workshop)"); return false; }
+            G.S.items[(int)Item.SpareParts]--;
+        }
+        else
+        {
+            var c = PlacedRepairCost(pl);
+            if (!G.CanAfford(c)) { Toast("Need " + Data.CostText(c)); return false; }
+            G.Pay(c);
+        }
+        pl.hp = pl.maxHp; pl.save.hp = -1;
+        Sfx.Play(Sfx.Build, 0.6f);
+        Toast(pl.Title + " repaired");
+        return true;
+    }
+
     // the bar at the bottom of the screen while building
     void DrawBuildBar()
     {
@@ -200,7 +232,7 @@ public partial class HUD
         if (buildMode == 1)
         {
             Txt(new Rect(r.x + 18, r.y + 10, 300, 24), "Building: " + Data.DecorNames[buildType], h2, Cream);
-            CostChips(r.x + 18, r.y + 36, Data.DecorCosts[buildType]);
+            CostChips(r.x + 18, r.y + 36, Data.DecorCosts[buildType], Data.DecorPart(buildType), Data.DecorPart(buildType) != Item.None ? 1 : 0);
             Txt(new Rect(r.x + w / 2 - 20, r.y + 14, w / 2, 40), ghostOk ? "<color=#9be37a>Fits here!</color> Press the green button" + (touch ? "" : " (or click)") : $"<color=#ff8a7a>{ghostWhy}</color>", small, Cream);
             if (Button(B(0), touch ? "Rotate" : "Rotate (R)", Dim, true, bst)) RotateGhost();
             if (Button(B(1), "Place it", Good, ghostOk, bst)) PlaceNow();
@@ -218,6 +250,7 @@ public partial class HUD
             }
             else Txt(new Rect(r.x + 18, r.y + 38, w - 36, 20), touch ? "Walk up to something you built." : "Click something you built.", small, Muted);
             if (Button(B(0), "Demolish it", Bad, demolishPick != null, bst)) DemolishNow();
+            if (demolishPick != null && demolishPick.hp < demolishPick.maxHp && Button(B(2), RepairLabel(demolishPick), Good, true, bst)) RepairPlaced(demolishPick);
             if (Button(B(1), "Back to building", Accent, true, bst)) { StopBuilding(); Open(Win.Build); }
             if (Button(B(4), "Done", Dim, true, bst)) StopBuilding();
         }

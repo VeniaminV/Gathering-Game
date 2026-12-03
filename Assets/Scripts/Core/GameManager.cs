@@ -381,8 +381,17 @@ public class GameManager : MonoBehaviour
 
     public static readonly string[] RobotNames = { "Helper Robot", "Hauler Bot", "Guard Bot" };
 
+    public static readonly int[] MaxRobots = { 3, 1, 3 };
+    public int RobotCount(int role)
+    {
+        int n = 0;
+        foreach (var sv in survivors) if (sv.robot && sv.Role == role) n++;
+        return n;
+    }
+
     public void AddRobot(int role)
     {
+        if (RobotCount(role) >= MaxRobots[role]) { Toast($"You already have {MaxRobots[role]} {RobotNames[role]}{(MaxRobots[role] > 1 ? "s" : "")}"); return; }
         S.robots++;
         string id = "robot" + S.robots;
         var sv = GetSurvivor(id);
@@ -390,7 +399,7 @@ public class GameManager : MonoBehaviour
         sv.role = role;
         world.SpawnRobot(id);
         S.AddStat("robots");
-        Toast(role == 0 ? "A Helper Robot is ready! Assign it from its menu." : role == 1 ? "Hauler Bot online - it'll follow you and beam loot home." : "Guard Bot online - it patrols camp.");
+        Toast(role == 0 ? "A Helper Robot is ready! Assign it from its menu." : role == 1 ? "Hauler Bot online - it follows you and walks full loads home." : "Guard Bot online - it patrols camp.");
     }
 
     void GiveOfflineEarnings()

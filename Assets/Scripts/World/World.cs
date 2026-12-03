@@ -82,6 +82,11 @@ public class World : MonoBehaviour
         rng = new System.Random(9012);
         BuildExtras();
 
+        // explore sites (v0.8): last, with their own seed, so nothing above moves
+        rng = new System.Random(4242);
+        BuildSites();
+        BuildTowers();
+
         foreach (var d in G.S.decor) SpawnDecor(d, false);
         for (int i = 1; i <= G.S.robots; i++) SpawnRobot("robot" + i);
         foreach (var id in levelVis.Keys) RefreshBuilding(id);
@@ -542,7 +547,7 @@ public class World : MonoBehaviour
         go.transform.SetParent(Root);
         go.transform.position = p;
         var vis = Models.CrystalCluster(go.transform);
-        go.AddComponent<ResourceNode>().Init(Res.Crystal, 3, zone, vis, 0.8f, false);
+        go.AddComponent<ResourceNode>().Init(Res.Crystal, 2, zone, vis, 0.8f, false);
     }
 
     void BuildFrozen()
@@ -597,12 +602,148 @@ public class World : MonoBehaviour
         Mark(new Vector3(9, 0, 312), 2f);
 
         Scatter(Z, 12, 1.5f, p => { var t = Art.Node("Spire", Root, p); t.localScale = Vector3.one * R(0.8f, 1.5f); Models.Spire(t, true, false); });
-        for (int i = 0; i < 12; i++) if (TryPlace(Z, 0.8f, out var cp)) CrystalNode(cp, Z);
+        for (int i = 0; i < 12; i++) if (TryPlace(Z, 0.8f, out var cp) && i % 3 != 2) CrystalNode(cp, Z); // keep the rng draws, fewer crystals
         for (int i = 0; i < 7; i++) Node(Z, Res.Wood, 6, 0.5f, t => Models.DeadTree(t));
         for (int i = 0; i < 8; i++) Node(Z, Res.Stone, 8, 0.9f, t => Models.Rock(t));
         for (int i = 0; i < 8; i++) Node(Z, Res.Scrap, 7, 0.9f, t => Models.ScrapPile(t));
         for (int i = 0; i < 4; i++) Node(Z, Res.Fiber, 5, 0.5f, t => Models.FiberBush(t));
         Crate(new Vector3(24, 0, 300));
+    }
+
+    // explore sites ------------------------------------------------------------
+    public static readonly string[] SiteIds = { "gas", "quarry", "junkyard", "plane", "grotto" };
+    public static readonly string[] SiteNames = { "Old Gas Station", "Old Quarry", "Junkyard", "Crashed Cargo Plane", "Crystal Grotto" };
+
+    void BuildSites()
+    {
+        for (int z = 0; z < SiteIds.Length; z++)
+        {
+            float clear = Clearing(z, out var c);
+            if (clear < 3.2f) { Debug.LogWarning($"No room for site {SiteIds[z]} (best {clear:0.0}m)"); continue; }
+            Mark(c, Mathf.Min(clear, 6.5f) - 0.5f);
+            // compact layout for a ~4m clearing: props at the back, sign in front, two caches in the middle, deposits on the sides
+            Res rich = z == 1 ? Res.Stone : z == 4 ? Res.Crystal : z == 3 ? Res.Stone : Res.Scrap;
+            var site = Art.Node("Site " + SiteNames[z], Root, c);
+            var es = site.gameObject.AddComponent<ExploreSite>();
+            es.id = SiteIds[z]; es.title = SiteNames[z]; es.zone = z; es.room = clear;
+            es.rich = z == 3 ? "scrap and stone" : Data.ResNames[(int)rich].ToLower();
+            SiteProps(z, site);
+            Vector3[] spots = { new Vector3(-3f, 0, 0.6f), new Vector3(3f, 0, 0.6f), new Vector3(-2.7f, 0, -2f), new Vector3(2.7f, 0, -2f) };
+            for (int i = 0; i < spots.Length; i++)
+            {
+                var p = c + spots[i];
+                Res res = z == 3 ? (i % 2 == 0 ? Res.Scrap : Res.Stone) : rich;
+                if (res == Res.Crystal) { CrystalNode(p, z); var cn = ResourceNode.All[ResourceNode.All.Count - 1]; cn.maxAmount = cn.amount = 4; }
+                else NodeAt(z, res, 12, 0.9f, p, res == Res.Scrap ? (System.Func<Transform, Transform>)(t => Models.ScrapPile(t)) : z >= 3 ? t => Models.SnowRock(t) : t => Models.Rock(t));
+            }
+            for (int i = 0; i < 2; i++)
+            {
+                var t = Art.Node("Cache", site, new Vector3(i == 0 ? -1.2f : 1.2f, 0, -0.9f));
+                t.localEulerAngles = new Vector3(0, i == 0 ? 12 : -12, 0);
+                Models.Crate(t, z == 4 ? Art.Hex("#6B3FA0") : Art.Hex("#8A6A3A"));
+                var cache = t.gameObject.AddComponent<Cache>();
+                cache.id = SiteIds[z] + "_cache" + i; cache.label = z == 3 ? "cargo crate" : z == 2 ? "car trunk" : "old crate";
+                cache.main = z == 3 ? Res.Scrap : rich;
+                cache.lid = t.GetChild(2);
+            }
+        }
+    }
+
+    // a travel tower near the entrance of every zone past the suburb
+    void BuildTowers()
+    {
+        for (int z = 1; z < ZoneCount; z++)
+        {
+            if (!TryPlace(z, 2.6f, out var p, true, z * ZoneLen + 6f, 1f) && !TryPlace(z, 2.2f, out p, true, -1, 1f)) { Debug.LogWarning("No room for tower " + z); continue; }
+            var t = Art.Node("Travel tower " + z, Root, p);
+            t.rotation = Quaternion.Euler(0, p.x > 0 ? -90 : 90, 0); // face the road
+            var ruin = Models.RadioMast(t, false);
+            var built = Models.RadioMast(t, true);
+            Art.P(PrimitiveType.Sphere, built, new Vector3(0, 6.6f, 0), Vector3.one * 0.45f, new Color(0.45f, 0.85f, 1f), false, 3f);
+            Art.PointLight(built, new Vector3(0, 6.6f, 0), new Color(0.5f, 0.85f, 1f), 9f, 1.5f);
+            var tt = t.gameObject.AddComponent<TravelTower>();
+            tt.zone = z; tt.range = 3.2f; tt.ruinVis = ruin.gameObject; tt.builtVis = built.gameObject;
+        }
+    }
+
+    // the most open spot in a zone (off the road, away from camp): how much room it has, and where
+    float Clearing(int zone, out Vector3 best)
+    {
+        best = Vector3.zero;
+        float bestClear = 0;
+        for (float x = -HalfW + 4; x <= HalfW - 4; x += 1f)
+            for (float z = zone * ZoneLen + 6; z <= (zone + 1) * ZoneLen - 6; z += 1f)
+            {
+                var p = new Vector3(x, 0, z);
+                if (Mathf.Abs(x) < 9f || InBase(p, 10f)) continue;
+                float clear = Mathf.Min(HalfW - Mathf.Abs(x), Mathf.Min(z - zone * ZoneLen, (zone + 1) * ZoneLen - z)) - 1f;
+                foreach (var q in placed)
+                {
+                    float d = Mathf.Sqrt((q.x - x) * (q.x - x) + (q.y - z) * (q.y - z)) - q.z - 0.8f;
+                    if (d < clear) { clear = d; if (clear <= bestClear) break; }
+                }
+                if (clear > bestClear) { bestClear = clear; best = p; }
+            }
+        return bestClear;
+    }
+
+    void NodeAt(int zone, Res res, int amount, float r, Vector3 p, System.Func<Transform, Transform> model)
+    {
+        var go = new GameObject(res + " node");
+        go.transform.SetParent(Root);
+        go.transform.position = p;
+        go.transform.rotation = Quaternion.Euler(0, R(0, 360), 0);
+        var vis = model(go.transform);
+        vis.localScale = Vector3.one * R(1.15f, 1.35f); // site deposits are bigger
+        go.AddComponent<ResourceNode>().Init(res, amount, zone, vis, r, false);
+    }
+
+    // a sign post plus a few props so each site reads as a place (all within ~3.5m)
+    void SiteProps(int z, Transform site)
+    {
+        var sign = Art.Node("Sign", site, new Vector3(0, 0, -3.1f));
+        Art.P(PrimitiveType.Cube, sign, new Vector3(0, 0.8f, 0), new Vector3(0.12f, 1.6f, 0.12f), Models.DarkWood, true);
+        Art.P(PrimitiveType.Cube, sign, new Vector3(0, 1.45f, 0), new Vector3(1.3f, 0.5f, 0.08f), Models.Wood);
+        Art.P(PrimitiveType.Cube, sign, new Vector3(0, 1.45f, -0.05f), new Vector3(1.1f, 0.08f, 0.02f), Art.Hex("#3A2A1E"));
+        switch (z)
+        {
+            case 0: // gas station: small canopy over two pumps
+                for (int i = 0; i < 4; i++) Art.P(PrimitiveType.Cube, site, new Vector3(i < 2 ? -1.6f : 1.6f, 1.3f, i % 2 == 0 ? 1.4f : 3f), new Vector3(0.16f, 2.6f, 0.16f), Art.Hex("#D8D8D8"), true);
+                Art.P(PrimitiveType.Cube, site, new Vector3(0, 2.7f, 2.2f), new Vector3(3.8f, 0.22f, 2.3f), Art.Hex("#C0392B"));
+                Art.P(PrimitiveType.Cube, site, new Vector3(0, 2.57f, 2.2f), new Vector3(3.6f, 0.05f, 2.1f), Art.Hex("#F2F2F2"));
+                for (int i = -1; i <= 1; i += 2)
+                {
+                    Art.P(PrimitiveType.Cube, site, new Vector3(i * 0.7f, 0.6f, 2.2f), new Vector3(0.45f, 1.2f, 0.4f), Art.Hex("#E8E8E8"), true);
+                    Art.P(PrimitiveType.Cube, site, new Vector3(i * 0.7f, 0.95f, 1.99f), new Vector3(0.32f, 0.25f, 0.02f), Art.Hex("#3A4A5A"));
+                    Art.P(PrimitiveType.Cube, site, new Vector3(i * 0.7f + 0.24f, 0.7f, 2.2f), new Vector3(0.05f, 0.35f, 0.05f), Art.Hex("#2B2B2B"));
+                }
+                break;
+            case 1: // quarry: cut stone blocks and a rusty mine cart
+                for (int i = 0; i < 3; i++)
+                    Art.P(PrimitiveType.Cube, site, new Vector3(-1.4f + i * 1.4f, 0.45f, 2.6f + (i % 2) * 0.3f), new Vector3(1.1f, 0.9f, 0.9f), new Vector3(0, i * 17, 0), Art.Hex("#A5A29A"), true);
+                Art.P(PrimitiveType.Cube, site, new Vector3(-0.7f, 1.2f, 2.7f), new Vector3(0.9f, 0.6f, 0.8f), new Vector3(0, 30, 0), Art.Hex("#B5B2AA"), true);
+                Art.P(PrimitiveType.Cube, site, new Vector3(0.2f, 0.45f, 1.1f), new Vector3(0.9f, 0.5f, 0.6f), Models.Rust, true);
+                break;
+            case 2: // junkyard: one wreck and a chain-link fence behind it
+                Models.Car(site, new Vector3(0, 0, 2.2f), 90, Art.Hex("#8A6A4A"));
+                for (int i = 0; i < 5; i++) Art.P(PrimitiveType.Cube, site, new Vector3(-2.4f + i * 1.2f, 0.7f, 3.5f), new Vector3(0.06f, 1.4f, 0.06f), Art.Hex("#7A7F86"), true);
+                Art.P(PrimitiveType.Cube, site, new Vector3(0, 1.3f, 3.5f), new Vector3(4.8f, 0.04f, 0.04f), Art.Hex("#7A7F86"));
+                Art.P(PrimitiveType.Cube, site, new Vector3(0, 0.25f, 3.5f), new Vector3(4.8f, 0.04f, 0.04f), Art.Hex("#7A7F86"));
+                break;
+            case 3: // crashed cargo plane: a chunk of fuselage, a wing stub and the tail
+                Art.P(PrimitiveType.Cylinder, site, new Vector3(-0.2f, 0.9f, 2.4f), new Vector3(1.6f, 1.6f, 1.6f), new Vector3(0, 0, 90), Art.Hex("#B8C2CC"), true);
+                Art.P(PrimitiveType.Cylinder, site, new Vector3(-1.85f, 0.9f, 2.4f), new Vector3(1.4f, 0.04f, 1.4f), new Vector3(0, 0, 90), Art.Hex("#3A4048"));
+                Art.P(PrimitiveType.Cube, site, new Vector3(0.2f, 0.3f, 1.2f), new Vector3(2.4f, 0.12f, 0.9f), new Vector3(0, 20, -6), Art.Hex("#A8B2BC"), true);
+                Art.P(PrimitiveType.Cube, site, new Vector3(1.5f, 1.8f, 2.4f), new Vector3(0.12f, 1.3f, 1f), Art.Hex("#C0392B"));
+                break;
+            default: // crystal grotto: an arch of crystal
+                for (int i = 0; i < 7; i++)
+                {
+                    float a = Mathf.Lerp(-80, 80, i / 6f) * Mathf.Deg2Rad;
+                    Art.P(PrimitiveType.Cube, site, new Vector3(Mathf.Sin(a) * 1.9f, 0.5f + Mathf.Cos(a) * 1.7f, 2.4f), new Vector3(0.5f, 1f, 0.5f), new Vector3(0, 0, -a * Mathf.Rad2Deg), Models.Crystal, true, 1f);
+                }
+                break;
+        }
     }
 
     void Crate(Vector3 p)

@@ -317,7 +317,7 @@ public static class Program
         var G = GameManager.I;
         G.SetFlag("intro"); G.SetFlag("customized");
         typeof(GameManager).GetField("newGame", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(G, false);
-        Console.WriteLine($"world: {GameObject.Everything.Count} objects, {WalkIn.All.Count} walk-ins, {Obstacles.Count} wall boxes, {Fader.All.Count} faders, {ResourceNode.All.Count} nodes");
+        Console.WriteLine($"world: {ExploreSite.All.Count} sites ({string.Join(", ", ExploreSite.All.Select(x => x.id + " " + x.room.ToString("0.0")))}), {TravelTower.All.Count} towers, {GameObject.Everything.Count} objects, {WalkIn.All.Count} walk-ins, {Obstacles.Count} wall boxes, {Fader.All.Count} faders, {ResourceNode.All.Count} nodes");
 
         // layout checks
         var pages = new List<int>();
@@ -562,6 +562,7 @@ public static class Program
         // round 3: workers, aim help, food, build mode, raids, bosses, renamed engineer, loot pins
         {
             Console.WriteLine("\n-- workers / aim / food / build mode / raids / bosses --");
+            G.S.adFree = true; // the placeholder interstitials pause the game when you change zones
             foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
             G.S.quest = G.quests.steps.Count - 1; // free play: everything open
             Check(G.world.SurvivorById("ada").displayName == "Ruvim", "the engineer is called Ruvim now");
@@ -740,20 +741,128 @@ public static class Program
             G.S.time = 0.4f; Frames(5);
             Check(!G.raids.Active && !Enemy.All.Any(e => e.raid), "dawn ends the raid");
 
-            // a raider gang: archers shoot at you from range
-            G.player.Teleport(World.BaseCenter + new Vector3(0, 0, 6)); Frames(5);
-            G.S.time = 0.85f; G.S.nextRaid = (int)Raids.Kind.Gang * 10;
-            G.raids.StartRaid();
-            G.player.health = G.player.maxHealth;
-            DevTools.God = true; // just watching who attacks how
+            // archers keep their distance and shoot
+            for (int w = 0; w < 600 && G.player.dead; w++) Frames(1); // wait out a knock-out from the fights above
+            G.player.Teleport(World.ZoneEntry(1) + new Vector3(-10, 0, 30)); Frames(5);
+            DevTools.God = true;
+            var archer = Enemy.Spawn(EnemyKind.RaiderArcher, G.player.transform.position + new Vector3(0, 0, 11), 1, false);
+            archer.raid = true;
             int arrowsSeen = 0;
-            for (int i = 0; i < 60 * 25; i++) { Frames(1); arrowsSeen = Math.Max(arrowsSeen, GameObject.Everything.Count(g => g.GetComponent<EnemyProjectile>() != null)); if (G.player.dead) break; }
+            for (int i = 0; i < 60 * 6; i++) { Frames(1); arrowsSeen = Math.Max(arrowsSeen, GameObject.Everything.Count(g => g.GetComponent<EnemyProjectile>() != null)); }
             Check(arrowsSeen > 0, "raider archers shoot at you");
+            Check(Vector3.Distance(archer.transform.position, G.player.transform.position) > 5f, "and keep their distance");
+            UnityEngine.Object.Destroy(archer.gameObject);
             DevTools.God = false;
-            G.S.time = 0.4f; Frames(5);
             G.S.bdmg.Clear();
             foreach (var pl in Placed.All.ToArray()) if (pl == w1 || pl == t1) UnityEngine.Object.Destroy(pl.gameObject);
             Frames(200);
+        }
+
+        // round 4: hauler trips + breakdowns, scarce deposits, explore sites, travel towers
+        {
+            Console.WriteLine("\n-- hauler / deposits / sites / towers --");
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            DevTools.God = true;
+            G.S.time = 0.3f;
+
+            // spare parts at Ruvim's workshop
+            DevTools.Level("workshop", 2); DevTools.Recruit("ada"); DevTools.AddRes(300);
+            int sp0 = G.S.items[(int)Item.SpareParts];
+            G.Craft(Data.Recipes.FindIndex(x => x.name == "Spare Parts x2")); foreach (var j in G.S.jobs) j.endTicks = 0; Frames(2);
+            Check(G.S.items[(int)Item.SpareParts] == sp0 + 2, "Ruvim makes Spare Parts at the Workshop");
+            Check(Data.Recipes.First(x => x.name == "Hauler Bot").needItem == Item.SpareParts, "robots need Spare Parts");
+
+            // hauler: only goes when the backpack is full, walks home, rests, comes back
+            G.AddRobot(1);
+            var hauler = G.survivors.Last(x => x.robot && x.Role == 1);
+            G.player.Teleport(World.ZoneEntry(1) + new Vector3(-6, 0, 14)); Frames(30);
+            for (int i = 0; i < Data.ResCount; i++) G.S.carried[i] = 0;
+            G.S.carried[1] = 10; Frames(60);
+            Check(hauler.Save.haul == Survivor.HFollow && G.S.carried[1] == 10, "hauler leaves a half-empty backpack alone");
+            G.S.carried[1] = G.S.backpackCap;
+            int stone0 = G.S.stored[1];
+            Frames(2);
+            Check(hauler.Save.haul == Survivor.HHome && G.S.carried[1] == 0 && hauler.Save.cargo[1] == G.S.backpackCap, "full backpack: the hauler takes the whole load");
+            typeof(Survivor).GetField("breakAt", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(hauler, -1f); // this trip goes fine
+            int tHome = 0;
+            while (hauler.Save.haul == Survivor.HHome && tHome < 60 * 90) { Frames(1); tHome++; }
+            Check(hauler.Save.haul == Survivor.HRest && G.S.stored[1] >= stone0 + G.S.backpackCap, $"it walks the load home ({tHome / 60f:0}s)");
+            Check(Vector3.Distance(hauler.transform.position, World.BaseCenter) < 5f, "and is actually at camp");
+            Frames(60 * 10);
+            Check(hauler.Save.haul == Survivor.HRest, "rests at camp for a while");
+            int tBack = 0;
+            while (hauler.Save.haul != Survivor.HFollow && tBack < 60 * 120) { Frames(1); tBack++; }
+            Check(hauler.Save.haul == Survivor.HFollow && Vector3.Distance(hauler.transform.position, G.player.transform.position) < 4f, $"then walks back to you ({tBack / 60f:0}s after resting)");
+            // breakdown
+            G.S.carried[2] = G.S.backpackCap; Frames(2);
+            typeof(Survivor).GetMethod("BreakDown", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(hauler, null);
+            Frames(60 * 5);
+            Check(hauler.Broken && hauler.Save.cargo[2] > 0, "sometimes it breaks down with your stuff");
+            Check(hauler.Prompt.Contains("Spare Parts"), "it tells you it needs Spare Parts");
+            G.S.items[(int)Item.SpareParts] = 0;
+            hauler.Interact(G.player);
+            Check(hauler.Broken, "can't fix it without Spare Parts");
+            G.S.items[(int)Item.SpareParts] = 1;
+            hauler.Interact(G.player);
+            Check(!hauler.Broken && hauler.Save.haul == Survivor.HHome && G.S.items[(int)Item.SpareParts] == 0, "a Spare Part gets it going again");
+
+            // robot limits, and robots don't grab the E prompt (managed from the Workshop)
+            G.AddRobot(1);
+            Check(G.RobotCount(1) == 1, "only one Hauler Bot");
+            for (int i = 0; i < 5; i++) G.AddRobot(0);
+            Check(G.RobotCount(0) == 3, $"at most 3 Helper Robots ({G.RobotCount(0)})");
+            Check(!Data.Recipes.First(x => x.name == "Helper Robot").show(), "the Helper Robot recipe disappears at the limit");
+            Check(!G.survivors.Any(x => x.robot && !x.Broken && x.Available), "robots can't be interacted with in the world");
+            G.hud.OpenBuilding("workshop"); Frames(2); G.hud.win = HUD.Win.None;
+
+            // mined-out stone stays gone for a couple of nights
+            var rock = ResourceNode.All.First(n => n.res == Res.Stone && n.zone == 0 && n.Active);
+            while (rock.Active) rock.Hit();
+            G.S.time = 0.3f;
+            Frames(60 * 130);
+            Check(!rock.Active && G.S.depleted.Any(k => k.k == rock.Key), "a mined-out rock doesn't grow back in minutes");
+            G.S.nights += 2; Frames(2);
+            Check(rock.Active && !G.S.depleted.Any(k => k.k == rock.Key), "it's back after two nights");
+            var tree = ResourceNode.All.First(n => n.res == Res.Wood && !n.berries && n.Active);
+            while (tree.Active) tree.Hit();
+            Frames(60 * 125);
+            Check(tree.Active, "trees still grow back on their own");
+
+            // explore sites
+            Check(ExploreSite.All.Count == 5, $"one explore site per zone ({ExploreSite.All.Count})");
+            foreach (var site in ExploreSite.All)
+            {
+                var sp = site.transform.position;
+                Check(Math.Abs(sp.x) < World.HalfW - 4 && World.ZoneAt(sp.z) == site.zone && !World.InsideBuilding(sp, 2f), $"{site.title} sits inside its zone, clear of buildings ({sp.x:0}, {sp.z:0})");
+            }
+            var junk = ExploreSite.All.First(x => x.id == "junkyard");
+            G.player.Teleport(junk.transform.position + new Vector3(0, 0, -6)); Frames(5);
+            Check(junk.Found, "walking up to a site discovers it");
+            var cache = junk.GetComponentsInChildren<Cache>()[0];
+            int scrap0 = G.S.stored[2];
+            Check(cache.Ready, "its cache is full");
+            cache.Interact(G.player);
+            Check(G.S.stored[2] >= scrap0 + 8 && !cache.Ready, "searching it sends good loot home");
+            G.S.nights += Cache.RefillNights; Frames(2);
+            Check(cache.Ready, "it refills after a few nights");
+            int richScrap = ResourceNode.All.Count(n => n.res == Res.Scrap && Vector3.Distance(n.transform.position, junk.transform.position) < 8f);
+            Check(richScrap >= 4, $"the junkyard has rich scrap piles ({richScrap})");
+
+            // travel towers
+            Check(TravelTower.All.Count == 4, $"a travel tower ruin in each outer zone ({TravelTower.All.Count})");
+            DevTools.Build("radio");
+            var tw = TravelTower.InZone(2);
+            G.player.Teleport(tw.transform.position + new Vector3(0, 0, -2)); Frames(3);
+            Check(!TravelTower.AtTravelPoint(G.player.transform.position), "a ruined tower can't be used");
+            DevTools.AddRes(200);
+            tw.Interact(G.player);
+            Check(tw.IsBuilt && TravelTower.AtTravelPoint(G.player.transform.position), "rebuild it and you can travel from it");
+            Check(!TravelTower.AtTravelPoint(World.ZoneEntry(2) + new Vector3(20, 0, 40)), "but not from the middle of nowhere");
+            Check(TravelTower.AtTravelPoint(G.world.Spot("radio")), "the Radio Mast at camp is the home stop");
+            Check(!Obstacles.Blocked(tw.Arrive, tw.Arrive + new Vector3(0.1f, 0, 0.1f)) && !World.InsideBuilding(tw.Arrive), "you arrive next to the tower, not inside something");
+            G.hud.Open(HUD.Win.Map); Frames(2); G.hud.win = HUD.Win.None;
+            DevTools.God = false;
+            G.player.Teleport(World.BaseCenter + new Vector3(0, 0, 6)); Frames(30);
         }
 
         // let the world run for a while in a few places (enemies, survivors, raids, weather...)
@@ -793,10 +902,10 @@ public static class Program
             // every weapon tier lined up, for a look in the 3D preview
             var shelf = Art.Node("WeaponShelf", G.world.Root, new Vector3(300, 0, 30));
             Art.P(PrimitiveType.Cube, shelf, new Vector3(0, -0.05f, 0.4f), new Vector3(6f, 0.1f, 3.2f), Art.Hex("#cdb99a"));
-            for (int t = 0; t < 5; t++)
+            for (int t = 0; t < 9; t++)
             {
                 G.S.batTier = t;
-                var h = Art.Node("bat" + t, shelf, new Vector3(-2.4f + t * 1.2f, 0.05f, 1.2f));
+                var h = Art.Node("bat" + t, shelf, new Vector3(-2.6f + t * 0.65f, 0.05f, 1.2f));
                 h.localEulerAngles = new Vector3(-90, 0, 0);
                 Models.Held(h, Item.Bat, false, false, 0);
             }
@@ -809,6 +918,17 @@ public static class Program
             }
             G.player.Teleport(new Vector3(300, 0, 22));
             DumpNear(G.world.Root, G.player.transform, new Vector3(300, 0, 30), 6f, System.IO.Path.Combine(dumpDir, "w_weapons.json"));
+            // the junkyard and a rebuilt travel tower
+            var jy = ExploreSite.All.First(x => x.id == "junkyard");
+            G.player.Teleport(jy.transform.position + new Vector3(0, 0, -7)); Frames(5);
+            DumpNear(G.world.Root, G.player.transform, jy.transform.position, 14f, System.IO.Path.Combine(dumpDir, "w_site.json"));
+            var qy = ExploreSite.All.First(x => x.id == "quarry");
+            G.player.Teleport(qy.transform.position + new Vector3(0, 0, -7)); Frames(5);
+            DumpNear(G.world.Root, G.player.transform, qy.transform.position, 14f, System.IO.Path.Combine(dumpDir, "w_quarry.json"));
+            var tw1 = TravelTower.InZone(1);
+            if (!tw1.IsBuilt) { G.S.built.Add(tw1.Id); tw1.Refresh(); }
+            G.player.Teleport(tw1.Arrive); Frames(5);
+            DumpNear(G.world.Root, G.player.transform, tw1.transform.position, 10f, System.IO.Path.Combine(dumpDir, "w_tower.json"));
         }
 
         GuiPass(G);

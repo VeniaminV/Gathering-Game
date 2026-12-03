@@ -38,6 +38,7 @@ Reopen the project and check the version at the bottom of the pause menu (Esc). 
 | Gather | hold Space, or click a tree/rock | hold the green Gather button |
 | Use / talk / rebuild / upgrade / search | E | blue Use button |
 | Close a menu | E or Esc | X button |
+| Build mode: rotate / place / leave | R / green button or click / Esc | Rotate / Place it / Done buttons |
 | Swap weapon | Q / mouse wheel / 1-6 | Swap button |
 | Heal (food, meds) | F | Heal button |
 | Bag, Build, Map, Journal, Tasks, Shop, Menu | I, B, M, J, T, G, Esc | buttons in the top right |
@@ -46,31 +47,35 @@ Reopen the project and check the version at the bottom of the pause menu (Esc). 
 
 ## What's in the game
 
-- **5 zones** that unlock in story order: Overgrown Suburb → Whispering Forest → City Ruins → Frozen Research Station → Crystal Hollow. Each gate is guarded by a **boss** (Alpha Wolf, Brick the raider boss, Crystal Brute, Frost Stalker) and the story ends at the Crystal Heart. A map with fast travel unlocks once you rebuild the Radio Mast.
+- **5 zones** that unlock in story order: Overgrown Suburb → Whispering Forest → City Ruins → Frozen Research Station → Crystal Hollow. Each gate is guarded by a **boss** (Alpha Wolf, Brick the raider boss, Crystal Brute, Frost Stalker) and the story ends at the Crystal Heart. Each outer zone has a ruined **travel tower**: rebuild it (after the Radio Mast at camp) and you can travel between camp and every tower you've fixed.
 - **Walk-in buildings:** 7 houses on Maple Street, a ranger's and a hunter's cabin in the forest, a corner store and a pharmacy in the city, a research hut in the snow, and the two houses you rebuild at camp. Walk through the door and the roof and upper walls turn see-through so you can see the furnished rooms. Fridges, cupboards, wardrobes, nightstands, shelves, lockers and tills can be **searched once** (press E and stay close for a second). Searched spots stay searched forever, unlike trees that grow back. A pill at the top shows how many spots are left in the building, and the minimap marks buildings that still have loot.
 - **Ellie's diary:** six pages hidden in the Maple Street houses tell what happened when the meteor fell. They're collected in the Journal.
 - **See-through trees and buildings:** anything big between the camera and you fades out, so you never lose your character behind a tree or a tower.
 - **Gathering:** wood, stone, scrap, fiber, crystal, plus berries and raw meat from animals. Only discovered resources show up. The backpack has a cap, so you drop things off at the Stash.
 - **Base:** one main camp. Ruins get rebuilt (Workbench, 2 Houses, Gunsmith Stand, Workshop, Radio Mast, Lab) and then **upgraded** to level 2-3 (walk up and press E). Upgrades unlock recipes, beds, faster crafting and longer offline gathering, and the buildings visibly grow.
-- **Build menu:** campfire, picket fences, hanging-lantern lamps, flower planters, benches, picnic table, veggie garden, water well, scarecrow, plus **defenses** (palisade walls, spike traps, turrets).
+- **Build mode (B):** pick a campfire, fence, lamp, planter, bench, picnic table, veggie garden, well, scarecrow or a **defense** (wall, spike trap, turret). A see-through copy follows your mouse (on phones it sits in front of you): green fits, red doesn't, and the bar says why. Press the green button to set it down, rotate with R. **Demolish mode** takes things down for 80% of their cost, and can repair damaged things (turrets need a Spare Part). Enemies leave you alone while you're in build mode, so it only works inside camp.
 - **Tree variety:** oaks, birches, apple trees, autumn maples and bushy trees in the suburb; pines, tall spruces, layered firs and young pines in the forest; three kinds of snowy pine and three kinds of dead tree. Each spot always grows the same kind.
 - **Workshops:** the workbench has a tool board, vise, drawers and a clamp lamp, gains a forge, anvil and grindstone at level 2 and crystal tools plus a banner at level 3. The gunsmith stall has a weapon rack, ammo boxes and an arrow barrel; Ruvim's workshop has a blueprint board, gears, a robot head and a little tesla coil.
 - **Nicer world:** detailed cars, apartment blocks with window grids and rooftop water tanks, a lattice radio tower, a striped-awning gunsmith/workshop stall, a workbench with a pegboard, sidewalks, street lamps, power lines, a bus stop, traffic lights, butterflies, and chimney smoke at camp.
-- **Night raids:** every third night (after the forest opens) crystal-crazed mutants attack camp and try to steal from the Stash. Walls, traps, turrets and Guard Bots help. A clean defense pays out gold and crystal.
-- **Cooking:** raw meat → Cooked Meat, meat + berries → Hearty Stew at the campfire.
+- **Night raids:** every third night (after the forest opens). At dusk you're told what's coming:
+  - **Mutant swarm**, **Crazed wolf pack**, **Raider gang** (thieves, archers, a sledgehammer brute), **Siege** (brutes and Crystal Bombers that smash buildings), **Crystal storm**. Raids can have a twist (from two sides, armored, frenzied, extra wave) and get tougher the more you survive.
+  - Raiders go for the stash, your walls, turrets and **camp buildings**. If you're close, you're their main target. A wrecked building smokes and can't be used until you repair it (walk up, press E).
+  - Nothing stolen or broken pays out gold and crystal.
+- **Food:** cook at the campfire: Cooked Meat, Hearty Stew (+30% gathering), Berry Juice (sprint twice as long), Meat Skewer (+25% damage), Berry Pie (heals over time). In the Bag every food has **Eat**, **Feed** (workers gather 40% faster for a while) and, for raw meat and berries, **Bait** (wolves and boars go eat it instead of chasing you). Active buffs show under your status card.
 - **Survivors:**
-  - Basic workers (Mara, Tobi, Lena) gather any resource you assign them, also while you're offline (capped).
+  - Basic workers (Mara, Tobi, Lena) gather any resource you assign them during the day (they rest at night), also while you're offline (capped).
   - Special survivors (Rook the gunsmith, Ruvim the engineer, Dr. Ilse the scientist) wait where you find them until you build their station.
-  - Ruvim builds **robots with jobs**: Helper (worker), Hauler (follows you and beams your backpack home), Guard (patrols camp and shoots).
+  - Ruvim builds **robots with jobs**: Helper (worker), Hauler, Guard (patrols camp and shoots). Robots need **Spare Parts**, which Ruvim makes at the Workshop. You can have up to 3 Helpers, 1 Hauler and 3 Guards, and you manage them from the Workshop window (robots don't take the E prompt in camp).
+  - The **Hauler Bot** follows you. When your backpack is full it takes the whole load and walks it home, rests at camp for a bit, then walks back to you. Sometimes it breaks down on the way: a red marker and a banner tell you where, and one Spare Part gets it going again.
   - Each survivor has a **side-quest chain** with its own reward.
-- **Combat:** fists, bat, bow, pistol, crystal blade, crystal rifle. Ranged weapons need ammo. Melee is weak against mutants (except crystal weapons). Walls block hits both ways: animals, raiders and bosses can't hit you through a wall, and you can't hit them.
+- **Combat:** fists, bat line, bow line, pistol, crystal blade, crystal rifle. Ranged weapons need ammo. Melee is weak against mutants (except crystal weapons). A crosshair and a faint aim line show where you'll hit, and shots bend a little toward an enemy close to the line. Walls block hits both ways. Bosses resist arrows and bullets, charge at you if you snipe them from far away, and get faster below half health.
 - **Weapon upgrades:** the bat and the bow level up, and every step needs a special part:
-  - Bat → Spiked Bat (Box of Nails) → Metal Bat (Steel Pipe) → Fighter Axe (Axe Head) → Sword (Old Sword Blade), at the Workbench.
+  - Bat → Spiked Bat (Box of Nails) → Metal Bat (Steel Pipe) → Machete (Saw Blade) → Fighter Axe (Axe Head) → Twin Daggers (Hunting Knife) → War Spear (Steel Rod) → Sword (Old Sword Blade) → Crystal Sword (Crystal Core), at the Workbench.
   - Bow → Hunting Bow (Wolf Sinew) → Longbow (Yew Stave) → Compound Bow (Pulley Set, which Ruvim builds), at the Gunsmith.
   - Each part has one sure spot (the ranger's toolbox, Brick, the hunter's footlocker, the Frost Stalker, the Alpha Wolf...) plus a small random chance from searching, crates, enemies or chopping forest trees. Parts only drop while you still need them. The Bag shows your next upgrade and where to look.
 - **Journal (J):** story progress and found notes, people bios, a bestiary, resource tips, achievements and side quests.
 - **Daily/weekly tasks + 7-day login calendar (T)** with gold rewards.
-- **Balance:** gathering by hand takes a few swings per resource (tools still speed it up a lot), workers only bring in about 30% of their live rate while you're away, with a cap of 2 hours (plus 1 hour per Stash level) and a per-worker limit. Gold is kept rare: big story moments, bosses, raids, tasks and the login calendar pay small amounts, and the shop is where gold matters.
+- **Balance:** gathering by hand takes a few swings per resource. **Stone, scrap and crystal deposits take two nights (crystal: four) to come back once mined out**, so you have to go further out. Each zone has an **explore site** (Old Gas Station, Old Quarry, Junkyard, Crashed Cargo Plane, Crystal Grotto) with rich deposits and caches that refill every 3 nights; found sites show on the map. Workers bring in a few resources a minute by day, and gold is kept rare.
 - **Developer menu (F9, password-locked):** jump to any step of the story (everything before it gets built, recruited and unlocked), add any amount of resources, gold, ammo, food and gear, max out the bat/bow and buildings, god mode, change the time of day, start a raid, and teleport to any zone or the current quest marker. It locks again every time the game starts. The password lives in `Gameplay/DevTools.cs`.
 - **30 achievements**, with Steam hookup ready (see below).
 - **Settings:** music/sound volume, graphics quality, UI size, screen shake, minimap, touch controls, and a save-transfer code to move progress between phone and PC.
@@ -113,7 +118,9 @@ These run as **test versions** right now so the whole game is playable. Going li
 | `World/Ambient.cs` | chimney smoke, butterflies |
 | `Gameplay/Player.cs`, `Enemy.cs`, `Survivor.cs` | player, enemies + bosses + projectiles, survivors/workers/robots |
 | `Gameplay/QuestManager.cs`, `SideQuests.cs`, `Cutscene.cs` | main story, side quests, cutscenes |
-| `Gameplay/DevTools.cs`, `UI/HUD.Dev.cs` | developer menu: story jumps, loot, god mode, teleport |
+| `Gameplay/DevTools.cs`, `UI/HUD.Dev.cs` | developer menu: story jumps, loot, god mode, raids by type, teleport |
+| `UI/HUD.Build.cs`, `World/Placed.cs` | build mode (preview, place, demolish, repair) and placed things with health |
+| `World/Sites.cs`, `Gameplay/Bait.cs` | explore sites + caches, travel towers, thrown bait |
 | `Gameplay/Raids.cs`, `Tasks.cs`, `Achievements.cs` | night raids, daily/weekly tasks + login calendar, achievements |
 | `UI/HUD.cs`, `MobileControls.cs` | all UI (IMGUI) and the Brawl Stars-style touch controls |
 
@@ -124,7 +131,7 @@ These run as **test versions** right now so the whole game is playable. Going li
 ```
 cd Tests
 dotnet run            # builds every walk-in building: walls, doors, furniture inside the walls, fading, searching (~250 checks)
-dotnet run -- sim     # boots the whole game, checks where buildings landed, then simulates ~5000 frames (~3600 checks, including sprint, walls blocking hits, weapon upgrades and the dev menu)
+dotnet run -- sim     # boots the whole game, checks where buildings landed, then simulates ~5000 frames (~3700 checks: sprint, walls blocking hits, weapon upgrades, dev menu, build mode, raids, bosses, food, hauler trips, deposits, sites and towers)
 ```
 
 ## Notes for building to a device

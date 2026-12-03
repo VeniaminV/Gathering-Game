@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
-[Serializable] public class SurvivorSave { public string id; public int state; public int assigned = -1; public int role; }
+[Serializable] public class SurvivorSave { public string id; public int state; public int assigned = -1; public int role; public int haul; public float hx, hz; public int[] cargo; } // haul = hauler bot state
 [Serializable] public class KV { public string k; public int v; }
 [Serializable] public class DecorSave { public int type; public float x, z, rot; public float hp = -1; } // hp -1 = full
 [Serializable] public class CraftJob { public int recipe; public long endTicks; }
@@ -35,6 +35,8 @@ public class SaveData
     public float buffSprint, buffDmg, buffGather, fedTime; // food buffs, seconds left
     public List<KV> bdmg = new List<KV>(); // raid damage on camp buildings
     public int nextRaid = -1;     // raid type picked at dusk
+    public List<KV> depleted = new List<KV>(); // mined-out deposits: key -> night it ran out
+    public List<KV> caches = new List<KV>();   // explore-site caches: id -> night they were emptied
     public long boostEndTicks;
     public float health = 100;
     public int weapon;
@@ -98,6 +100,8 @@ public static class SaveSystem
         if (d.built == null) d.built = new List<string>();
         if (d.flags == null) d.flags = new List<string>();
         if (d.bdmg == null) d.bdmg = new List<KV>();
+        if (d.depleted == null) d.depleted = new List<KV>();
+        if (d.caches == null) d.caches = new List<KV>();
         if (d.meleeVer < 1) { if (d.batTier == 3) d.batTier = 4; else if (d.batTier >= 4) d.batTier = 7; d.meleeVer = 1; } // old Fighter Axe / Sword
         if (d.survivors == null) d.survivors = new List<SurvivorSave>();
         if (d.decor == null) d.decor = new List<DecorSave>();

@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 
 // basic survivors = workers you assign to a resource. special survivors run a station at your base.
-// robots: role 0 = worker, 1 = hauler (follows you, beams loot home), 2 = guard (patrols camp, shoots raiders)
+// robots: role 0 = worker, 1 = hauler (follows you, walks full loads home), 2 = guard (patrols camp, shoots raiders)
 // state: 0 = not recruited yet, 1 = recruited, 2 = (special only) moved into their station
 public class Survivor : Interactable
 {
@@ -33,19 +33,33 @@ public class Survivor : Interactable
             var s = Save;
             if (s.state == 0) return $"Talk to {displayName}";
             if (special) return s.state == 1 ? $"Talk to {displayName}" : $"Talk / trade with {displayName}";
+            if (Broken) return G.Has(Item.SpareParts) ? $"Fix the {displayName} (1 Spare Parts)" : $"{displayName} is broken - needs Spare Parts";
             if (robot && Role != 0) return displayName;
             return $"Manage {displayName}";
         }
     }
 
-    public override void Interact(Player p) { G.hud.OpenSurvivor(this); }
+    public override void Interact(Player p) { if (Broken) FixHauler(); else G.hud.OpenSurvivor(this); }
+    // robots are managed from Ruvim's Workshop, so they never steal the E prompt from crates. A broken hauler you fix on the spot.
+    public override bool Available => !robot || Broken;
 
     public void BuildModel(Models.Rig r) { rig = r; range = 2.6f; }
 
     public void PlaceFromSave()
     {
         var s = Save;
-        if (robot) { if (s.state == 0) s.state = 1; return; }
+        if (robot)
+        {
+            if (s.state == 0) s.state = 1;
+            // a hauler that was mid-trip when you quit: it got home. A broken one is still where it broke.
+            if (Role == 1 && s.haul == HBroken) transform.position = new Vector3(s.hx, 0, s.hz);
+            else if (Role == 1 && s.haul != HFollow)
+            {
+                if (s.cargo != null) for (int i = 0; i < s.cargo.Length && i < Data.ResCount; i++) { G.S.stored[i] += s.cargo[i]; s.cargo[i] = 0; }
+                s.haul = HFollow;
+            }
+            return;
+        }
         if (special && s.state == 1 && G.Built(stationId)) s.state = 2;
         if (special && s.state == 2) transform.position = G.world.Spot(stationId);
         else if (!special && s.state >= 1) transform.position = HomeSpot;
@@ -201,33 +215,118 @@ public class Survivor : Interactable
         return Vector3.zero;
     }
 
+    // hauler bot: follows you. When your backpack is full it takes the whole load and WALKS it home,
+    // rests at camp for a bit, then walks back to you. Now and then it breaks down on the way and
+    // needs Spare Parts (Ruvim's Workshop) before it can move again.
+    public const int HFollow = 0, HHome = 1, HRest = 2, HBack = 3, HBroken = 4;
+    public const float RestTime = 20f, BreakChance = 0.15f;
+    public bool Broken => robot && Role == 1 && Save.haul == HBroken;
+    float breakAt = -1f, tripStart, haulT, progressT, bestDist;
+
     Vector3 HaulerUpdate()
     {
+        var s = Save;
         var p = G.player;
-        Vector3 behind = p.transform.position - p.aimDir * 2.2f + new Vector3(1.2f, 0, 0);
-        Vector3 to = behind - transform.position; to.y = 0;
-        if (to.magnitude > 25f) { transform.position = behind; return Vector3.zero; }
-        if (actionCd <= 0 && G.CarriedCount > 0 && !p.dead)
+        if (s.cargo == null || s.cargo.Length < Data.ResCount) System.Array.Resize(ref s.cargo, Data.ResCount);
+        haulT += Time.deltaTime;
+        switch (s.haul)
         {
-            actionCd = 15f;
-            int beamed = 0;
-            for (int i = 0; i < Data.ResCount && beamed < 12; i++)
+            case HBroken:
+                if (UnityEngine.Random.value < Time.deltaTime * 3f) Fx.Burst(transform.position + Vector3.up * 1.2f, new Color(0.3f, 0.3f, 0.3f), 1, 1f);
+                rig.root.localEulerAngles = new Vector3(0, rig.root.localEulerAngles.y, 12f); // slumped over
+                return Vector3.zero;
+
+            case HHome:
             {
-                int n = Mathf.Min(G.S.carried[i], 12 - beamed);
-                G.S.carried[i] -= n;
-                G.S.stored[i] += n;
-                beamed += n;
+                Vector3 to = World.BaseCenter - transform.position; to.y = 0;
+                if (to.magnitude < 3f)
+                {
+                    int n = 0;
+                    for (int i = 0; i < Data.ResCount; i++) { G.AddStored((Res)i, s.cargo[i]); n += s.cargo[i]; s.cargo[i] = 0; }
+                    G.S.AddStat("deposited", n);
+                    if (n > 0) G.hud.Popup(transform.position, $"Hauler dropped off {n}", new Color(0.4f, 0.95f, 1f));
+                    Sfx.Play(Sfx.Coin, 0.35f);
+                    s.haul = HRest; haulT = 0f;
+                    return Vector3.zero;
+                }
+                // a chance to break down somewhere along the way
+                if (breakAt > 0 && haulT > breakAt && !World.InBase(transform.position, 4f)) { BreakDown(); return Vector3.zero; }
+                return Walk(to, 4.6f);
             }
-            if (beamed > 0)
+
+            case HRest:
+                if (haulT > RestTime) { s.haul = HBack; haulT = 0f; bestDist = float.MaxValue; progressT = 0; }
+                Vector3 seat = World.BaseCenter + new Vector3(-2.2f, 0, -1.6f) - transform.position; seat.y = 0;
+                if (seat.magnitude > 0.5f) return seat.normalized * 2.5f;
+                Face(World.BaseCenter - transform.position);
+                return Vector3.zero;
+
+            case HBack:
             {
-                G.S.AddStat("deposited", beamed);
-                G.hud.Popup(transform.position, $"Beamed {beamed} home", new Color(0.4f, 0.95f, 1f));
-                Fx.Burst(transform.position + Vector3.up, new Color(0.4f, 0.95f, 1f), 10, 3f);
-                Sfx.Play(Sfx.Coin, 0.35f);
+                Vector3 to = p.transform.position - transform.position; to.y = 0;
+                if (to.magnitude < 3f) { s.haul = HFollow; G.hud.ToastOnce("Your Hauler Bot is back"); return Vector3.zero; }
+                return Walk(to, 5.2f);
             }
         }
-        if (to.magnitude < 1.2f) { Face(p.transform.position - transform.position); return Vector3.zero; }
-        return to.normalized * Mathf.Min(8f, to.magnitude * 2.5f);
+
+        // following
+        Vector3 behind = p.transform.position - p.aimDir * 2.2f + new Vector3(1.2f, 0, 0);
+        Vector3 tf = behind - transform.position; tf.y = 0;
+        if (tf.magnitude > 30f && !p.dead) { transform.position = behind; return Vector3.zero; } // got left behind (fast travel etc.)
+        if (G.BagFull && !p.dead && !World.InBase(p.transform.position, 2f))
+        {
+            int n = 0;
+            for (int i = 0; i < Data.ResCount; i++) { s.cargo[i] += G.S.carried[i]; n += G.S.carried[i]; G.S.carried[i] = 0; }
+            s.haul = HHome; haulT = 0f; bestDist = float.MaxValue; progressT = 0;
+            // decide now if (and when) this trip goes wrong
+            float trip = Vector3.Distance(transform.position, World.BaseCenter) / 4.6f;
+            breakAt = UnityEngine.Random.value < BreakChance && trip > 8f ? trip * UnityEngine.Random.Range(0.3f, 0.8f) : -1f;
+            G.hud.Popup(transform.position, $"Hauler took {n} home", new Color(0.4f, 0.95f, 1f));
+            G.Toast("Backpack full - your Hauler Bot is walking the load home. It'll be back soon.");
+            Sfx.Play(Sfx.Coin, 0.35f);
+            return Vector3.zero;
+        }
+        if (tf.magnitude < 1.2f) { Face(p.transform.position - transform.position); return Vector3.zero; }
+        return tf.normalized * Mathf.Min(8f, tf.magnitude * 2.5f);
+    }
+
+    // walking a long way: slide around buildings, and hop forward if stuck for long while nobody's looking
+    Vector3 Walk(Vector3 to, float speed)
+    {
+        float d = to.magnitude;
+        if (d < bestDist - 0.5f) { bestDist = d; progressT = 0; }
+        else progressT += Time.deltaTime;
+        if (progressT > 6f && Vector3.Distance(transform.position, G.player.transform.position) > 25f)
+        {
+            transform.position = Obstacles.Resolve(transform.position + to.normalized * Mathf.Min(8f, d), 0.4f);
+            progressT = 0;
+        }
+        return to.normalized * speed;
+    }
+
+    void BreakDown()
+    {
+        var s = Save;
+        s.haul = HBroken;
+        s.hx = transform.position.x; s.hz = transform.position.z;
+        breakAt = -1f;
+        Fx.Burst(transform.position + Vector3.up, new Color(1f, 0.7f, 0.3f), 14, 3f);
+        Sfx.Play(Sfx.Hurt, 0.5f);
+        G.Toast("Ruvim: \"Your Hauler Bot broke down out there! Bring it Spare Parts - I can make them at the Workshop.\"");
+        G.S.AddStat("haulerBroke");
+    }
+
+    public void FixHauler()
+    {
+        if (!G.Has(Item.SpareParts)) { G.Toast("You need Spare Parts to fix it. Ruvim makes them at the Workshop."); return; }
+        G.S.items[(int)Item.SpareParts]--;
+        Save.haul = HHome;
+        haulT = 0; bestDist = float.MaxValue; progressT = 0;
+        breakAt = -1f;
+        rig.root.localEulerAngles = new Vector3(0, rig.root.localEulerAngles.y, 0);
+        Fx.Burst(transform.position + Vector3.up, new Color(0.4f, 0.95f, 1f), 14, 3f);
+        Sfx.Play(Sfx.Build, 0.6f);
+        G.Toast("Hauler Bot fixed! It's taking the load home.");
     }
 
     Vector3 GuardUpdate()

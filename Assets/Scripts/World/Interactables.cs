@@ -138,7 +138,7 @@ public class LootCrate : Interactable
 
     public override void Interact(Player p)
     {
-        readyAt = Time.time + 150f;
+        readyAt = Time.time + DayNight.DayLength; // once a day
         var rng = UnityEngine.Random.value;
         string got;
         if (G.GivePart(Item.Nails, 0.1f, transform.position)) return;

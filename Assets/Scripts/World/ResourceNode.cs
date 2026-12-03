@@ -19,12 +19,32 @@ public class ResourceNode : MonoBehaviour
 
     public bool Active => amount > 0;
 
+    // stone, scrap and crystal are deposits: once mined out they take in-game days to come back (saved),
+    // so you have to go further out. trees, fiber and berries just grow back after a while.
+    public int Days => berries ? 0 : res == Res.Crystal ? 4 : res == Res.Stone || res == Res.Scrap ? 2 : 0;
+    public string Key => $"{res}_{Mathf.RoundToInt(transform.position.x * 2)}_{Mathf.RoundToInt(transform.position.z * 2)}";
+    GameManager G => GameManager.I;
+
     public void Init(Res r, int amt, int z, Transform visual, float rad, bool berry)
     {
         res = r; maxAmount = amount = amt; zone = z; vis = visual; radius = rad; berries = berry;
         baseScale = vis.localScale;
         cols = GetComponentsInChildren<Collider>();
+        respawnTime = berries ? 120f : r == Res.Fiber ? 90f : 120f;
+        if (Days > 0 && G != null && G.S.depleted.Exists(k => k.k == Key)) Deplete(false);
     }
+
+    void Deplete(bool fresh)
+    {
+        amount = 0;
+        vis.gameObject.SetActive(false);
+        foreach (var c in cols) c.enabled = false;
+        respawnAt = Time.time + respawnTime;
+        if (fresh && Days > 0) G.S.Set(G.S.depleted, Key, G.S.nights);
+    }
+
+    // how many nights until a mined-out deposit is back (0 = ready)
+    public int NightsLeft => Days <= 0 ? 0 : Mathf.Max(0, G.S.Get(G.S.depleted, Key) + Days - G.S.nights);
 
     void OnEnable() { All.Add(this); }
     void OnDisable() { All.Remove(this); }
@@ -35,15 +55,14 @@ public class ResourceNode : MonoBehaviour
         amount--;
         wobble = 1f;
         if (amount > 0) return;
-        vis.gameObject.SetActive(false);
-        foreach (var c in cols) c.enabled = false;
-        respawnAt = Time.time + respawnTime;
+        Deplete(true);
     }
 
     void Update()
     {
-        if (!Active && Time.time >= respawnAt)
+        if (!Active && Time.time >= respawnAt && NightsLeft == 0)
         {
+            if (Days > 0) G.S.depleted.RemoveAll(k => k.k == Key);
             amount = maxAmount;
             vis.gameObject.SetActive(true);
             foreach (var c in cols) c.enabled = true;

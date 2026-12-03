@@ -367,6 +367,29 @@ public partial class HUD : MonoBehaviour
 
     void DrawWorldMarkers()
     {
+        // names of explore sites and travel towers when you're near
+        foreach (var site in ExploreSite.All)
+        {
+            float dd = Vector3.Distance(site.transform.position, G.player.transform.position);
+            if (dd > 26f || !ToGui(site.transform.position + new Vector3(0, 2.6f, -3f), out var lp)) continue;
+            var lr = new Rect(lp.x - 90, lp.y - 12, 180, 24);
+            RR(lr, new Color(0.13f, 0.1f, 0.08f, 0.8f), 12);
+            Txt(lr, site.title, new GUIStyle(centerS) { fontSize = 13 }, Gold);
+        }
+
+        // broken hauler: a red wrench-pin you can see from far away
+        foreach (var sv in G.survivors)
+        {
+            if (!sv.Broken) continue;
+            var wp = sv.transform.position + Vector3.up * 2.4f;
+            if (!ToGui(wp, out var bp)) continue;
+            bp.y += Mathf.Sin(Time.time * 4f) * 4f;
+            Dot(bp + new Vector2(0, 2), 15, ShadowC);
+            Dot(bp, 15, Bad);
+            Txt(new Rect(bp.x - 15, bp.y - 15, 30, 30), "!", new GUIStyle(centerS) { fontSize = 20 }, Color.white);
+            Txt(new Rect(bp.x - 60, bp.y + 16, 120, 18), "Broken", new GUIStyle(tiny) { alignment = TextAnchor.UpperCenter }, Cream, true);
+        }
+
         // inside a house: a pin over every spot you haven't searched yet
         var inHouse = WalkIn.Current;
         if (inHouse != null)
@@ -511,6 +534,15 @@ public partial class HUD : MonoBehaviour
             var rr = new Rect(VW / 2 - 150, 74, 300, 32);
             Card(rr, 16, new Color(0.3f, 0.12f, 0.12f, 0.9f));
             Txt(rr, "Raid tonight - build defenses!", new GUIStyle(centerS) { fontSize = 13 }, new Color(1f, 0.8f, 0.7f));
+            return;
+        }
+        foreach (var sv in G.survivors)
+        {
+            if (!sv.Broken) continue;
+            float far = Vector3.Distance(sv.transform.position, G.player.transform.position);
+            var br = new Rect(VW / 2 - 190, 74, 380, 32);
+            Card(br, 16, new Color(0.35f, 0.18f, 0.1f, 0.92f));
+            Txt(br, $"Hauler Bot broke down {far:0}m away - bring it Spare Parts", new GUIStyle(centerS) { fontSize = 13 }, new Color(1f, 0.85f, 0.65f));
             return;
         }
         var house = WalkIn.Current;
@@ -1183,6 +1215,21 @@ public partial class HUD : MonoBehaviour
             case "house2":
                 Line1($"Camp beds: {G.UsedHousing} used / {G.HousingSlots} total", body);
                 break;
+            case "workshop":
+                if (G.survivors.Exists(x => x.robot))
+                {
+                    Header("Your robots");
+                    foreach (var rb in G.survivors)
+                    {
+                        if (!rb.robot) continue;
+                        var rr = Row(44);
+                        string job = rb.Role == 0 ? (rb.Save.assigned >= 0 ? "gathering " + Data.ResNames[rb.Save.assigned] : "idle") : rb.Role == 1 ? (rb.Broken ? "<color=#ff8a7a>broken down!</color>" : new[] { "following you", "carrying a load home", "resting", "coming back to you", "" }[Mathf.Clamp(rb.Save.haul, 0, 4)]) : "guarding camp";
+                        Txt(new Rect(rr.x + 16, rr.y + 12, 400, 22), $"{rb.displayName}  <color=#c9b89e><size=12>{job}</size></color>", body);
+                        if (Button(new Rect(rr.xMax - 106, rr.y + 5, 94, 34), "Manage", Accent)) OpenSurvivor(rb);
+                    }
+                    Line1($"Helpers {G.RobotCount(0)}/{GameManager.MaxRobots[0]}  ·  Hauler {G.RobotCount(1)}/{GameManager.MaxRobots[1]}  ·  Guards {G.RobotCount(2)}/{GameManager.MaxRobots[2]}", tiny);
+                }
+                goto default;
             case "radio":
                 if (LBtn("Open the map (fast travel)", Accent)) Open(Win.Map);
                 break;
@@ -1295,7 +1342,7 @@ public partial class HUD : MonoBehaviour
 
         if (sv.robot && sv.Role != 0)
         {
-            Say(sv, sv.Role == 1 ? "HAULER ONLINE. I will follow you and beam your backpack home every 15 seconds." : "GUARD ONLINE. Patrolling camp. Hostiles in range will be engaged.");
+            Say(sv, sv.Role == 1 ? "HAULER ONLINE. I will follow you. When your backpack is full I will carry the load home, rest, and come back. Keep Spare Parts handy." : "GUARD ONLINE. Patrolling camp. Hostiles in range will be engaged.");
             GUILayout.EndScrollView();
             return;
         }
@@ -1348,11 +1395,16 @@ public partial class HUD : MonoBehaviour
 
     void DrawMap()
     {
-        bool canTravel = G.Built("radio");
-        Line1(canTravel ? "Pick a zone to travel there instantly." : "Rebuild the Radio Mast at camp to unlock fast travel.", small, canTravel ? Cream : Muted);
+        var pos = G.player.transform.position;
+        bool atPoint = TravelTower.AtTravelPoint(pos);
+        Line1(!G.Built("radio") ? "Rebuild the Radio Mast at camp to start the travel network."
+            : atPoint ? "Pick where to go: camp, or any travel tower you've rebuilt."
+            : "Travel works from the Radio Mast at camp or a rebuilt travel tower (one ruin in each zone).", small, atPoint ? Cream : Muted);
         var area = GUILayoutUtility.GetRect(10, 440, GUILayout.ExpandWidth(true));
         Color[] cols = { new Color(0.52f, 0.75f, 0.35f), new Color(0.3f, 0.55f, 0.32f), new Color(0.55f, 0.56f, 0.6f), new Color(0.82f, 0.88f, 0.92f), new Color(0.38f, 0.3f, 0.48f) };
         float mw = 400, zh = 84;
+        float totalH = World.ZoneCount * (zh + 4) - 4;
+        Vector2 MapPt(Vector3 w) => new Vector2(area.x + Mathf.InverseLerp(-World.HalfW, World.HalfW, w.x) * mw, area.y + (1 - Mathf.InverseLerp(0, World.WorldEnd, w.z)) * totalH);
         for (int z = World.ZoneCount - 1; z >= 0; z--)
         {
             var zr = new Rect(area.x, area.y + (World.ZoneCount - 1 - z) * (zh + 4), mw, zh);
@@ -1361,23 +1413,38 @@ public partial class HUD : MonoBehaviour
             bool dark = z == 3 && unlocked;
             Txt(new Rect(zr.x + 14, zr.y + 10, 300, 24), World.ZoneNames[z], h2, unlocked ? (dark ? new Color(0.2f, 0.25f, 0.3f) : Color.white) : Muted, !dark);
             if (!unlocked) Txt(new Rect(zr.x + 14, zr.y + 34, 300, 20), "locked", small, Muted);
-            if (z == 0) Dot(new Vector2(zr.center.x - 30, zr.yMax - 24), 12, new Color(0.85f, 0.68f, 0.42f));
-            if (z == 2 && unlocked) Dot(new Vector2(zr.center.x, zr.y + 20), 7, Models.Crystal);
-            if (z == 4 && unlocked) Dot(new Vector2(zr.center.x, zr.center.y), 10, Models.Crystal);
-            if (Button(new Rect(zr.xMax - 106, zr.yMax - 44, 96, 34), "Travel", Accent, canTravel && unlocked))
+            if (z == 0) Dot(MapPt(World.BaseCenter), 12, new Color(0.85f, 0.68f, 0.42f));
+            if (z == 2 && unlocked) Dot(MapPt(World.CraterCenter), 7, Models.Crystal);
+            if (z == 4 && unlocked) Dot(MapPt(World.HeartCenter), 10, Models.Crystal);
+            var tower = TravelTower.InZone(z);
+            bool hasStop = z == 0 ? G.Built("radio") : tower != null && tower.IsBuilt;
+            if (tower != null && unlocked)
             {
-                G.player.Teleport(World.ZoneEntry(z));
+                var tp = MapPt(tower.transform.position);
+                RR(new Rect(tp.x - 4, tp.y - 10, 8, 16), tower.IsBuilt ? new Color(0.45f, 0.85f, 1f) : new Color(0.4f, 0.4f, 0.4f), 2);
+            }
+            if (z > 0 && unlocked && !hasStop) Txt(new Rect(zr.x + 14, zr.y + 34, 300, 20), tower != null ? "travel tower not rebuilt" : "", small, new Color(1, 1, 1, 0.6f));
+            bool here = World.ZoneAt(pos.z) == z && (z == 0 ? World.InBase(pos, 4f) : tower != null && Vector3.Distance(pos, tower.transform.position) < 8f);
+            if (Button(new Rect(zr.xMax - 106, zr.yMax - 44, 96, 34), z == 0 ? "Go home" : "Travel", Accent, atPoint && unlocked && hasStop && !here))
+            {
+                G.player.Teleport(z == 0 ? G.world.Spot("radio") + new Vector3(0, 0, -2.5f) : tower.Arrive);
+                Sfx.Play(Sfx.Build, 0.4f);
                 win = Win.None;
             }
         }
-        var pp = G.player.transform.position;
-        float fx = Mathf.InverseLerp(-World.HalfW, World.HalfW, pp.x), fz = Mathf.InverseLerp(0, World.WorldEnd, pp.z);
-        var pd = new Vector2(area.x + fx * mw, area.y + (1 - fz) * (World.ZoneCount * (zh + 4) - 4));
+        foreach (var site in ExploreSite.All)
+        {
+            if (!site.Found) continue;
+            var sp = MapPt(site.transform.position);
+            RR(new Rect(sp.x - 5, sp.y - 5, 10, 10), Gold, 2);
+            Txt(new Rect(sp.x + 8, sp.y - 9, 160, 18), site.title, tiny, Color.white, true);
+        }
+        var pd = MapPt(pos);
         Dot(pd, 8, Color.white);
         Dot(pd, 5, Blue);
-        var lg = new Rect(area.x + mw + 20, area.y, area.width - mw - 20, 210);
+        var lg = new Rect(area.x + mw + 20, area.y, area.width - mw - 20, 260);
         RR(lg, Panel2, 12);
-        Txt(new Rect(lg.x + 14, lg.y + 12, lg.width - 20, 190), "<b>Legend</b>\n\n<color=#61aeeb>●</color> you\n<color=#d9ad6b>●</color> your camp\n<color=#b565ff>●</color> the crystal\n\nZones open as you follow the story. Each gate is guarded by a boss.", small);
+        Txt(new Rect(lg.x + 14, lg.y + 12, lg.width - 20, 240), "<b>Legend</b>\n\n<color=#61aeeb>●</color> you\n<color=#d9ad6b>●</color> your camp\n<color=#73d9ff>■</color> travel tower\n<color=#ffd166>■</color> places you've found\n<color=#b565ff>●</color> the crystal\n\nStone, scrap and crystal take a couple of days to grow back - explore further out for more.", small);
     }
 
     void DrawBuild()
@@ -1401,8 +1468,9 @@ public partial class HUD : MonoBehaviour
             Txt(icon, Data.DecorNames[i].Substring(0, 2), new GUIStyle(centerS) { fontSize = 16 }, Color.white, true);
             Txt(new Rect(r.x + 70, r.y + 8, 440, 22), Data.DecorNames[i] + $"  <color=#c9b89e><size=12>{Data.DecorNotes[i]}</size></color>", h2, unlocked ? Cream : Muted);
             if (!unlocked) { Txt(new Rect(r.x + 70, r.y + 38, 400, 20), why, small, Muted); continue; }
-            CostChips(r.x + 70, r.y + 36, c);
-            if (Button(new Rect(r.xMax - 112, r.y + 17, 100, 36), "Build", Accent, inCamp && G.CanAfford(c))) StartPlacing(i);
+            var part = Data.DecorPart(i);
+            CostChips(r.x + 70, r.y + 36, c, part, part != Item.None ? 1 : 0);
+            if (Button(new Rect(r.xMax - 112, r.y + 17, 100, 36), "Build", Accent, inCamp && G.CanAfford(c) && (part == Item.None || G.Has(part)))) StartPlacing(i);
         }
         GUILayout.EndScrollView();
     }

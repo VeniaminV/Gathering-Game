@@ -14,7 +14,7 @@ public enum Item
     Berries, CannedFood, Bandage, Medkit,
     RawMeat, CookedMeat, Stew, CrystalRifle, CrystalCell, CrystalLantern, Tonic,
     Nails, SteelPipe, AxeHead, SwordBlade, Sinew, YewStave, PulleySet, // weapon upgrade parts
-    BerryJuice, BerryPie, MeatSkewer, SawBlade, HuntingKnife, SteelRod, CrystalCore
+    BerryJuice, BerryPie, MeatSkewer, SawBlade, HuntingKnife, SteelRod, CrystalCore, SpareParts
 }
 
 public enum StationType { Workbench, Gunsmith, Workshop, Campfire, Lab }
@@ -177,6 +177,7 @@ public static class Data
             case Item.BerryJuice: return "Berry Juice";
             case Item.BerryPie: return "Berry Pie";
             case Item.MeatSkewer: return "Meat Skewer";
+            case Item.SpareParts: return "Spare Parts";
             case Item.StoneAxe: return "Stone Axe";
             case Item.StonePickaxe: return "Stone Pickaxe";
             case Item.MetalAxe: return "Metal Axe";
@@ -275,6 +276,7 @@ public static class Data
     // building + level needed to unlock each decor (null = always)
     public static readonly string[] DecorNeedsBuilding = { null, null, null, null, null, "workbench", "workbench", "workshop", null, null, null, null };
     public static readonly int[] DecorNeedsLevel = { 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0 };
+    public static Item DecorPart(int type) => type == 7 ? Item.SpareParts : Item.None; // turrets need a spare part
     public static readonly float[] DecorHp = { 80, 60, 40, 40, 40, 180, 90, 120, 50, 50, 80, 30 };          // raiders can break these
     public static readonly float[] DecorRadius = { 1.1f, 1.1f, 0.4f, 0.6f, 0.9f, 1.1f, 0.9f, 0.8f, 1.2f, 1.2f, 0.9f, 0.5f }; // footprint for placing
 
@@ -370,18 +372,18 @@ public static class Data
         new Recipe { name = "Pistol", item = Item.Pistol, cost = C(wood: 5, scrap: 25), station = StationType.Gunsmith, time = 30, single = true, minLevel = 2, desc = "Fast ranged, uses bullets" },
         new Recipe { name = "Trade: Canned Food x2", item = Item.CannedFood, count = 2, cost = C(wood: 5, fiber: 5), station = StationType.Gunsmith },
 
-        new Recipe { name = "Helper Robot", item = Item.None, cost = C(scrap: 30, crystal: 5), station = StationType.Workshop, time = 60,
-            onCraft = () => GameManager.I.AddRobot(0), desc = "Gathers any resource, no bed needed" },
+        new Recipe { name = "Helper Robot", item = Item.None, cost = C(scrap: 30, crystal: 5), needItem = Item.SpareParts, needCount = 2, station = StationType.Workshop, time = 60,
+            onCraft = () => GameManager.I.AddRobot(0), desc = "Gathers any resource, no bed needed (max 3)", show = () => GameManager.I == null || GameManager.I.RobotCount(0) < GameManager.MaxRobots[0] },
         new Recipe { name = "Medkit (Ruvim's recipe)", item = Item.Medkit, cost = C(fiber: 6, scrap: 6), station = StationType.Workshop, time = 8 },
 
         // ---- added in the content update ----
         new Recipe { name = "Cooked Meat", item = Item.CookedMeat, cost = C(wood: 1), needItem = Item.RawMeat, needCount = 1, station = StationType.Campfire, desc = "+35 health" },
         new Recipe { name = "Hearty Stew", item = Item.Stew, cost = C(fiber: 2), needItem = Item.RawMeat, needCount = 2, needItem2 = Item.Berries, needCount2 = 3,
             station = StationType.Campfire, minLevel = 2, time = 6, desc = "+60 health" },
-        new Recipe { name = "Hauler Bot", item = Item.None, cost = C(stone: 10, scrap: 25, crystal: 2), station = StationType.Workshop, time = 45,
-            onCraft = () => GameManager.I.AddRobot(1), desc = "Follows you and beams your backpack home" },
-        new Recipe { name = "Guard Bot", item = Item.None, cost = C(scrap: 40, crystal: 6), station = StationType.Workshop, time = 60, minLevel = 2,
-            onCraft = () => GameManager.I.AddRobot(2), desc = "Patrols camp and shoots raiders" },
+        new Recipe { name = "Hauler Bot", item = Item.None, cost = C(stone: 10, scrap: 25, crystal: 2), needItem = Item.SpareParts, needCount = 2, station = StationType.Workshop, time = 45,
+            onCraft = () => GameManager.I.AddRobot(1), desc = "Follows you, carries full backpacks home (max 1)", show = () => GameManager.I == null || GameManager.I.RobotCount(1) < GameManager.MaxRobots[1] },
+        new Recipe { name = "Guard Bot", item = Item.None, cost = C(scrap: 40, crystal: 6), needItem = Item.SpareParts, needCount = 3, station = StationType.Workshop, time = 60, minLevel = 2,
+            onCraft = () => GameManager.I.AddRobot(2), desc = "Patrols camp and shoots raiders (max 3)", show = () => GameManager.I == null || GameManager.I.RobotCount(2) < GameManager.MaxRobots[2] },
         new Recipe { name = "Crystal Lantern", item = Item.CrystalLantern, cost = C(scrap: 10, crystal: 8), station = StationType.Lab, time = 20, single = true,
             desc = "Calms the crystal. Needed to enter the Hollow" },
         new Recipe { name = "Crystal Rifle", item = Item.CrystalRifle, cost = C(scrap: 30, crystal: 15), station = StationType.Lab, time = 45, single = true,
@@ -424,6 +426,8 @@ public static class Data
             station = StationType.Campfire, desc = "+30 health, +25% damage for 3 min" },
         new Recipe { name = "Berry Pie", item = Item.BerryPie, cost = C(wood: 2, fiber: 2), needItem = Item.Berries, needCount = 6, station = StationType.Campfire, time = 10,
             desc = "+25 health and slowly heals you. Workers love it" },
+        new Recipe { name = "Spare Parts x2", item = Item.SpareParts, count = 2, cost = C(stone: 2, scrap: 10), station = StationType.Workshop, time = 10,
+            desc = "Gears and wires. Fixes the Hauler Bot and turrets, needed for robots" },
         new Recipe { name = "Crystal Core", item = Item.CrystalCore, cost = C(scrap: 10, crystal: 15), station = StationType.Lab, time = 40, single = true,
             desc = "Part for the Crystal Sword", show = () => Has(Item.Bat) && BatTier == 7 && !Has(Item.CrystalCore) },
     };
