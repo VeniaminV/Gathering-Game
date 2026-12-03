@@ -8,6 +8,8 @@ public class DayNight : MonoBehaviour
     public Light sun;
 
     // three-tone ambient: brighter from the sky, darker from the ground, so the sides of things read as shaded
+    float caveF;
+    GameManager G => GameManager.I;
     static readonly Color DaySkyAmb = new Color(0.56f, 0.6f, 0.68f), DayEqAmb = new Color(0.44f, 0.43f, 0.42f), DayGroundAmb = new Color(0.27f, 0.25f, 0.22f);
     static readonly Color NightSkyAmb = new Color(0.17f, 0.2f, 0.36f), NightEqAmb = new Color(0.12f, 0.13f, 0.24f), NightGroundAmb = new Color(0.06f, 0.06f, 0.1f);
     static readonly Color DaySky = new Color(0.58f, 0.8f, 0.95f), NightSky = new Color(0.06f, 0.08f, 0.18f), DuskSky = new Color(0.95f, 0.6f, 0.45f);
@@ -72,6 +74,20 @@ public class DayNight : MonoBehaviour
         RenderSettings.ambientLight = RenderSettings.ambientSkyColor;
         var cam = Camera.main;
         var sky = Color.Lerp(Color.Lerp(NightSky, DaySky, DayFactor), DuskSky, dusk * 0.5f);
+        // underground: almost no sun, very dark ambient, black fog close in. your lamp does the rest
+        bool cave = G != null && G.player != null && World.InCave(G.player.transform.position);
+        caveF = Mathf.MoveTowards(caveF, cave ? 1f : 0f, Time.deltaTime * 3f);
+        if (caveF > 0)
+        {
+            sun.intensity = Mathf.Lerp(sun.intensity, 0.04f, caveF);
+            var dark = new Color(0.07f, 0.065f, 0.08f);
+            RenderSettings.ambientSkyColor = Color.Lerp(RenderSettings.ambientSkyColor, dark, caveF);
+            RenderSettings.ambientEquatorColor = Color.Lerp(RenderSettings.ambientEquatorColor, dark * 0.8f, caveF);
+            RenderSettings.ambientGroundColor = Color.Lerp(RenderSettings.ambientGroundColor, dark * 0.5f, caveF);
+            sky = Color.Lerp(sky, new Color(0.01f, 0.01f, 0.015f), caveF);
+        }
+        RenderSettings.fogStartDistance = Mathf.Lerp(42f, 16f, caveF);
+        RenderSettings.fogEndDistance = Mathf.Lerp(100f, 38f, caveF);
         if (cam != null) cam.backgroundColor = sky;
         RenderSettings.fogColor = sky;
 

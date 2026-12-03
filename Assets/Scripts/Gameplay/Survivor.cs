@@ -290,9 +290,31 @@ public class Survivor : Interactable
         return tf.normalized * Mathf.Min(8f, tf.magnitude * 2.5f);
     }
 
+    // caves are only connected through their doors: head for the door, step through it
+    Vector3 Route(Vector3 to)
+    {
+        Vector3 here = transform.position, dest = here + to;
+        var a = World.AreaAt(here);
+        bool inCave = a != null && a.cave, destCave = World.InCave(dest);
+        if (inCave && (!destCave || World.AreaAt(dest) != a))
+        {
+            if (Vector3.Distance(here, a.inside) < 2f) { transform.position = a.outside; bestDist = float.MaxValue; return Vector3.zero; }
+            return a.inside - here;
+        }
+        if (!inCave && destCave)
+        {
+            var b = World.AreaAt(dest);
+            if (Vector3.Distance(here, b.outside) < 2f) { transform.position = b.inside; bestDist = float.MaxValue; return Vector3.zero; }
+            return b.outside - here;
+        }
+        return to;
+    }
+
     // walking a long way: slide around buildings, and hop forward if stuck for long while nobody's looking
     Vector3 Walk(Vector3 to, float speed)
     {
+        to = Route(to); to.y = 0;
+        if (to.sqrMagnitude < 0.0001f) return Vector3.zero;
         float d = to.magnitude;
         if (d < bestDist - 0.5f) { bestDist = d; progressT = 0; }
         else progressT += Time.deltaTime;

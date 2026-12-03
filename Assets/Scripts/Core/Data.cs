@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 
-public enum Res { Wood, Stone, Scrap, Fiber, Crystal }
+public enum Res { Wood, Stone, Scrap, Fiber, Crystal, Iron, Copper, Coal, Gold }
 
 // append only! saves store these as numbers
 public enum Item
@@ -14,12 +14,13 @@ public enum Item
     Berries, CannedFood, Bandage, Medkit,
     RawMeat, CookedMeat, Stew, CrystalRifle, CrystalCell, CrystalLantern, Tonic,
     Nails, SteelPipe, AxeHead, SwordBlade, Sinew, YewStave, PulleySet, // weapon upgrade parts
-    BerryJuice, BerryPie, MeatSkewer, SawBlade, HuntingKnife, SteelRod, CrystalCore, SpareParts
+    BerryJuice, BerryPie, MeatSkewer, SawBlade, HuntingKnife, SteelRod, CrystalCore, SpareParts,
+    IronBar, CopperWire, GoldIngot, IronAxe, IronPickaxe, MinersLamp
 }
 
-public enum StationType { Workbench, Gunsmith, Workshop, Campfire, Lab }
+public enum StationType { Workbench, Gunsmith, Workshop, Campfire, Lab, Forge }
 
-public enum EnemyKind { Wolf, Boar, Raider, Mutant, MutantBoar, FrostWolf, Crawler, AlphaWolf, RaiderBoss, CrystalBrute, FrostStalker, Heart, RaiderBrute, Bomber, RaiderArcher }
+public enum EnemyKind { Wolf, Boar, Raider, Mutant, MutantBoar, FrostWolf, Crawler, AlphaWolf, RaiderBoss, CrystalBrute, FrostStalker, Heart, RaiderBrute, Bomber, RaiderArcher, CaveBat }
 
 public class Recipe
 {
@@ -63,24 +64,31 @@ public class EnemyInfo
 
 public static class Data
 {
-    public const int ResCount = 5;
-    public static readonly string[] ResNames = { "Wood", "Stone", "Scrap", "Fiber", "Crystal" };
+    public const int ResCount = 9;
+    public const int BasicRes = 5; // wood..crystal; the rest are ores from caves and side areas
+    public static readonly string[] ResNames = { "Wood", "Stone", "Scrap", "Fiber", "Crystal", "Iron Ore", "Copper Ore", "Coal", "Gold Ore" };
     public static readonly Color[] ResColors =
     {
         new Color(0.66f, 0.45f, 0.25f), new Color(0.62f, 0.63f, 0.66f), new Color(0.72f, 0.45f, 0.3f),
-        new Color(0.55f, 0.8f, 0.35f), new Color(0.8f, 0.45f, 1f)
+        new Color(0.55f, 0.8f, 0.35f), new Color(0.8f, 0.45f, 1f),
+        new Color(0.66f, 0.38f, 0.3f), new Color(0.85f, 0.52f, 0.3f), new Color(0.22f, 0.22f, 0.24f), new Color(0.95f, 0.78f, 0.3f)
     };
+    public static bool IsOre(Res r) => (int)r >= BasicRes;
     public static readonly string[] ResTips =
     {
         "Trees everywhere. An axe makes it much faster.",
         "Rocks. A pickaxe speeds it up.",
         "Junk piles, cars and ruins. Rook and Ruvim need lots of it.",
         "Tall grass bushes. Used for bandages, bows and backpacks.",
-        "Grows around the crater. Needs a Metal Pickaxe. It hums when you hold it."
+        "Grows around the crater. Needs a Metal Pickaxe. It hums when you hold it.",
+        "Rusty red veins in caves and rocky side areas. Needs a pickaxe. Smelt it at the Forge.",
+        "Green-orange veins, mostly in the Metro Tunnels and the Rail Yard. Makes wire.",
+        "Black rock in the Old Mine. Fuel for the Forge.",
+        "Shiny veins deep in the Crystal Mine. Needs a Metal Pickaxe."
     };
 
     // units per minute a worker brings in; valuable stuff comes in slower
-    public static readonly float[] WorkerRate = { 2.2f, 1.5f, 1.1f, 2.2f, 0.35f }; // per minute
+    public static readonly float[] WorkerRate = { 2.2f, 1.5f, 1.1f, 2.2f, 0.35f, 0.6f, 0.6f, 0.8f, 0.2f }; // per minute
 
     public static readonly int ItemCount = Enum.GetValues(typeof(Item)).Length;
     public static readonly Item[] Weapons = { Item.None, Item.Bat, Item.Bow, Item.Pistol, Item.CrystalBlade, Item.CrystalRifle };
@@ -178,6 +186,12 @@ public static class Data
             case Item.BerryPie: return "Berry Pie";
             case Item.MeatSkewer: return "Meat Skewer";
             case Item.SpareParts: return "Spare Parts";
+            case Item.IronBar: return "Iron Bar";
+            case Item.CopperWire: return "Copper Wire";
+            case Item.GoldIngot: return "Gold Ingot";
+            case Item.IronAxe: return "Iron Axe";
+            case Item.IronPickaxe: return "Iron Pickaxe";
+            case Item.MinersLamp: return "Miner's Lamp";
             case Item.StoneAxe: return "Stone Axe";
             case Item.StonePickaxe: return "Stone Pickaxe";
             case Item.MetalAxe: return "Metal Axe";
@@ -247,9 +261,10 @@ public static class Data
         return new WeaponInfo { dmg = 6, range = 1.7f, rate = 0.5f };
     }
 
-    public static int[] C(int wood = 0, int stone = 0, int scrap = 0, int fiber = 0, int crystal = 0)
+    // a cost (or amount) per resource. always ResCount long, so loops over every resource are safe
+    public static int[] C(int wood = 0, int stone = 0, int scrap = 0, int fiber = 0, int crystal = 0, int iron = 0, int copper = 0, int coal = 0, int gold = 0)
     {
-        return new[] { wood, stone, scrap, fiber, crystal };
+        return new[] { wood, stone, scrap, fiber, crystal, iron, copper, coal, gold };
     }
 
     public static string CostText(int[] c)
@@ -297,6 +312,8 @@ public static class Data
             upCost = new[] { C(wood: 10, stone: 10, scrap: 30) }, effects = new[] { "Arrows, bullets, trading", "Pistol, ammo crafts give 50% more" } } },
         { "workshop", new BuildingDef { id = "workshop", title = "Workshop", maxLevel = 2, station = StationType.Workshop,
             upCost = new[] { C(wood: 20, stone: 20, scrap: 40, crystal: 5) }, effects = new[] { "Helper and Hauler robots", "Guard Bots and Turrets" } } },
+        { "forge", new BuildingDef { id = "forge", title = "Forge", maxLevel = 2, station = StationType.Forge,
+            upCost = new[] { C(stone: 30, scrap: 20, iron: 10, coal: 10) }, effects = new[] { "Smelts ore into bars, wire and ingots", "Iron tools, Miner's Lamp, smelting 40% faster" } } },
         { "campfire", new BuildingDef { id = "campfire", title = "Campfire", maxLevel = 2, station = StationType.Campfire,
             upCost = new[] { C(wood: 15, stone: 15, scrap: 5) }, effects = new[] { "Cook meat, heals you nearby", "Cooking pot: Hearty Stew" } } },
         { "lab", new BuildingDef { id = "lab", title = "Lab", maxLevel = 1, station = StationType.Lab,
@@ -313,6 +330,7 @@ public static class Data
             case StationType.Workshop: return "workshop";
             case StationType.Campfire: return "campfire";
             case StationType.Lab: return "lab";
+            case StationType.Forge: return "forge";
         }
         return "workbench";
     }
@@ -337,6 +355,7 @@ public static class Data
             case EnemyKind.RaiderBrute: return new EnemyInfo { name = "Raider Brute", desc = "Shows up on raids with a sledgehammer. Goes straight for your buildings and walls." };
             case EnemyKind.Bomber: return new EnemyInfo { name = "Crystal Bomber", desc = "A mutant swollen with unstable crystal. Runs at your stuff and blows up - shoot it from far away." };
             case EnemyKind.RaiderArcher: return new EnemyInfo { name = "Raider Archer", desc = "Keeps its distance and shoots. Close the gap or use cover." };
+            case EnemyKind.CaveBat: return new EnemyInfo { name = "Cave Bat", desc = "Lives in the dark under the hills. Fast and twitchy, but goes down in a couple of hits." };
         }
         return new EnemyInfo { name = k.ToString(), desc = "" };
     }
@@ -430,6 +449,21 @@ public static class Data
             desc = "Gears and wires. Fixes the Hauler Bot and turrets, needed for robots" },
         new Recipe { name = "Crystal Core", item = Item.CrystalCore, cost = C(scrap: 10, crystal: 15), station = StationType.Lab, time = 40, single = true,
             desc = "Part for the Crystal Sword", show = () => Has(Item.Bat) && BatTier == 7 && !Has(Item.CrystalCore) },
+
+        // the Forge (v0.11): smelting ore, iron tools, the Miner's Lamp
+        new Recipe { name = "Iron Bar", item = Item.IronBar, cost = C(iron: 3, coal: 1), station = StationType.Forge, time = 8, desc = "For iron tools and tougher builds" },
+        new Recipe { name = "Copper Wire x2", item = Item.CopperWire, count = 2, cost = C(copper: 2, coal: 1), station = StationType.Forge, time = 6, desc = "For lamps, spare parts and power" },
+        new Recipe { name = "Gold Ingot", item = Item.GoldIngot, cost = C(gold: 3, coal: 1), station = StationType.Forge, time = 12, desc = "Rook pays good money for these" },
+        new Recipe { name = "Iron Axe", item = Item.IronAxe, cost = C(wood: 8), needItem = Item.IronBar, needCount = 3, station = StationType.Forge, minLevel = 2, time = 20, single = true,
+            desc = "Chops faster than anything", show = () => !Has(Item.IronAxe) },
+        new Recipe { name = "Iron Pickaxe", item = Item.IronPickaxe, cost = C(wood: 8), needItem = Item.IronBar, needCount = 3, station = StationType.Forge, minLevel = 2, time = 20, single = true,
+            desc = "Mines faster than anything", show = () => !Has(Item.IronPickaxe) },
+        new Recipe { name = "Miner's Lamp", item = Item.MinersLamp, cost = C(scrap: 4, coal: 2), needItem = Item.CopperWire, needCount = 2, station = StationType.Forge, time = 15, single = true,
+            desc = "Lights up caves much further", show = () => !Has(Item.MinersLamp) },
+        new Recipe { name = "Spare Parts x3", item = Item.SpareParts, count = 3, cost = C(scrap: 6), needItem = Item.CopperWire, needCount = 1, station = StationType.Workshop, time = 10,
+            desc = "Cheaper with copper wire" },
+        new Recipe { name = "Sell a Gold Ingot (+6 gold)", item = Item.None, cost = C(), needItem = Item.GoldIngot, needCount = 1, station = StationType.Gunsmith,
+            desc = "Rook buys gold", onCraft = () => { GameManager.I.S.coins += 6; } },
     };
 
     static bool Has(Item i) => GameManager.I != null && GameManager.I.Has(i);

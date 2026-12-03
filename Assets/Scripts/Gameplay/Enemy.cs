@@ -63,6 +63,8 @@ public class Enemy : MonoBehaviour
                 e.rig = Models.Character(t, Models.Skins[1], Art.Hex("#3A3A3A"), Art.Hex("#2A2A2A"), Art.Hex("#B03030")); break;
             case EnemyKind.Crawler:
                 e.Stats(18, 6, 5.2f, 11, 0.5f); e.rig = Crawler(t); e.radius = 0.45f; break;
+            case EnemyKind.CaveBat:
+                e.Stats(16, 5, 4.4f, 9, 1f); e.rig = Bat(t); e.radius = 0.45f; break;
             case EnemyKind.AlphaWolf:
                 e.Stats(350, 15, 4.6f, 18, 1f); e.rig = Models.Animal(t, Art.Hex("#4A4E55"), Art.Hex("#2A2D33"), false, 0);
                 e.scale = 1.8f; e.radius = 1.1f; break;
@@ -121,6 +123,25 @@ public class Enemy : MonoBehaviour
         var h = Art.Node("Held", hand, Vector3.zero);
         Art.P(PrimitiveType.Cylinder, h, new Vector3(0, 0, 0.4f), new Vector3(0.06f, 0.45f, 0.06f), new Vector3(90, 0, 0), Models.DarkWood);
         Art.P(PrimitiveType.Cube, h, new Vector3(0, 0, 0.85f), new Vector3(0.22f, 0.22f, 0.34f), new Vector3(0, 90, 0), Art.Hex("#5A5F66"));
+    }
+
+    // a small dark bat that flutters about a metre off the ground. the "legs" are its wings
+    static Models.Rig Bat(Transform t)
+    {
+        var rig = new Models.Rig();
+        rig.root = Art.Node("Model", t, Vector3.zero);
+        rig.body = Art.P(PrimitiveType.Sphere, rig.root, new Vector3(0, 1.1f, 0), new Vector3(0.35f, 0.32f, 0.42f), Art.Hex("#3A3038")).transform;
+        Art.P(PrimitiveType.Sphere, rig.root, new Vector3(0, 1.18f, 0.2f), Vector3.one * 0.22f, Art.Hex("#4A3E48"));
+        for (int s = -1; s <= 1; s += 2)
+        {
+            Art.P(PrimitiveType.Cube, rig.root, new Vector3(s * 0.07f, 1.32f, 0.22f), new Vector3(0.05f, 0.1f, 0.05f), Art.Hex("#4A3E48")); // ears
+            Art.P(PrimitiveType.Sphere, rig.root, new Vector3(s * 0.05f, 1.2f, 0.3f), Vector3.one * 0.04f, new Color(1f, 0.85f, 0.4f), false, 2f); // eyes
+        }
+        rig.legL = Art.Node("WingL", rig.root, new Vector3(-0.12f, 1.12f, 0));
+        rig.legR = Art.Node("WingR", rig.root, new Vector3(0.12f, 1.12f, 0));
+        Art.P(PrimitiveType.Cube, rig.legL, new Vector3(-0.3f, 0, 0), new Vector3(0.6f, 0.03f, 0.36f), Art.Hex("#2A2228"));
+        Art.P(PrimitiveType.Cube, rig.legR, new Vector3(0.3f, 0, 0), new Vector3(0.6f, 0.03f, 0.36f), Art.Hex("#2A2228"));
+        return rig;
     }
 
     static Models.Rig Crawler(Transform t)
@@ -363,6 +384,16 @@ public class Enemy : MonoBehaviour
 
     void Animate(bool moving, float dt)
     {
+        if (kind == EnemyKind.CaveBat)
+        {
+            float flap = Mathf.Sin(animT * 22f) * 45f;
+            rig.legL.localEulerAngles = new Vector3(0, 0, flap);
+            rig.legR.localEulerAngles = new Vector3(0, 0, -flap);
+            punch = Mathf.Max(0, punch - dt * 3f);
+            rig.root.localScale = Vector3.one * scale;
+            rig.root.localPosition = new Vector3(0, Mathf.Sin(animT * 3f) * 0.15f - punch * 0.4f, 0);
+            return;
+        }
         float sp = kind == EnemyKind.Crawler ? 26f : 14f;
         float sw = moving ? Mathf.Sin(animT * sp) * 30f : 0f;
         rig.legL.localEulerAngles = new Vector3(sw, 0, 0);
@@ -543,7 +574,7 @@ public class Enemy : MonoBehaviour
         int best = -1, amt = 0;
         for (int tries = 0; tries < 8; tries++)
         {
-            int r = Random.Range(0, Data.ResCount);
+            int r = Random.Range(0, Data.BasicRes);
             if (S.stored[r] <= 0) continue;
             best = r;
             amt = Mathf.Clamp(S.stored[r] / 10, Mathf.Min(3, S.stored[r]), 25);
@@ -821,12 +852,13 @@ public class Spawner : MonoBehaviour
         t -= Time.deltaTime;
         if (t > 0) return;
         t = 3f;
+        TopUpAreas(g);
         int z = g.zones.Current;
         if (z < 0) return;
         if (Enemy.ActiveBoss != null && Enemy.ActiveBoss.zone == z) return; // no extra spawns during a boss fight
         bool night = g.dayNight.IsNight;
         int count = 0;
-        foreach (var e in Enemy.All) if (e.zone == z && !e.raid && !e.boss) count++;
+        foreach (var e in Enemy.All) if (e.zone == z && !e.raid && !e.boss && World.AreaAt(e.transform.position) == null) count++;
         int max = (z == 0 ? 3 : z == 1 ? 5 : 6) + (night ? 3 : 0);
         if (count >= max) return;
 
@@ -846,12 +878,30 @@ public class Spawner : MonoBehaviour
         for (int tries = 0; tries < 10; tries++)
         {
             Vector3 p = World.RandomInZone(z);
+            if (World.AreaAt(p) != null) continue;
             if (World.InsideBuilding(p, 1.5f)) continue; // never pop up inside a house
             if (Vector3.Distance(p, g.player.transform.position) < 15f) continue;
             if (World.InBase(p, 6f)) continue;
             if (z == 4 && Vector3.Distance(p, World.HeartCenter) < 14f) continue;
             Enemy.Spawn(k, p, z, nightOnly);
             return;
+        }
+    }
+
+    // side areas and caves keep their own animals: one comes back every minute or so while you're somewhere else
+    static void TopUpAreas(GameManager g)
+    {
+        var here = World.AreaAt(g.player.transform.position);
+        foreach (var a in World.Areas)
+        {
+            if (a.pop.Count == 0 || a == here || g.S.zonesUnlocked <= a.zone || Time.time < a.refillAt) continue;
+            int n = 0;
+            foreach (var e in Enemy.All) if (!e.raid && a.Contains(e.transform.position)) n++;
+            if (n >= a.pop.Count) continue;
+            a.refillAt = Time.time + 60f;
+            var p = a.Clamp(new Vector3(Random.Range(a.x0, a.x1), 0, Random.Range(a.z0, a.z1)), 3f);
+            p = Obstacles.Resolve(p, 0.8f);
+            Enemy.Spawn(a.pop[n % a.pop.Count], p, a.zone, false);
         }
     }
 }

@@ -553,7 +553,7 @@ namespace UnityEngine
     // IMGUI
     public enum EventType { Repaint, Layout, MouseDown, MouseDrag, MouseUp }
     public class Event { public static Event current; public EventType type; public Vector2 mousePosition; public void Use() { } }
-    public enum TextAnchor { MiddleCenter, UpperLeft, UpperRight, UpperCenter }
+    public enum TextAnchor { MiddleCenter, UpperLeft, UpperRight, UpperCenter, MiddleLeft, MiddleRight, LowerLeft, LowerCenter, LowerRight }
     public enum FontStyle { Normal, Bold, Italic, BoldAndItalic }
     public enum ScaleMode { StretchToFill }
     public class RectOffset { public RectOffset(int l, int r, int t, int b) { } }

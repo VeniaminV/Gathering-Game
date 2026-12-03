@@ -49,13 +49,26 @@ public class Player : MonoBehaviour
         rig = Models.Character(transform, Models.Skins[S.skin % Models.Skins.Length], Models.Shirts[S.shirt % Models.Shirts.Length],
             Models.Pants[S.pants % Models.Pants.Length], Models.Hairs[S.hair % Models.Hairs.Length]);
         handL = Art.Node("HandL", rig.armL, rig.hand.localPosition);
+        if (lamp == null) { lamp = Art.PointLight(transform, new Vector3(0, 2.2f, 0.3f), new Color(1f, 0.85f, 0.6f), 8f, 1.4f); lamp.enabled = false; }
         heldKey = "";
+    }
+
+    Light lamp; // a little light of your own in caves (much bigger with the Miner's Lamp)
+    void UpdateLamp()
+    {
+        bool cave = World.InCave(transform.position);
+        lamp.enabled = cave;
+        if (!cave) return;
+        bool good = G.Has(Item.MinersLamp);
+        lamp.range = good ? 15f : 7.5f;
+        lamp.intensity = good ? 2.2f : 1.3f;
     }
 
     void Update()
     {
         float dt = Time.deltaTime;
         animT += dt;
+        if (lamp != null) UpdateLamp();
         if (dead)
         {
             deadTimer -= dt;
@@ -170,9 +183,9 @@ public class Player : MonoBehaviour
         float tool = 1.2f;
         if (!n.berries)
         {
-            if (n.res == Res.Wood) tool = new[] { 0.7f, 1.25f, 1.75f }[G.AxeTier];
-            else if (n.res == Res.Crystal) tool = 0.8f;
-            else if (n.res != Res.Fiber) tool = new[] { 0.55f, 1.15f, 1.65f }[G.PickTier];
+            if (n.res == Res.Wood) tool = new[] { 0.7f, 1.25f, 1.75f, 2.2f }[G.AxeTier];
+            else if (n.res == Res.Crystal) tool = G.PickTier >= 3 ? 1.1f : 0.8f;
+            else if (n.res != Res.Fiber) tool = new[] { 0.55f, 1.15f, 1.65f, 2.1f }[G.PickTier] * (Data.IsOre(n.res) ? 0.75f : 1f); // ore is tougher than stone
             else tool = 1.0f;
         }
         return tool * (1f + 0.04f * (G.Level(n.res) - 1)) * (G.S.buffGather > 0 ? 1.3f : 1f);
@@ -185,6 +198,8 @@ public class Player : MonoBehaviour
         Vector3 d = focusNode.transform.position - transform.position; d.y = 0;
         if (d.sqrMagnitude > 0.01f) aimDir = d.normalized;
         if (focusNode.res == Res.Crystal && G.PickTier < 2) { G.hud.ToastOnce("You need a Metal Pickaxe to mine crystal"); return; }
+        if (focusNode.res == Res.Gold && G.PickTier < 2) { G.hud.ToastOnce("You need a Metal Pickaxe to mine gold"); return; }
+        if (Data.IsOre(focusNode.res) && G.PickTier < 1) { G.hud.ToastOnce("You need a pickaxe to mine ore"); return; }
 
         gatherTimer -= dt * GatherSpeed(focusNode);
         if (gatherTimer > 0) return;

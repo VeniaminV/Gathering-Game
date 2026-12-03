@@ -6,7 +6,7 @@ using UnityEngine;
 public class GameManager : MonoBehaviour
 {
     public static GameManager I;
-    public const string Version = "0.10 (Dec 2 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
+    public const string Version = "0.11 (Dec 3 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
 
     public SaveData S;
     public Player player;
@@ -277,8 +277,8 @@ public class GameManager : MonoBehaviour
     }
 
     public bool Unlocked(Recipe r) => StationLevel(r.station) >= r.minLevel;
-    public int AxeTier => Has(Item.MetalAxe) ? 2 : Has(Item.StoneAxe) ? 1 : 0;
-    public int PickTier => Has(Item.MetalPickaxe) ? 2 : Has(Item.StonePickaxe) ? 1 : 0;
+    public int AxeTier => Has(Item.IronAxe) ? 3 : Has(Item.MetalAxe) ? 2 : Has(Item.StoneAxe) ? 1 : 0;
+    public int PickTier => Has(Item.IronPickaxe) ? 3 : Has(Item.MetalPickaxe) ? 2 : Has(Item.StonePickaxe) ? 1 : 0;
 
     // crafting ----------------------------------------------------------
     public CraftJob JobAt(StationType st)

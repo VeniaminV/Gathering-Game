@@ -8,7 +8,18 @@ public partial class HUD : MonoBehaviour
     public enum Win { None, Inventory, Craft, Survivor, Note, Map, Build, Shop, Pause, Customize, Offline, Building, Journal, Tasks, Settings, Dev }
     public Win win;
 
-    public bool Modal => win != Win.None || (G.ads != null && G.ads.Showing);
+    // a quick fade to black and back, with something happening in the dark (going into a cave)
+    float fadeA; int fadeDir; System.Action fadeMid;
+    public void FadeThrough(System.Action mid) { fadeMid = mid; fadeDir = 1; }
+    void UpdateFade()
+    {
+        if (fadeDir == 0) return;
+        fadeA = Mathf.Clamp01(fadeA + fadeDir * Time.unscaledDeltaTime / 0.3f);
+        if (fadeDir == 1 && fadeA >= 1f) { var m = fadeMid; fadeMid = null; m?.Invoke(); G.cam.Snap(); fadeDir = -1; }
+        else if (fadeDir == -1 && fadeA <= 0f) fadeDir = 0;
+    }
+
+    public bool Modal => win != Win.None || (G.ads != null && G.ads.Showing) || fadeDir != 0;
     public Survivor TalkingTo => win == Win.Survivor ? survivor : null;
 
     GameManager G => GameManager.I;
@@ -81,6 +92,7 @@ public partial class HUD : MonoBehaviour
     void Update()
     {
         playTime += Time.unscaledDeltaTime;
+        UpdateFade();
         hurt = Mathf.Max(0, hurt - Time.deltaTime * 2.5f);
         if (GameInput.Down(KeyCode.F1))
         {
@@ -317,6 +329,7 @@ public partial class HUD : MonoBehaviour
         if (win != Win.None) DrawWindow();
         if (G.ads.Showing) DrawAd();
         DrawCrosshair();
+        if (fadeA > 0) RR(new Rect(0, 0, VW, VH), new Color(0, 0, 0, fadeA), 0);
     }
 
     // mouse crosshair while playing (the normal arrow comes back in menus)
@@ -592,9 +605,10 @@ public partial class HUD : MonoBehaviour
         bool touch = GameInput.UsingTouch;
 
         // status card (top-left)
-        int rows = 0;
-        for (int i = 0; i < Data.ResCount; i++) if (S.discovered[i]) rows++;
-        float ch = 96 + Mathf.Max(1, rows) * 26 + 8;
+        int rows = 0, ores = 0;
+        for (int i = 0; i < Data.ResCount; i++) if (S.discovered[i]) { if (i < Data.BasicRes) rows++; else ores++; }
+        int oreRows = (ores + 1) / 2;
+        float ch = 96 + Mathf.Max(1, rows) * 26 + (oreRows > 0 ? oreRows * 22 + 8 : 0) + 8;
         var card = new Rect(12, 12, 268, ch);
         Card(card);
         var av = new Vector2(card.x + 30, card.y + 30);
@@ -615,7 +629,7 @@ public partial class HUD : MonoBehaviour
         RR(new Rect(card.x + 14, card.y + 86, card.width - 28, 1), Line, 0);
         float y = card.y + 94;
         if (rows == 0) Txt(new Rect(card.x + 18, y + 4, 240, 20), "Nothing found yet - go explore!", small, Muted);
-        for (int i = 0; i < Data.ResCount; i++)
+        for (int i = 0; i < Data.BasicRes; i++)
         {
             if (!S.discovered[i]) continue;
             ResIcon(new Vector2(card.x + 26, y + 11), 8, i);
@@ -623,6 +637,23 @@ public partial class HUD : MonoBehaviour
             Txt(new Rect(card.x + 120, y + 2, 60, 20), $"<b>{S.carried[i]}</b>", new GUIStyle(body) { alignment = TextAnchor.UpperRight });
             Txt(new Rect(card.x + 186, y + 4, 70, 20), $"camp {S.stored[i]}", small, Muted);
             y += 26;
+        }
+        // ores: a compact two-column grid
+        if (ores > 0)
+        {
+            RR(new Rect(card.x + 14, y + 2, card.width - 28, 1), Line, 0);
+            y += 8;
+            int col = 0;
+            for (int i = Data.BasicRes; i < Data.ResCount; i++)
+            {
+                if (!S.discovered[i]) continue;
+                float ox = card.x + 14 + col * 124;
+                ResIcon(new Vector2(ox + 10, y + 10), 6.5f, i);
+                Txt(new Rect(ox + 22, y + 2, 70, 18), Data.ResNames[i].Replace(" Ore", ""), small, Cream);
+                Txt(new Rect(ox + 58, y + 2, 60, 18), $"<b>{S.carried[i]}</b> <color=#a89a86>/ {S.stored[i]}</color>", new GUIStyle(small) { alignment = TextAnchor.UpperRight });
+                if (++col == 2) { col = 0; y += 22; }
+            }
+            if (col == 1) y += 22;
         }
         // active food buffs
         float bxp = card.x, byp = card.yMax + 6;
@@ -821,7 +852,7 @@ public partial class HUD : MonoBehaviour
         var inner = new Rect(r.x + 6, r.y + 6, size - 12, size - 12);
         Color[] ground = { new Color(0.48f, 0.68f, 0.33f), new Color(0.3f, 0.52f, 0.28f), new Color(0.5f, 0.5f, 0.48f), new Color(0.82f, 0.88f, 0.92f), new Color(0.35f, 0.3f, 0.42f) };
         var pp = G.player.transform.position;
-        RR(inner, ground[World.ZoneAt(pp.z)], 13);
+        RR(inner, World.InCave(pp) ? new Color(0.13f, 0.12f, 0.14f) : ground[World.ZoneAt(pp.z)], 13);
         float k = inner.width / (range * 2);
         Func<Vector3, Vector2> map = w => new Vector2(inner.center.x + (w.x - pp.x) * k, inner.center.y - (w.z - pp.z) * k);
         bool In(Vector2 v) => v.x > inner.x + 3 && v.x < inner.xMax - 3 && v.y > inner.y + 3 && v.y < inner.yMax - 3;
@@ -1459,6 +1490,26 @@ public partial class HUD : MonoBehaviour
                 win = Win.None;
             }
         }
+        // side areas show as tabs on the edge of their zone, caves as a dark mark at the entrance
+        foreach (var ar in World.Areas)
+        {
+            if (G.S.zonesUnlocked <= ar.zone) continue;
+            bool east = ar.x0 >= 0;
+            var a0 = MapPt(new Vector3(0, 0, ar.z1)); var a1 = MapPt(new Vector3(0, 0, ar.z0));
+            if (!ar.cave)
+            {
+                var tab = new Rect(east ? area.x + mw - 16 : area.x + 4, a0.y + 2, 12, a1.y - a0.y - 4);
+                RR(tab, new Color(0.95f, 0.9f, 0.7f, 0.55f), 4);
+                Txt(new Rect(east ? tab.x - 150 : tab.xMax + 4, tab.center.y - 9, 146, 18), ar.name, new GUIStyle(tiny) { alignment = east ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft }, Color.white, true);
+            }
+            else
+            {
+                var cp = MapPt(ar.outside);
+                bool seen = G.HasFlag("cave_" + ar.id);
+                RR(new Rect(cp.x - 7, cp.y - 6, 14, 12), new Color(0.12f, 0.1f, 0.1f), 6);
+                Txt(new Rect(east ? cp.x - 160 : cp.x + 10, cp.y - 9, 150, 18), seen ? ar.name : "a cave?", new GUIStyle(tiny) { alignment = east ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft }, Color.white, true);
+            }
+        }
         foreach (var site in ExploreSite.All)
         {
             if (!site.Found) continue;
@@ -1466,12 +1517,14 @@ public partial class HUD : MonoBehaviour
             RR(new Rect(sp.x - 5, sp.y - 5, 10, 10), Gold, 2);
             Txt(new Rect(sp.x + 8, sp.y - 9, 160, 18), site.title, tiny, Color.white, true);
         }
-        var pd = MapPt(pos);
+        var inArea = World.AreaAt(pos);
+        var pd = MapPt(inArea != null && inArea.cave ? inArea.outside : pos);
+        pd.x = Mathf.Clamp(pd.x, area.x + 6, area.x + mw - 6);
         Dot(pd, 8, Color.white);
         Dot(pd, 5, Blue);
         var lg = new Rect(area.x + mw + 20, area.y, area.width - mw - 20, 260);
         RR(lg, Panel2, 12);
-        Txt(new Rect(lg.x + 14, lg.y + 12, lg.width - 20, 240), "<b>Legend</b>\n\n<color=#61aeeb>●</color> you\n<color=#d9ad6b>●</color> your camp\n<color=#73d9ff>■</color> travel tower\n<color=#ffd166>■</color> places you've found\n<color=#b565ff>●</color> the crystal\n\nStone, scrap and crystal take a couple of days to grow back - explore further out for more.", small);
+        Txt(new Rect(lg.x + 14, lg.y + 12, lg.width - 20, 240), "<b>Legend</b>\n\n<color=#61aeeb>●</color> you\n<color=#d9ad6b>●</color> your camp\n<color=#73d9ff>■</color> travel tower\n<color=#ffd166>■</color> places you've found\n<color=#b565ff>●</color> the crystal\n<color=#888888>■</color> side areas and caves\n\nStone, scrap and crystal take a couple of days to grow back - explore further out for more.", small);
     }
 
     void DrawBuild()

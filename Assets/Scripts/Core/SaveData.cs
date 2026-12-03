@@ -25,6 +25,7 @@ public class SaveData
     public List<string> flags = new List<string>();
     public List<SurvivorSave> survivors = new List<SurvivorSave>();
     public List<DecorSave> decor = new List<DecorSave>();
+    public int layout; // camp layout version the decor was placed in (1 = v0.11 districts)
     public List<CraftJob> jobs = new List<CraftJob>();
     public int coins = 50;
     public bool adFree;

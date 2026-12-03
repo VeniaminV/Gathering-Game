@@ -2,13 +2,13 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // builds the 5 zones: Overgrown Suburb -> Whispering Forest -> City Ruins -> Frozen Research Station -> Crystal Hollow
-public class World : MonoBehaviour
+public partial class World : MonoBehaviour
 {
     public static readonly string[] ZoneNames = { "Overgrown Suburb", "Whispering Forest", "City Ruins", "Frozen Research Station", "Crystal Hollow" };
     public const int ZoneCount = 5;
     public const float ZoneLen = 70f, HalfW = 32f;
     public static readonly Vector3 BaseCenter = new Vector3(0, 0, 14);
-    public const float BaseRadius = 16f;
+    public const float BaseRadius = 18f;
     public static readonly Vector3 CraterCenter = new Vector3(0, 0, 192);
     public static readonly Vector3 HeartCenter = new Vector3(0, 0, 332);
     public static readonly Vector3 RangerCabin = new Vector3(-21.6f, 0, 108);
@@ -37,8 +37,10 @@ public class World : MonoBehaviour
 
     public static Vector3 ClampToZone(Vector3 p, int z)
     {
+        var area = AreaAt(p);
+        if (area != null && area.zone == z) return area.Clamp(p); // side areas and caves keep their own bounds
         p.x = Mathf.Clamp(p.x, -HalfW + 1, HalfW - 1);
-        p.z = Mathf.Clamp(p.z, z * ZoneLen + 2, (z + 1) * ZoneLen - 2);
+        p.z = Mathf.Clamp(p.z, z == 0 ? -4.5f : z * ZoneLen + 2, (z + 1) * ZoneLen - 2); // camp reaches a little south of z=0
         return p;
     }
 
@@ -63,6 +65,7 @@ public class World : MonoBehaviour
         BuildGround();
         BuildBase();
         Reserve();
+        ReserveOpenings(); // v0.11: the ways into side areas and caves
         BuildSuburb();
         BuildForest();
         BuildCity();
@@ -86,7 +89,23 @@ public class World : MonoBehaviour
         rng = new System.Random(4242);
         BuildSites();
         BuildTowers();
+        BuildAreas(); // side areas, caves, edge walls and scenery (own seed, last)
 
+        // the camp was laid out again in v0.11: anything you'd placed where a building or path now sits comes back to you in full
+        if (G.S.layout < 1)
+        {
+            var refund = new int[Data.ResCount];
+            foreach (var d in G.S.decor.ToArray())
+            {
+                if (CanPlaceDecor(new Vector3(d.x, 0, d.z))) continue;
+                var c = Data.DecorCosts[d.type];
+                for (int i = 0; i < c.Length; i++) refund[i] += c[i];
+                G.S.decor.Remove(d);
+            }
+            for (int i = 0; i < refund.Length; i++) if (refund[i] > 0) G.AddStored((Res)i, refund[i]);
+            if (System.Array.Exists(refund, v => v > 0)) G.Toast("Camp got reorganised! Some of your decor was packed up: " + Data.CostText(refund));
+            G.S.layout = 1;
+        }
         foreach (var d in G.S.decor) SpawnDecor(d, false);
         for (int i = 1; i <= G.S.robots; i++) SpawnRobot("robot" + i);
         foreach (var id in levelVis.Keys) RefreshBuilding(id);
@@ -141,15 +160,13 @@ public class World : MonoBehaviour
         Color[] g = { Art.Hex("#7AB04F"), Art.Hex("#5A9646"), Art.Hex("#9A9D90") }; // a touch deeper than before, less glare
         for (int i = 0; i < 3; i++)
         {
-            var gr = Art.P(PrimitiveType.Cube, Root, new Vector3(0, -0.5f, i * ZoneLen + ZoneLen / 2), new Vector3(HalfW * 2 + 50, 1, ZoneLen), g[i], true);
+            var gr = Art.P(PrimitiveType.Cube, Root, new Vector3(0, -0.5f, i * ZoneLen + ZoneLen / 2), new Vector3(HalfW * 2 + 140, 1, ZoneLen), g[i], true);
             gr.name = "Ground " + ZoneNames[i];
         }
-        Art.P(PrimitiveType.Cube, Root, new Vector3(0, -0.5f, -15), new Vector3(HalfW * 2 + 50, 1, 30), g[0]);
+        Art.P(PrimitiveType.Cube, Root, new Vector3(0, -0.5f, -15), new Vector3(HalfW * 2 + 140, 1, 30), g[0]);
 
         float len = WorldEnd + 2;
-        Wall(new Vector3(-HalfW - 0.5f, 2, len / 2 - 1), new Vector3(1, 4, len));
-        Wall(new Vector3(HalfW + 0.5f, 2, len / 2 - 1), new Vector3(1, 4, len));
-        Wall(new Vector3(0, 2, -1), new Vector3(HalfW * 2, 4, 1));
+        Wall(new Vector3(0, 2, -6), new Vector3(HalfW * 2, 4, 1)); // behind camp (the camp reaches a little past z=0)
         Wall(new Vector3(0, 2, WorldEnd + 1), new Vector3(HalfW * 2, 4, 1));
 
         // roads
@@ -166,20 +183,18 @@ public class World : MonoBehaviour
             int zone = ZoneAt(Mathf.Clamp(z, 0, 209));
             for (int side = -1; side <= 1; side += 2)
             {
-                var t = Art.Node("Border", Root, new Vector3(side * (HalfW + 3 + R(0, 4)), 0, z + R(-2, 2)));
-                t.localScale = Vector3.one * R(1.1f, 1.6f);
-                if (zone == 1) Models.PineTree(t, false);
-                else if (zone == 2) Models.Building(Root, t.position + new Vector3(side * 4, 0, 0), new Vector3(6, R(8, 16), 5), 0);
-                else Models.RoundTree(t, false);
+                // the old one-tree border lived here; EdgeScenery replaces it. Same random draws so the rest of the world is unchanged.
+                R(0, 4); R(-2, 2); R(1.1f, 1.6f);
+                if (zone == 2) R(8, 16);
             }
         }
     }
 
     void BuildNorthGround()
     {
-        Art.P(PrimitiveType.Cube, Root, new Vector3(0, -0.5f, 3 * ZoneLen + ZoneLen / 2), new Vector3(HalfW * 2 + 50, 1, ZoneLen), Models.Snow, true).name = "Ground Frozen";
-        Art.P(PrimitiveType.Cube, Root, new Vector3(0, -0.5f, 4 * ZoneLen + ZoneLen / 2), new Vector3(HalfW * 2 + 50, 1, ZoneLen), Art.Hex("#5A5068"), true).name = "Ground Hollow";
-        Art.P(PrimitiveType.Cube, Root, new Vector3(0, -0.5f, WorldEnd + 15), new Vector3(HalfW * 2 + 50, 1, 30), Art.Hex("#5A5068"));
+        Art.P(PrimitiveType.Cube, Root, new Vector3(0, -0.5f, 3 * ZoneLen + ZoneLen / 2), new Vector3(HalfW * 2 + 140, 1, ZoneLen), Models.Snow, true).name = "Ground Frozen";
+        Art.P(PrimitiveType.Cube, Root, new Vector3(0, -0.5f, 4 * ZoneLen + ZoneLen / 2), new Vector3(HalfW * 2 + 140, 1, ZoneLen), Art.Hex("#5A5068"), true).name = "Ground Hollow";
+        Art.P(PrimitiveType.Cube, Root, new Vector3(0, -0.5f, WorldEnd + 15), new Vector3(HalfW * 2 + 140, 1, 30), Art.Hex("#5A5068"));
         Art.P(PrimitiveType.Cube, Root, new Vector3(0, 0.01f, 245), new Vector3(4, 0.02f, 70), Art.Hex("#B9CAD6"));
         Art.P(PrimitiveType.Cube, Root, new Vector3(0, 0.01f, 315), new Vector3(3, 0.02f, 70), Art.Hex("#3E3550"));
         // glowing crystal veins in the hollow ground
@@ -193,10 +208,7 @@ public class World : MonoBehaviour
             int zone = ZoneAt(z);
             for (int side = -1; side <= 1; side += 2)
             {
-                var t = Art.Node("Border", Root, new Vector3(side * (HalfW + 3 + R(0, 4)), 0, z + R(-2, 2)));
-                t.localScale = Vector3.one * R(1.1f, 1.7f);
-                if (zone == 3) Models.SnowPine(t, false);
-                else Models.Spire(t, false, false);
+                R(0, 4); R(-2, 2); R(1.1f, 1.7f); // (old border, see above)
             }
         }
     }
@@ -311,12 +323,6 @@ public class World : MonoBehaviour
         float[][] patches = { new[] { -6.5f, -3f, 2.6f }, new[] { 5.5f, 5f, 2.2f }, new[] { -4f, 6.5f, 1.8f }, new[] { 7f, -4.5f, 2f }, new[] { -8f, 3f, 1.6f }, new[] { 1.5f, -8f, 2.4f } };
         foreach (var pt in patches)
             Art.P(PrimitiveType.Cylinder, Root, BaseCenter + new Vector3(pt[0], 0.0255f, pt[1]), new Vector3(pt[2], 0.051f, pt[2] * 0.75f), pt[0] > 0 ? Art.Hex("#A58556") : Art.Hex("#8E7048"));
-        // a few flat stones
-        for (int i = 0; i < 9; i++)
-        {
-            float a = i * 40f * Mathf.Deg2Rad;
-            Art.P(PrimitiveType.Cylinder, Root, BaseCenter + new Vector3(Mathf.Sin(a) * (6.2f + (i % 3) * 1.1f), 0.06f, Mathf.Cos(a) * (6.2f + (i % 3) * 1.1f)), new Vector3(0.5f, 0.03f, 0.38f), Art.Hex("#8C8A84"));
-        }
         // one continuous fence: a 16-sided ring, with openings where the road crosses (north and south)
         const int sides = 16;
         float fr = BaseRadius + 0.5f;
@@ -331,8 +337,33 @@ public class World : MonoBehaviour
             if (gapAfter) Models.GatePost(Root, Corner(k + 1));
         }
 
-        // stash (upgradable)
-        var st = Art.Node("Stash", Root, new Vector3(0, 0, 9));
+        // camp layout (v0.11): a plaza round the fire, a crafting row to the west, homes to the east,
+        // tech to the north, storage and farm plots to the south, paths between them.
+        Color path = Art.Hex("#B39566"), pathEdge = Art.Hex("#8E7550");
+        void Path(float x, float z, float w, float l)
+        {
+            // above every layer of the camp ground (the highest patch tops out at ~0.077)
+            Art.P(PrimitiveType.Cube, Root, new Vector3(x, 0.08f, z), new Vector3(w + 0.3f, 0.016f, l + 0.3f), pathEdge);
+            Art.P(PrimitiveType.Cube, Root, new Vector3(x, 0.086f, z), new Vector3(w, 0.016f, l), path);
+        }
+        float fz0 = BaseCenter.z - BaseRadius - 0.5f, fz1 = BaseCenter.z + BaseRadius + 0.5f, pl = 4.6f; // fence, plaza edge
+        Path(0, (fz0 + BaseCenter.z - pl) / 2, 3.2f, BaseCenter.z - pl - fz0); // the road through camp, south half
+        Path(0, (fz1 + BaseCenter.z + pl) / 2, 3.2f, fz1 - BaseCenter.z - pl); // and north half
+        Path(-8.2f, 15f, 2.2f, 21f);                         // west street (crafting row)
+        Path(8.2f, 15f, 2.2f, 21f);                          // east street (homes)
+        Path(0, 24.6f, 18.6f, 2.2f);                         // north path (tech)
+        Path(0, 4.4f, 18.6f, 2.2f);                          // south path (storage, farm)
+        Path(-6.4f, BaseCenter.z, 3.6f, 2f);                 // plaza spokes
+        Path(6.4f, BaseCenter.z, 3.6f, 2f);
+        // flat stones ringing the plaza
+        for (int i = 0; i < 14; i++)
+        {
+            float a = i * (360f / 14) * Mathf.Deg2Rad;
+            Art.P(PrimitiveType.Cylinder, Root, BaseCenter + new Vector3(Mathf.Sin(a) * 4.9f, 0.1f, Mathf.Cos(a) * 4.9f), new Vector3(0.55f, 0.012f, 0.42f), Art.Hex("#8C8A84"));
+        }
+
+        // stash (upgradable): south-east, storage corner
+        var st = Art.Node("Stash", Root, new Vector3(5.2f, 0, 2f));
         Models.Crate(st, Art.Hex("#C08A4E"));
         st.gameObject.AddComponent<Stash>().range = 2.8f;
         spots["stash"] = st.position;
@@ -346,13 +377,26 @@ public class World : MonoBehaviour
         Art.P(PrimitiveType.Cube, s3, new Vector3(-1.7f, 1.25f, 0.6f), new Vector3(0.12f, 2.5f, 0.12f), Models.DarkWood);
         Art.P(PrimitiveType.Cube, s3, new Vector3(1.7f, 1.25f, 0.6f), new Vector3(0.12f, 2.5f, 0.12f), Models.DarkWood);
         levelVis["stash"] = new[] { s2, s3 };
+        Models.Barrel(Root, new Vector3(8.6f, 0, 1.6f), Art.Hex("#4F7CAC"));
+        Models.Barrel(Root, new Vector3(9.4f, 0, 2.6f), Art.Hex("#B5533C"));
+        var sc = Art.Node("Crates", Root, new Vector3(8.9f, 0, 4.6f));
+        Models.Crate(sc, Art.Hex("#B08050"));
+        var sc2 = Art.Node("Crate2", sc, new Vector3(0.15f, 0.86f, 0.05f));
+        sc2.localEulerAngles = new Vector3(0, 20, 0);
+        sc2.localScale = Vector3.one * 0.75f;
+        Models.Crate(sc2, Art.Hex("#C8955D"));
+        Models.WoodPile(Root, new Vector3(2.8f, 0, 1.2f), 0);
 
-        var tent = Art.Node("TentSpot", Root, new Vector3(7, 0, 5));
-        tent.localEulerAngles = new Vector3(0, -38, 0); // door faces the campfire
+        // farm plots: south-west (tilled rows, ready for planting)
+        for (int i = 0; i < 3; i++) FarmPlot(new Vector3(-9.6f + i * 3.4f, 0, 1.6f));
+
+        // tent between the two houses
+        var tent = Art.Node("TentSpot", Root, new Vector3(12.2f, 0, 15.2f));
+        tent.localEulerAngles = new Vector3(0, -90, 0); // door faces the plaza
         Models.Tent(tent);
         spots["tent"] = tent.position;
 
-        // main campfire = cooking station
+        // main campfire = cooking station, with seats
         var fire = Art.Node("Fire", Root, BaseCenter);
         var cf = fire.gameObject.AddComponent<Campfire>();
         cf.fireLight = Models.Campfire(fire, Vector3.zero);
@@ -363,52 +407,64 @@ public class World : MonoBehaviour
         var pot = Art.Node("lv2", fire, Vector3.zero);
         Models.CookingPot(pot);
         levelVis["campfire"] = new[] { pot, null };
+        Models.Log(Root, BaseCenter + new Vector3(0, 0, 3f), 0, 2.2f);
+        Models.Log(Root, BaseCenter + new Vector3(-3f, 0, 0), 90, 2.2f);
+        Models.Log(Root, BaseCenter + new Vector3(2.2f, 0, -2.2f), 45, 1.8f);
 
-        // lived-in clutter
-        Models.Barrel(Root, new Vector3(-2.4f, 0, 8.2f), Art.Hex("#4F7CAC"));
-        Models.Barrel(Root, new Vector3(-3.2f, 0, 7.4f), Art.Hex("#B5533C"));
-        Models.WoodPile(Root, new Vector3(3.6f, 0, 16.2f), 20);
-        Models.Log(Root, new Vector3(0, 0, 17.3f), 0, 2.2f);
-        Models.Log(Root, new Vector3(-3.3f, 0, 14), 90, 2.2f);
-        Models.Stump(Root, new Vector3(6.5f, 0, 24.5f));
-        Models.Stump(Root, new Vector3(-14.5f, 0, 14.5f));
-        Models.Flowers(Root, new Vector3(5.5f, 0, 12.5f), 0);
-        Models.Flowers(Root, new Vector3(-5, 0, 10.5f), 1);
-        Models.Flowers(Root, new Vector3(1.5f, 0, 22), 2);
-        Models.Flowers(Root, new Vector3(12, 0, 14.5f), 3);
-        Models.Flowers(Root, new Vector3(-7.5f, 0, 25.5f), 1);
-        Models.Signpost(Root, new Vector3(3f, 0, 0.5f), 0);
-        var sc = Art.Node("Crates", Root, new Vector3(-8.8f, 0, 17.8f));
-        Models.Crate(sc, Art.Hex("#B08050"));
-        var sc2 = Art.Node("Crate2", sc, new Vector3(0.15f, 0.86f, 0.05f));
-        sc2.localEulerAngles = new Vector3(0, 20, 0);
-        sc2.localScale = Vector3.one * 0.75f;
-        Models.Crate(sc2, Art.Hex("#C8955D"));
+        // a little greenery
+        Models.Flowers(Root, new Vector3(-3.2f, 0, 21.5f), 0);
+        Models.Flowers(Root, new Vector3(3.4f, 0, 21.2f), 1);
+        Models.Flowers(Root, new Vector3(-3.6f, 0, 7.2f), 2);
+        Models.Flowers(Root, new Vector3(13.6f, 0, 26f), 3);
+        Models.Stump(Root, new Vector3(-14.5f, 0, 27.5f));
+        Models.Stump(Root, new Vector3(14.8f, 0, 4.5f));
+        Models.Signpost(Root, new Vector3(2.6f, 0, -2.6f), 0);
 
-        DayNight.NightLights.Add(Art.PointLight(Models.LampPost(Root, new Vector3(-3.5f, 0, 4)), new Vector3(0, 2.6f, 0), Art.Hex("#FFE0A0"), 10, 2));
-        DayNight.NightLights.Add(Art.PointLight(Models.LampPost(Root, new Vector3(3.5f, 0, 24)), new Vector3(0, 2.6f, 0), Art.Hex("#FFE0A0"), 10, 2));
+        // street lamps
+        foreach (var lp in new[] { new Vector3(-6.6f, 0, 9.5f), new Vector3(-6.6f, 0, 21f), new Vector3(6.6f, 0, 9.5f), new Vector3(6.6f, 0, 21f), new Vector3(-1.6f, 0, 27.4f), new Vector3(-2.4f, 0, 3f) })
+            DayNight.NightLights.Add(Art.PointLight(Models.LampPost(Root, lp), new Vector3(0, 2.6f, 0), Art.Hex("#FFE0A0"), 10, 2));
 
-        Ruin("workbench", "Workbench", new Vector3(-6, 0, 16), 0, Data.C(wood: 10, stone: 5), 2.4f, 1.4f,
-            t => Models.Workbench(t), true, StationType.Workbench, null, null, null, null,
-            t => Models.WorkbenchLv2(t), t => Models.WorkbenchLv3(t));
-        Ruin("house1", "House", new Vector3(9, 0, 19), -30, Data.C(wood: 20, stone: 12, scrap: 4), 4.2f, 3.6f,
-            t => Houses.CampHouse(t, Art.Hex("#C0504D"), "camp_house1"), false, StationType.Workbench, null, null, null,
-            () => G.Toast("Room for 2 more survivors!"), t => { Models.Porch(t); Houses.Cot(t); }, null);
-        Ruin("house2", "House", new Vector3(11.5f, 0, 9), -80, Data.C(wood: 25, stone: 15, scrap: 8), 4.2f, 3.6f,
-            t => Houses.CampHouse(t, Art.Hex("#4F81BD"), "camp_house2"), false, StationType.Workbench, null, () => G.Built("house1"), "Rebuild the first house first",
-            () => G.Toast("Room for 2 more survivors!"), t => { Models.Porch(t); Houses.Cot(t); }, null);
-        Ruin("gunsmith", "Gunsmith Stand", new Vector3(-11, 0, 8), 115, Data.C(wood: 15, stone: 5, scrap: 10), 3f, 1.8f,
-            t => Models.Stall(t, Art.Hex("#B03A2E"), 0), true, StationType.Gunsmith, "rook", null, null, null,
-            t => Models.TargetBoard(t, new Vector3(-2f, 0, 0.4f)), null);
-        Ruin("workshop", "Workshop", new Vector3(-10, 0, 21), 135, Data.C(wood: 20, stone: 10, scrap: 20), 3f, 1.8f,
+        // west row: crafting (fronts face the street)
+        Ruin("workshop", "Workshop", new Vector3(-11.2f, 0, 23.6f), 90, Data.C(wood: 20, stone: 10, scrap: 20), 3f, 1.8f,
             t => Models.Stall(t, Art.Hex("#2E86C1"), 1), true, StationType.Workshop, "ada", null, null, null,
             t => Models.Antenna(t, new Vector3(1.6f, 0, -0.4f)), null);
-        Ruin("radio", "Radio Mast", new Vector3(3, 0, 26), 0, Data.C(wood: 10, stone: 5, scrap: 15), 0, 0,
+        Ruin("workbench", "Workbench", new Vector3(-11.2f, 0, 18.2f), 90, Data.C(wood: 10, stone: 5), 2.4f, 1.4f,
+            t => Models.Workbench(t), true, StationType.Workbench, null, null, null, null,
+            t => Models.WorkbenchLv2(t), t => Models.WorkbenchLv3(t));
+        Ruin("forge", "Forge", new Vector3(-11.4f, 0, 12.4f), 90, Data.C(stone: 25, scrap: 10, iron: 6, coal: 4), 3.4f, 2.4f,
+            t => Models.Forge(t), true, StationType.Forge, null, () => G.S.discovered[(int)Res.Iron],
+            "Find some iron ore first (try the Old Mine, west of camp)", () => G.Toast("The Forge is lit! Smelt ore into bars, wire and ingots."), null, null);
+        Ruin("gunsmith", "Gunsmith Stand", new Vector3(-11.2f, 0, 6.6f), 90, Data.C(wood: 15, stone: 5, scrap: 10), 3f, 1.8f,
+            t => Models.Stall(t, Art.Hex("#B03A2E"), 0), true, StationType.Gunsmith, "rook", null, null, null,
+            t => Models.TargetBoard(t, new Vector3(-2f, 0, 0.4f)), null);
+        // east row: homes
+        Ruin("house1", "House", new Vector3(11.8f, 0, 21.4f), -90, Data.C(wood: 20, stone: 12, scrap: 4), 4.2f, 3.6f,
+            t => Houses.CampHouse(t, Art.Hex("#C0504D"), "camp_house1"), false, StationType.Workbench, null, null, null,
+            () => G.Toast("Room for 2 more survivors!"), t => { Models.Porch(t); Houses.Cot(t); }, null);
+        Ruin("house2", "House", new Vector3(11.8f, 0, 8.8f), -90, Data.C(wood: 25, stone: 15, scrap: 8), 4.2f, 3.6f,
+            t => Houses.CampHouse(t, Art.Hex("#4F81BD"), "camp_house2"), false, StationType.Workbench, null, () => G.Built("house1"), "Rebuild the first house first",
+            () => G.Toast("Room for 2 more survivors!"), t => { Models.Porch(t); Houses.Cot(t); }, null);
+        // north row: tech
+        Ruin("radio", "Radio Mast", new Vector3(5.8f, 0, 28.4f), 180, Data.C(wood: 10, stone: 5, scrap: 15), 0, 0,
             null, false, StationType.Workbench, null, () => G.S.zonesUnlocked >= 2, "Explore further first",
-            () => G.Toast("Map unlocked! Press M (or the Map button) to fast travel."), null, null);
-        Ruin("lab", "Lab", new Vector3(-3.5f, 0, 26.5f), 0, Data.C(wood: 25, stone: 25, scrap: 30, crystal: 10), 3.6f, 3.6f,
+            () => G.Toast("Radio Mast up! Rebuild travel towers out in the zones to travel between them and camp."), null, null);
+        Ruin("lab", "Lab", new Vector3(-5.8f, 0, 28f), 180, Data.C(wood: 25, stone: 25, scrap: 30, crystal: 10), 3.6f, 3.6f,
             t => Models.Lab(t), true, StationType.Lab, "ilse", () => SurvivorById("ilse") != null && SurvivorById("ilse").Recruited,
             "Find someone who understands the crystal", null, null, null);
+    }
+
+    // a tilled patch with furrows (farming comes later; for now they're ready and waiting)
+    void FarmPlot(Vector3 p)
+    {
+        var t = Art.Node("Farm plot", Root, p);
+        Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.06f, 0), new Vector3(2.8f, 0.1f, 2.2f), Art.Hex("#5E4630"));
+        for (int i = 0; i < 4; i++) Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.13f, -0.8f + i * 0.53f), new Vector3(2.5f, 0.06f, 0.22f), Art.Hex("#6E5238"));
+        for (int s = -1; s <= 1; s += 2)
+        {
+            Art.P(PrimitiveType.Cube, t, new Vector3(s * 1.45f, 0.12f, 0), new Vector3(0.1f, 0.22f, 2.3f), Models.Wood);
+            Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.12f, s * 1.15f), new Vector3(3f, 0.22f, 0.1f), Models.Wood);
+        }
+        Mark(p, 1.8f);
     }
 
     void Ruin(string id, string title, Vector3 pos, float rot, int[] cost, float w, float d,
@@ -484,6 +540,7 @@ public class World : MonoBehaviour
         // Maple Street: walk-in houses you can search (one diary page in each of the first six)
         Scatter(0, 7, 5f, p => { Houses.SuburbHouse(Root, p, FaceRoad(p), rng.Next(0, 4), h, walls[h % 4], roofs[h % 3]); h++; }, 30, 1.5f);
         mapleHouses = h;
+        HoldSiteLot(0);
         Models.Car(Root, new Vector3(12, 0, 46), 35, Art.Hex("#4F7CAC"));
         Scatter(0, 4, 2f, p => Models.Car(Root, p, R(0, 360), new[] { Art.Hex("#C0504D"), Art.Hex("#E0B040"), Art.Hex("#8AAA60") }[rng.Next(0, 3)]), 30);
 
@@ -537,6 +594,7 @@ public class World : MonoBehaviour
         Plot("store", 2, 5.4f, 146);
         Plot("pharmacy", 2, 5.4f, 146);
         Scatter(2, 9, 4.5f, p => Models.Building(Root, p, new Vector3(R(5, 8), R(6, 14), R(5, 8)), rng.Next(0, 4) * 90, true), 146);
+        HoldSiteLot(2);
         Scatter(2, 8, 2f, p => Models.Car(Root, p, R(0, 360), new[] { Art.Hex("#7A7A7A"), Art.Hex("#A05A3A"), Art.Hex("#3A5A7A") }[rng.Next(0, 3)]), 146);
         Scatter(2, 10, 1.2f, p => Models.Rubble(Root, p, rng), 146);
         for (int i = 0; i < 16; i++) Node(2, Res.Scrap, 6, 0.9f, t => Models.ScrapPile(t));
@@ -642,6 +700,7 @@ public class World : MonoBehaviour
 
     void BuildSites()
     {
+        foreach (var lot in siteLots) placed.Remove(lot);
         for (int z = 0; z < SiteIds.Length; z++)
         {
             float clear = Clearing(z, out var c);
@@ -788,7 +847,12 @@ public class World : MonoBehaviour
     {
         for (int z = 1; z < ZoneCount; z++)
         {
-            if (!TryPlace(z, 2.6f, out var p, true, z * ZoneLen + 6f, 1f) && !TryPlace(z, 2.2f, out p, true, -1, 1f)) { Debug.LogWarning("No room for tower " + z); continue; }
+            if (!TryPlace(z, 2.6f, out var p, true, z * ZoneLen + 6f, 1f) && !TryPlace(z, 2.2f, out p, true, -1, 1f))
+            {
+                // crowded zone: take the most open spot there is
+                if (Clearing(z, out p) < 2.2f) { Debug.LogWarning("No room for tower " + z); continue; }
+                Mark(p, 2.2f);
+            }
             var t = Art.Node("Travel tower " + z, Root, p);
             t.rotation = Quaternion.Euler(0, p.x > 0 ? -90 : 90, 0); // face the road
             var ruin = Models.RadioMast(t, false);
@@ -809,7 +873,7 @@ public class World : MonoBehaviour
             for (float z = zone * ZoneLen + 6; z <= (zone + 1) * ZoneLen - 6; z += 1f)
             {
                 var p = new Vector3(x, 0, z);
-                if (Mathf.Abs(x) < 9f || InBase(p, 10f)) continue;
+                if (Mathf.Abs(x) < 9f || InBase(p, 8f)) continue;
                 float clear = Mathf.Min(HalfW - Mathf.Abs(x), Mathf.Min(z - zone * ZoneLen, (zone + 1) * ZoneLen - z)) - 1f;
                 foreach (var q in placed)
                 {
@@ -821,15 +885,15 @@ public class World : MonoBehaviour
         return bestClear;
     }
 
-    void NodeAt(int zone, Res res, int amount, float r, Vector3 p, System.Func<Transform, Transform> model)
+    void NodeAt(int zone, Res res, int amount, float r, Vector3 p, System.Func<Transform, Transform> model, bool berries = false, float scale = -1f)
     {
-        var go = new GameObject(res + " node");
+        var go = new GameObject((berries ? "Berries" : res.ToString()) + " node");
         go.transform.SetParent(Root);
         go.transform.position = p;
         go.transform.rotation = Quaternion.Euler(0, R(0, 360), 0);
         var vis = model(go.transform);
-        vis.localScale = Vector3.one * R(1.15f, 1.35f); // site deposits are bigger
-        go.AddComponent<ResourceNode>().Init(res, amount, zone, vis, r, false);
+        vis.localScale = Vector3.one * (scale > 0 ? scale * R(0.92f, 1.08f) : R(1.15f, 1.35f)); // site deposits are bigger
+        go.AddComponent<ResourceNode>().Init(res, amount, zone, vis, r, berries);
     }
 
     // a sign post plus a few props so each site reads as a place (all within ~3.5m)

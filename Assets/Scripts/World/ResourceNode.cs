@@ -21,7 +21,7 @@ public class ResourceNode : MonoBehaviour
 
     // stone, scrap and crystal are deposits: once mined out they take in-game days to come back (saved),
     // so you have to go further out. trees, fiber and berries just grow back after a while.
-    public int Days => berries ? 0 : res == Res.Crystal ? 4 : res == Res.Stone || res == Res.Scrap ? 2 : 0;
+    public int Days => berries ? 0 : res == Res.Gold ? 5 : res == Res.Crystal ? 4 : res == Res.Iron || res == Res.Copper ? 3 : res == Res.Stone || res == Res.Scrap || res == Res.Coal ? 2 : 0;
     public string Key => $"{res}_{Mathf.RoundToInt(transform.position.x * 2)}_{Mathf.RoundToInt(transform.position.z * 2)}";
     GameManager G => GameManager.I;
 
@@ -89,6 +89,7 @@ public class ResourceNode : MonoBehaviour
         foreach (var n in All)
         {
             if (n.res != r || n.berries || !n.Active || n.zone > maxZone) continue;
+            if (World.InCave(n.transform.position)) continue; // workers don't go caving
             float d = (n.transform.position - p).sqrMagnitude;
             if (d < bd) { bd = d; best = n; }
         }

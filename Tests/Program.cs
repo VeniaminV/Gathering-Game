@@ -370,7 +370,7 @@ public static class Program
         G.SetFlag("intro"); G.SetFlag("customized");
         for (int c = 1; c <= 5; c++) G.SetFlag("chapter_" + c); // story scenes are tested on their own below
         typeof(GameManager).GetField("newGame", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(G, false);
-        Console.WriteLine($"world: {ExploreSite.All.Count} sites ({string.Join(", ", ExploreSite.All.Select(x => x.id + " " + x.room.ToString("0.0")))}), {TravelTower.All.Count} towers, {GameObject.Everything.Count} objects, {WalkIn.All.Count} walk-ins, {Obstacles.Count} wall boxes, {Fader.All.Count} faders, {ResourceNode.All.Count} nodes");
+        Console.WriteLine($"world: {ExploreSite.All.Count} sites ({string.Join(", ", ExploreSite.All.Select(x => x.id + " " + x.room.ToString("0.0")))}), {TravelTower.All.Count} towers, {GameObject.Everything.Count} objects, {WalkIn.All.Count} walk-ins ({string.Join(" ", WalkIn.All.Select(w => w.id))}), {Obstacles.Count} wall boxes, {Fader.All.Count} faders, {ResourceNode.All.Count} nodes");
 
         // layout checks
         var pages = new List<int>();
@@ -1029,6 +1029,121 @@ public static class Program
         G.S.time = 0.85f; // night
         Frames(600);
 
+        {
+            Console.WriteLine("\n-- ores / forge / caves / side areas / camp layout --");
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            DevTools.God = true;
+            G.S.time = 0.3f;
+            Check(World.Areas.Count(a => !a.cave) == 4 && World.Areas.Count(a => a.cave) == 3, $"4 side areas and 3 caves ({string.Join(", ", World.Areas.Select(a => a.id))})");
+            foreach (var r in new[] { Res.Iron, Res.Copper, Res.Coal, Res.Gold })
+                Check(ResourceNode.All.Any(n => n.res == r && World.InCave(n.transform.position)), $"{Data.ResNames[(int)r]} can be mined in a cave");
+            Check(!ResourceNode.All.Any(n => Data.IsOre(n.res) && !World.InCave(n.transform.position) && World.AreaAt(n.transform.position) == null && n.zone == 0), "no ore lying around on the main road at the start");
+            foreach (var a in World.Areas.Where(a => !a.cave))
+            {
+                int nodes = ResourceNode.All.Count(n => a.Contains(n.transform.position));
+                Check(nodes >= 6, $"{a.name} has things to gather ({nodes})");
+            }
+
+            // walls: a gap into each side area, closed everywhere else along the edge
+            var walls = GameObject.Everything.Where(g => g.name == "InvisibleWall" && g.GetComponent<BoxCollider>() != null).ToList();
+            bool WallAt(Vector3 p) => walls.Any(w =>
+            {
+                var c = w.transform.position; var sz = w.GetComponent<BoxCollider>().size;
+                return Mathf.Abs(p.x - c.x) <= sz.x / 2 + 0.05f && Mathf.Abs(p.z - c.z) <= sz.z / 2 + 0.05f;
+            });
+            foreach (var a in World.Areas.Where(a => !a.cave))
+            {
+                float side = a.x0 >= 0 ? 1 : -1, x = side * (World.HalfW + 0.5f);
+                int open = 0;
+                for (float z = a.z0 + 1; z < a.z1 - 1; z += 0.5f) if (!WallAt(new Vector3(x, 0, z))) open++;
+                Check(open >= 6, $"there's a way into the {a.name} ({open / 2f:0.#}m gap)");
+            }
+            int leaks = 0;
+            for (float z = 2; z < World.WorldEnd - 2; z += 1f)
+                foreach (float x in new[] { -World.HalfW - 0.5f, World.HalfW + 0.5f })
+                    if (!WallAt(new Vector3(x, 0, z)) && World.AreaAt(new Vector3(x + Mathf.Sign(x) * 1.5f, 0, z)) == null) leaks++;
+            Check(leaks == 0, $"the edge of the map is closed where there's no side area ({leaks} holes)");
+            Check(GameObject.Everything.Count(g => g.name == "Ground " + "Old Orchard") == 1, "side areas have ground to walk on");
+
+            // caves: in through the door, dark, lamp, out again
+            var mine = World.Areas.First(a => a.id == "oldmine");
+            var doors = GameObject.Everything.Select(g => g.GetComponent<CaveDoor>()).Where(d => d != null && d.area == mine).ToList();
+            var inDoor = doors.FirstOrDefault(d => d.enter); var outDoor = doors.FirstOrDefault(d => !d.enter);
+            Check(inDoor != null && outDoor != null, "the Old Mine has a way in and a way out");
+            mine.refillAt = 0; // the earlier tests cleared every enemy and it's been under a minute: let the cave fill up again
+            G.player.Teleport(mine.outside); Frames(60 * 4);
+            inDoor.Interact(G.player);
+            Check(G.Blocked, "going in fades to black (and you can't move meanwhile)");
+            Frames(60);
+            Check(World.InCave(G.player.transform.position) && World.AreaAt(G.player.transform.position) == mine, "you end up inside the mine");
+            Check(!G.Blocked, "and can move again once the fade is done");
+            Check(G.HasFlag("cave_oldmine"), "first visit is remembered");
+            Frames(90);
+            var sun = GameObject.Everything.Select(g => g.GetComponent<Light>()).First(l => l != null && l.type == LightType.Directional);
+            Check(sun.intensity < 0.1f, $"it's dark in there (sun {sun.intensity:0.00})");
+            var lamp = G.player.GetComponentsInChildren<Light>(true).FirstOrDefault(l => l.type == LightType.Point);
+            Check(lamp != null && lamp.enabled && lamp.range < 9, "you carry a little light of your own");
+            G.S.items[(int)Item.MinersLamp] = 1; Frames(2);
+            Check(lamp.range >= 14, "a Miner's Lamp lights much further");
+            G.S.items[(int)Item.MinersLamp] = 0;
+            var bats = Enemy.All.Where(e => e.kind == EnemyKind.CaveBat && mine.Contains(e.transform.position)).ToList();
+            Check(bats.Count > 0 && mine.pop.Contains(EnemyKind.CaveBat), $"cave bats live in the mine, and come back while you're away ({bats.Count})");
+            var bat = bats.FirstOrDefault();
+            if (bat != null)
+            {
+                bat.transform.position = G.player.transform.position + new Vector3(2, 0, 0);
+                for (int i = 0; i < 120 && bat.hp > 0; i++) { bat.Damage(4, true, false); Frames(2); }
+                Check(bat.hp <= 0, "and go down quickly");
+            }
+            // mining ore needs a pickaxe, gold a metal one
+            var iron = ResourceNode.All.First(n => n.res == Res.Iron && mine.Contains(n.transform.position) && n.Active);
+            var ironCarried0 = G.S.carried[(int)Res.Iron];
+            while (iron.Active) iron.Hit();
+            Check(G.S.carried[(int)Res.Iron] > ironCarried0 || G.S.stored[(int)Res.Iron] > 0, "iron ore comes out of iron rocks");
+            Check(iron.Days == 3, "an iron vein takes a few nights to come back");
+            Frames(60 * 125); G.S.nights += 3; Frames(2);
+            Check(iron.Active, "and does come back");
+            outDoor.Interact(G.player); Frames(60);
+            Check(!World.InCave(G.player.transform.position) && Vector3.Distance(G.player.transform.position, mine.outside) < 2f, "leaving puts you back at the entrance");
+            Frames(90);
+            Check(sun.intensity > 0.3f, "and it's daylight again outside");
+            // workers don't go caving
+            Check(ResourceNode.Nearest(World.BaseCenter, Res.Iron, 4) == null || !World.InCave(ResourceNode.Nearest(World.BaseCenter, Res.Iron, 4).transform.position), "workers never get sent into caves");
+
+            // the forge: needs iron found first, smelts, makes tools and the lamp
+            var forgeRuin = Interactable.All.OfType<RuinBuilding>().First(b => b.id == "forge");
+            bool d0 = G.S.discovered[(int)Res.Iron];
+            G.S.discovered[(int)Res.Iron] = false;
+            Check(!forgeRuin.canBuild(), "the Forge waits until you've found iron");
+            G.S.discovered[(int)Res.Iron] = d0 || true;
+            Check(forgeRuin.canBuild(), "find iron and you can build it");
+            DevTools.Level("forge", 2); DevTools.AddRes(200);
+            int Rec(string n) => Data.Recipes.FindIndex(x => x.name == n);
+            void Make(string n) { G.Craft(Rec(n)); foreach (var j in G.S.jobs) j.endTicks = 0; Frames(2); }
+            Make("Iron Bar"); Make("Iron Bar"); Make("Iron Bar");
+            Check(G.S.items[(int)Item.IronBar] >= 3, "the Forge smelts iron ore into bars");
+            Make("Iron Pickaxe");
+            Check(G.Has(Item.IronPickaxe) && G.PickTier == 3, "iron bars make an Iron Pickaxe (best pick)");
+            Make("Copper Wire x2"); Make("Copper Wire x2");
+            Make("Miner's Lamp");
+            Check(G.Has(Item.MinersLamp), "copper wire + coal make a Miner's Lamp");
+            Make("Gold Ingot");
+            int gold0 = G.S.coins;
+            DevTools.Build("gunsmith");
+            Make("Sell a Gold Ingot (+6 gold)");
+            Check(G.S.coins == gold0 + 6, "gold ingots sell at the Gunsmith");
+            Check(Data.Recipes.FindLastIndex(x => x.name == "Hauler Bot") < Rec("Iron Bar"), "new recipes were added at the end (old saves keep their crafting jobs)");
+
+            // camp layout: nothing overlaps, everything sits inside the fence, paths don't block
+            var stationIds = new[] { "workshop", "workbench", "forge", "gunsmith", "house1", "house2", "lab", "radio", "stash", "tent", "campfire" };
+            var pts = stationIds.Select(id => (id, p: G.world.Spot(id))).ToList();
+            Check(pts.All(x => World.InBase(x.p, -1f)), "every camp building sits inside the fence");
+            var close = pts.SelectMany((a, i) => pts.Skip(i + 1).Where(b => Vector3.Distance(a.p, b.p) < 4.5f).Select(b => a.id + "/" + b.id)).ToList();
+            Check(close.Count == 0, "camp buildings have room between them " + string.Join(" ", close));
+            Check(Obstacles.Blocked(World.BaseCenter, World.BaseCenter + new Vector3(0, 0, 15)) == false && Obstacles.Blocked(World.BaseCenter, World.BaseCenter + new Vector3(0, 0, -15)) == false, "the road through camp is clear");
+            Check(G.world.CanPlaceDecor(new Vector3(-3f, 0, 18f)), "there's still open ground for your own decor");
+        }
+
         // snapshots for the 3D preview (real generated world, fade state from the simulation)
         foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
         G.S.time = 0.4f;
@@ -1084,6 +1199,15 @@ public static class Program
             if (!tw1.IsBuilt) { G.S.built.Add(tw1.Id); tw1.Refresh(); }
             G.player.Teleport(tw1.Arrive); Frames(5);
             DumpNear(G.world.Root, G.player.transform, tw1.transform.position, 10f, System.IO.Path.Combine(dumpDir, "w_tower.json"));
+            foreach (var (aid, nm) in new[] { ("oldmine", "w_cave"), ("orchard", "w_side"), ("crystalmine", "w_cave2"), ("railyard", "w_side2") })
+            {
+                var ar = World.Areas.First(x => x.id == aid);
+                var c = ar.Center;
+                G.player.Teleport(ar.cave ? ar.inside : c); Frames(5);
+                DumpNear(G.world.Root, G.player.transform, ar.cave ? ar.inside + new Vector3(0, 0, 8) : c, 26f, System.IO.Path.Combine(dumpDir, nm + ".json"));
+            }
+            G.player.Teleport(new Vector3(0, 0, 60)); Frames(5);
+            DumpNear(G.world.Root, G.player.transform, new Vector3(0, 0, 60), 70f, System.IO.Path.Combine(dumpDir, "w_edge.json"));
         }
 
         if (dumpDir != null) RecordUi(G, dumpDir);

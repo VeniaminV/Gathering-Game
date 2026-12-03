@@ -141,7 +141,7 @@ public static class Models
     public static GameObject Held(Transform hand, Item item, bool axe, bool pick, int tier)
     {
         var root = Art.Node("Held", hand, Vector3.zero);
-        Color head = tier >= 2 ? Art.Hex("#C9D1D9") : Stone;
+        Color head = tier >= 3 ? Art.Hex("#5D6670") : tier >= 2 ? Art.Hex("#C9D1D9") : Stone;
         if (axe || pick)
         {
             Art.P(Cyl, root, new Vector3(0, 0, 0.3f), new Vector3(0.06f, 0.35f, 0.06f), new Vector3(90, 0, 0), Wood);
@@ -440,6 +440,43 @@ public static class Models
         Art.P(Sphere, v, new Vector3(0, 0.4f, 0), new Vector3(1.6f, 1.0f, 1.3f), Stone, true);
         Art.P(Sphere, v, new Vector3(0.6f, 0.25f, 0.4f), new Vector3(0.7f, 0.5f, 0.6f), Art.Hex("#868A90"));
         Art.P(Cube, v, new Vector3(-0.2f, 0.75f, 0.1f), new Vector3(0.5f, 0.3f, 0.4f), new Vector3(10, 30, 15), Art.Hex("#A8ABB0"));
+        return v;
+    }
+
+    // a rock with chunks of ore sticking out (iron: rusty red, copper: orange + green, coal: black, gold: shiny)
+    public static Transform OreRock(Transform p, Res r)
+    {
+        var v = Art.Node("vis", p, Vector3.zero);
+        Color rock = r == Res.Coal ? Art.Hex("#4A4A4E") : Art.Hex("#7E7A76");
+        Art.P(Sphere, v, new Vector3(0, 0.4f, 0), new Vector3(1.5f, 0.95f, 1.25f), rock, true);
+        Art.P(Sphere, v, new Vector3(-0.55f, 0.25f, 0.3f), new Vector3(0.7f, 0.5f, 0.6f), r == Res.Coal ? Art.Hex("#3A3A3E") : Art.Hex("#6E6A66"));
+        Color ore = Data.ResColors[(int)r], ore2 = r == Res.Copper ? Art.Hex("#4FA88A") : r == Res.Coal ? Art.Hex("#141416") : r == Res.Gold ? Art.Hex("#FFE58A") : Art.Hex("#8A4A35");
+        float glow = r == Res.Gold ? 0.8f : 0f;
+        Vector3[] at = { new Vector3(0.35f, 0.7f, 0.2f), new Vector3(-0.2f, 0.82f, -0.15f), new Vector3(0.55f, 0.45f, -0.35f), new Vector3(-0.45f, 0.55f, 0.45f), new Vector3(0.1f, 0.5f, 0.6f) };
+        for (int i = 0; i < at.Length; i++)
+            Art.P(Cube, v, at[i], Vector3.one * (0.22f + (i % 2) * 0.08f), new Vector3(i * 37, i * 53, i * 21), i % 3 == 2 ? ore2 : ore, false, glow);
+        return v;
+    }
+
+    // the Forge: stone furnace with a chimney and a glowing mouth, an anvil, a coal pile
+    public static Transform Forge(Transform t)
+    {
+        var v = Art.Node("Forge", t, Vector3.zero);
+        Color stone = Art.Hex("#8E8A84"), dark = Art.Hex("#5E5A55");
+        Art.P(Cube, v, new Vector3(-0.6f, 0.75f, 0.2f), new Vector3(1.6f, 1.5f, 1.4f), stone, true);
+        Art.P(Cube, v, new Vector3(-0.6f, 1.55f, 0.2f), new Vector3(1.7f, 0.12f, 1.5f), dark);
+        Art.P(Cube, v, new Vector3(-0.9f, 2.4f, 0.5f), new Vector3(0.5f, 1.7f, 0.5f), dark, true);
+        Art.P(Cube, v, new Vector3(-0.6f, 0.55f, -0.51f), new Vector3(0.8f, 0.6f, 0.04f), Art.Hex("#FF8A3D"), false, 2.5f);
+        Art.P(Cube, v, new Vector3(-0.6f, 0.9f, -0.52f), new Vector3(0.95f, 0.12f, 0.06f), dark);
+        // anvil on a stump
+        Art.P(Cyl, v, new Vector3(1f, 0.3f, -0.1f), new Vector3(0.5f, 0.3f, 0.5f), DarkWood, true);
+        Art.P(Cube, v, new Vector3(1f, 0.68f, -0.1f), new Vector3(0.7f, 0.16f, 0.3f), Art.Hex("#3E4248"));
+        Art.P(Cube, v, new Vector3(1.38f, 0.7f, -0.1f), new Vector3(0.14f, 0.1f, 0.18f), Art.Hex("#3E4248"));
+        Art.P(Cube, v, new Vector3(1f, 0.56f, -0.1f), new Vector3(0.36f, 0.14f, 0.22f), Art.Hex("#3E4248"));
+        // coal pile + bucket
+        for (int i = 0; i < 6; i++) Art.P(Cube, v, new Vector3(0.4f + (i % 3) * 0.22f, 0.1f + (i / 3) * 0.12f, 0.9f + (i % 2) * 0.1f), Vector3.one * 0.2f, new Vector3(i * 30, i * 50, 0), Art.Hex("#222226"));
+        Art.P(Cyl, v, new Vector3(1.4f, 0.22f, 0.8f), new Vector3(0.3f, 0.22f, 0.3f), Art.Hex("#6B6F75"));
+        Art.PointLight(v, new Vector3(-0.6f, 0.7f, -0.9f), new Color(1f, 0.55f, 0.25f), 5f, 1.4f);
         return v;
     }
 
