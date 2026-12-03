@@ -331,3 +331,76 @@ public class Turret : MonoBehaviour
         Sfx.Play(Sfx.Shoot, 0.25f);
     }
 }
+
+// the coal generator: walk up and feed it coal to keep the camp powered
+public class GeneratorBox : Interactable
+{
+    public override string Prompt => G.S.genFuel > 0 ? $"Generator: {Mathf.CeilToInt(G.S.genFuel / 60f)} min of power (add 3 Coal)" : "Generator is out of fuel (add 3 Coal)";
+    public override void Interact(Player p) { G.FuelGenerator(); }
+}
+
+// an electric fence segment: while the camp has power it zaps enemies that come close
+public class ElectricFence : MonoBehaviour
+{
+    float t;
+    void Update()
+    {
+        var g = GameManager.I;
+        if (g == null || g.Blocked) return;
+        t -= Time.deltaTime;
+        if (t > 0) return;
+        t = 0.5f;
+        if (!g.Powered) return;
+        foreach (var e in Enemy.All.ToArray())
+        {
+            var d = e.transform.position - transform.position; d.y = 0;
+            if (d.magnitude > 1.6f + e.radius) continue;
+            e.Damage(6f * g.DefenseMult, false, true);
+            Fx.Burst(e.transform.position + Vector3.up, new Color(0.6f, 0.85f, 1f), 6, 3f);
+        }
+    }
+}
+
+// a place to fish: stand still with a rod for a few seconds
+public class FishingSpot : Interactable
+{
+    float timer, cooldown;
+    Vector3 standAt;
+    bool fishing;
+    Transform bobber;
+
+    public override string Prompt => fishing ? "Fishing... (stay still)" : cooldown > 0 ? "The fish are hiding for a moment" : G.Has(Item.FishingRod) ? "Fish here" : "Fish here (needs a Fishing Rod)";
+
+    public override void Interact(Player p)
+    {
+        if (fishing || cooldown > 0) return;
+        if (!G.Has(Item.FishingRod)) { G.Toast("Craft a Fishing Rod at the Workbench first"); return; }
+        fishing = true;
+        timer = UnityEngine.Random.Range(3f, 6f);
+        standAt = p.transform.position;
+        bobber = Art.P(PrimitiveType.Sphere, transform, Vector3.up * 0.15f, Vector3.one * 0.16f, Art.Hex("#E8432F")).transform;
+        Sfx.Play(Sfx.Swing, 0.4f);
+    }
+
+    void Update()
+    {
+        if (cooldown > 0) cooldown -= Time.deltaTime;
+        if (!fishing || G.Blocked) return;
+        var p = G.player;
+        if (bobber != null) bobber.localPosition = new Vector3(0, 0.12f + Mathf.Sin(Time.time * 6f) * 0.04f, 0);
+        if ((p.transform.position - standAt).magnitude > 0.8f) { Stop(); G.Toast("You moved - the fish got away"); return; }
+        timer -= Time.deltaTime;
+        if (timer > 0) return;
+        Stop();
+        cooldown = 8f;
+        float r = UnityEngine.Random.value;
+        if (r < 0.1f) { G.AddCarried(Res.Scrap, 2, false); G.Toast("Caught... an old boot full of scrap. +2 Scrap"); }
+        else if (r < 0.3f) { G.S.items[(int)Item.BigFish]++; G.Toast("A Big Fish!"); }
+        else { G.S.items[(int)Item.Fish]++; G.Toast("Caught a Fish!"); }
+        G.S.AddStat("fish");
+        Sfx.Play(Sfx.Quest, 0.5f);
+        Fx.Burst(transform.position + Vector3.up * 0.3f, new Color(0.6f, 0.8f, 1f), 10, 2.5f);
+    }
+
+    void Stop() { fishing = false; if (bobber != null) Destroy(bobber.gameObject); bobber = null; }
+}

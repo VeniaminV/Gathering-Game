@@ -6,7 +6,7 @@ using UnityEngine;
 public class GameManager : MonoBehaviour
 {
     public static GameManager I;
-    public const string Version = "0.13 (Dec 3 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
+    public const string Version = "0.14 (Dec 3 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
 
     public SaveData S;
     public Player player;
@@ -117,6 +117,7 @@ public class GameManager : MonoBehaviour
     void Update()
     {
         UpdateJobs();
+        if (S.genFuel > 0 && HasDecor(Data.Generator)) S.genFuel = Mathf.Max(0, S.genFuel - Time.deltaTime);
         saveTimer += Time.unscaledDeltaTime;
         if (saveTimer > 20f) { saveTimer = 0; Save(); }
     }
@@ -316,7 +317,24 @@ public class GameManager : MonoBehaviour
     public float CraftTime(Recipe r)
     {
         if (r.time <= 0) return 0;
-        return r.station == StationType.Workbench && StationLevel(StationType.Workbench) >= 3 ? r.time * 0.7f : r.time;
+        float t = r.station == StationType.Workbench && StationLevel(StationType.Workbench) >= 3 ? r.time * 0.7f : r.time;
+        if (Powered && (r.station == StationType.Workshop || r.station == StationType.Forge)) t *= 0.75f; // power tools
+        return t;
+    }
+
+    // camp power: a generator with coal in it, or solar panels while the sun's up
+    public bool HasDecor(int type) { foreach (var p in Placed.All) if (p.Type == type) return true; return false; }
+    public bool Powered => (S.genFuel > 0 && HasDecor(Data.Generator)) || (HasDecor(Data.SolarPanel) && dayNight != null && !dayNight.IsNight);
+    public string PowerText => Powered ? (S.genFuel > 0 && HasDecor(Data.Generator) ? $"ON (generator: {Mathf.CeilToInt(S.genFuel / 60f)} min of coal)" : "ON (solar)") : HasDecor(Data.Generator) || HasDecor(Data.SolarPanel) ? "OFF" : "none built";
+    public bool FuelGenerator()
+    {
+        if (Total(Res.Coal) < 3) { Toast("Needs 3 Coal"); return false; }
+        if (S.genFuel >= 3600f) { Toast("The generator is full (1 hour)"); return false; }
+        Pay(Data.C(coal: 3));
+        S.genFuel = Mathf.Min(3600f, S.genFuel + 900f);
+        Toast($"Generator running: {Mathf.CeilToInt(S.genFuel / 60f)} min of power");
+        Sfx.Play(Sfx.Build, 0.5f);
+        return true;
     }
 
     void Give(Recipe r)
@@ -324,6 +342,8 @@ public class GameManager : MonoBehaviour
         int count = r.count;
         if (r.station == StationType.Gunsmith && (r.item == Item.Arrow || r.item == Item.Bullet) && StationLevel(StationType.Gunsmith) >= 2) count = Mathf.CeilToInt(count * 1.5f);
         if (r.item != Item.None) S.items[(int)r.item] += count;
+        var gd = Data.GearOf(r.item);
+        if (gd != null) { var cur = Data.GearOf((Item)S.gear[gd.slot]); if (cur == null || cur.tier < gd.tier) Equip(r.item); }
         S.AddStat("crafted");
         if (r.station == StationType.Campfire) S.AddStat("cooked");
         r.onCraft?.Invoke();
@@ -370,7 +390,7 @@ public class GameManager : MonoBehaviour
     // happy workers gather a bit faster, gloomy ones slower. nobody ever leaves.
     public int MoodFood => S.nights - S.fedNight <= 1 ? 30 : 0;
     public int MoodComfort => Mathf.Min(20, 10 * ((Built("house1") ? BLevel("house1") : 0) + (Built("house2") ? BLevel("house2") : 0)));
-    public int MoodDecor { get { int n = 0; foreach (var p in Placed.All) if (!Data.IsDefense(p.Type)) n++; return Mathf.Min(25, n * 3); } }
+    public int MoodDecor { get { int n = 0; foreach (var p in Placed.All) if (!Data.IsDefenseOrPower(p.Type)) n++; return Mathf.Min(25, n * 3); } }
     public int MoodSafe { get { foreach (var b in RaidableBuildings) if (Wrecked(b)) return 0; return 15; } }
     public int Mood => 10 + MoodFood + MoodComfort + MoodDecor + MoodSafe;
     public string MoodName => Mood >= 70 ? "Happy" : Mood >= 40 ? "Okay" : "Gloomy";
@@ -379,6 +399,18 @@ public class GameManager : MonoBehaviour
     // perks from the survivors who joined from v0.12 on (see Data.Perks)
     public bool HasPerk(string id) { var s = world != null ? world.SurvivorById(id) : null; return s != null && s.Recruited; }
     public float DefenseMult => HasPerk("dana") ? 1.25f : 1f;
+
+    // armor: what's equipped takes a share off every hit (up to 60%), boots make you a bit faster
+    public float ArmorReduction { get { float r = 0; foreach (var id in S.gear) { var g = Data.GearOf((Item)id); if (g != null && Has(g.item)) r += g.reduce; } return Mathf.Min(0.6f, r); } }
+    public float GearSpeed { get { var g = Data.GearOf((Item)S.gear[2]); return g != null && Has(g.item) ? g.speed : 0f; } }
+    public void Equip(Item it)
+    {
+        var g = Data.GearOf(it);
+        if (g == null || !Has(it)) return;
+        S.gear[g.slot] = (int)it;
+        Toast($"Wearing the {Data.Name(it)}");
+    }
+    public void Unequip(int slot) { S.gear[slot] = 0; }
     public float FoodBuffMult => HasPerk("nell") ? 1.5f : 1f;
 
     public int UsedHousing

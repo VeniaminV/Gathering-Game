@@ -51,6 +51,26 @@ public class Player : MonoBehaviour
         handL = Art.Node("HandL", rig.armL, rig.hand.localPosition);
         if (lamp == null) { lamp = Art.PointLight(transform, new Vector3(0, 2.2f, 0.3f), new Color(1f, 0.85f, 0.6f), 8f, 1.4f); lamp.enabled = false; }
         heldKey = "";
+        gearKey = "";
+    }
+
+    // what you're wearing shows on your character
+    string gearKey = "";
+    Transform gearVis;
+    void UpdateGear()
+    {
+        var S = G.S;
+        string key = $"{S.gear[0]}_{S.gear[1]}_{S.gear[2]}";
+        if (key == gearKey && gearVis != null) return;
+        gearKey = key;
+        if (gearVis != null) Destroy(gearVis.gameObject);
+        foreach (var leg in new[] { rig.legL, rig.legR }) { var b = leg.Find("GearBoot"); if (b != null) Destroy(b.gameObject); }
+        gearVis = Art.Node("Gear", rig.root, Vector3.zero);
+        for (int slot = 0; slot < 3; slot++)
+        {
+            var g = Data.GearOf((Item)S.gear[slot]);
+            if (g != null && G.Has(g.item)) Models.GearPiece(gearVis, rig, g.slot, g.tier);
+        }
     }
 
     Light lamp; // a little light of your own in caves (much bigger with the Miner's Lamp)
@@ -69,6 +89,7 @@ public class Player : MonoBehaviour
         float dt = Time.deltaTime;
         animT += dt;
         if (lamp != null) UpdateLamp();
+        if (rig != null) UpdateGear();
         if (dead)
         {
             deadTimer -= dt;
@@ -83,7 +104,7 @@ public class Player : MonoBehaviour
         if (move.sqrMagnitude > 1f) move = move.normalized;
         UpdateSprint(move, blocked, dt);
         // ease into and out of running instead of snapping to full speed
-        Vector3 want = move * speed * (Sprinting ? SprintMult : 1f);
+        Vector3 want = move * speed * (Sprinting ? SprintMult : 1f) * (1f + G.GearSpeed);
         float accel = want.sqrMagnitude >= vel.sqrMagnitude ? 38f : 26f;
         vel = Vector3.MoveTowards(vel, want, accel * dt);
         vy = cc.isGrounded ? -1f : vy - 20f * dt;
@@ -103,6 +124,7 @@ public class Player : MonoBehaviour
         {
             if (GameInput.InteractDown && focusInteract != null) focusInteract.Interact(this);
             if (GameInput.WeaponNextDown) CycleWeapon();
+            if (GameInput.Down(KeyCode.X)) CycleAmmo();
             if (GameInput.HealDown) UseHeal();
             for (int i = 0; i < Data.Weapons.Length; i++) if (GameInput.Down(KeyCode.Alpha1 + i)) SelectWeapon(Data.Weapons[i]);
 
@@ -233,10 +255,15 @@ public class Player : MonoBehaviour
         aimDir = AssistedAim(w, out _); // soft aim assist: snaps to an enemy close to where you point
         if (w.ranged)
         {
-            if (G.S.items[(int)w.ammo] <= 0) { G.hud.ToastOnce($"Out of {Data.Name(w.ammo)}! Rook can make more."); return; }
-            G.S.items[(int)w.ammo]--;
-            Color c = w.ammo == Item.Arrow ? Art.Hex("#E8D8B0") : w.ammo == Item.CrystalCell ? Models.Crystal : Art.Hex("#FFD24A");
-            Projectile.Spawn(transform.position + Vector3.up * 0.9f + aimDir * 0.7f, aimDir, w.projSpeed, w.dmg * DamageMult, w.range, c, w.crystal);
+            if (G.Has(Item.Grip)) attackCd *= 0.8f;
+            var ammo = AmmoFor(w);
+            if (G.S.items[(int)ammo] <= 0) { G.hud.ToastOnce($"Out of {Data.Name(ammo)}! Rook can make more."); return; }
+            G.S.items[(int)ammo]--;
+            Color c = ammo == Item.FireArrow ? Art.Hex("#FF7A2A") : ammo == Item.PoisonArrow ? Art.Hex("#7ED957") : ammo == Item.CrystalBullet ? Models.Crystal
+                : w.ammo == Item.Arrow ? Art.Hex("#E8D8B0") : w.ammo == Item.CrystalCell ? Models.Crystal : Art.Hex("#FFD24A");
+            float dmg = w.dmg * DamageMult * (ammo == Item.CrystalBullet ? 1.3f : 1f);
+            int fx = ammo == Item.FireArrow ? 1 : ammo == Item.PoisonArrow ? 2 : 0;
+            Projectile.Spawn(transform.position + Vector3.up * 0.9f + aimDir * 0.7f, aimDir, w.projSpeed, dmg, w.range * (G.Has(Item.Scope) ? 1.35f : 1f), c, w.crystal || ammo == Item.CrystalBullet, fx);
             recoil = 1f;
             Sfx.Play(Sfx.Shoot, 0.45f);
             return;
@@ -248,9 +275,39 @@ public class Player : MonoBehaviour
             if (i >= Enemy.All.Count) continue;
             var e = Enemy.All[i];
             Vector3 d = e.transform.position - c0; d.y = 0;
-            if (d.magnitude <= w.range * 0.6f + e.radius && !Obstacles.Blocked(transform.position, e.transform.position)) { e.Damage(w.dmg * DamageMult, true, w.crystal); hitAny = true; }
+            bool edge = G.Has(Item.CrystalEdge);
+            if (d.magnitude <= w.range * 0.6f + e.radius && !Obstacles.Blocked(transform.position, e.transform.position)) { e.Damage(w.dmg * DamageMult * (edge ? 1.1f : 1f), true, w.crystal || edge); hitAny = true; }
         }
         if (!hitAny) Sfx.Play(Sfx.Swing, 0.35f);
+    }
+
+    // special ammo: the bow takes normal / fire / poison arrows, the pistol normal / crystal bullets (X or tap the ammo count)
+    public Item AmmoFor(WeaponInfo w)
+    {
+        if (w.ammo == Item.Arrow) return G.S.arrowType == 1 ? Item.FireArrow : G.S.arrowType == 2 ? Item.PoisonArrow : Item.Arrow;
+        if (w.ammo == Item.Bullet) return G.S.bulletType == 1 ? Item.CrystalBullet : Item.Bullet;
+        return w.ammo;
+    }
+
+    public void CycleAmmo()
+    {
+        var w = Data.Weapon(Weapon);
+        if (!w.ranged) return;
+        if (w.ammo == Item.Arrow)
+        {
+            for (int k = 1; k <= 3; k++)
+            {
+                int t = (G.S.arrowType + k) % 3;
+                var it = t == 1 ? Item.FireArrow : t == 2 ? Item.PoisonArrow : Item.Arrow;
+                if (t == 0 || G.Has(it)) { G.S.arrowType = t; G.hud.ToastOnce("Using " + Data.Name(it)); return; }
+            }
+        }
+        else if (w.ammo == Item.Bullet)
+        {
+            int t = G.S.bulletType == 0 && G.Has(Item.CrystalBullet) ? 1 : 0;
+            G.S.bulletType = t;
+            G.hud.ToastOnce("Using " + Data.Name(t == 1 ? Item.CrystalBullet : Item.Bullet));
+        }
     }
 
     public void SelectWeapon(Item i)
@@ -388,6 +445,7 @@ public class Player : MonoBehaviour
     public void Damage(float dmg)
     {
         if (dead || G.Blocked || DevTools.God || G.hud.BuildMode) return; // nothing hurts you while you're in build mode
+        dmg *= 1f - G.ArmorReduction;
         health -= dmg;
         hurtT = 1f;
         G.cam.Shake(Settings.Shake ? 0.15f : 0f);

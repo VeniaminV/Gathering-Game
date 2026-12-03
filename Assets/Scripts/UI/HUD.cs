@@ -830,8 +830,12 @@ public partial class HUD : MonoBehaviour
             else Dot(new Vector2(r.center.x, r.y + 20), 3, new Color(1, 1, 1, 0.2f));
             Txt(new Rect(r.x, r.y + 33, slot, 14), owned ? Abbrev(it) : "", new GUIStyle(centerS) { fontSize = 10 }, sel ? Cream : Muted);
             if (owned && info.ranged)
-                Txt(new Rect(r.x, r.y + 44, slot, 12), S.items[(int)info.ammo].ToString(), new GUIStyle(centerS) { fontSize = 9, fontStyle = FontStyle.Normal }, S.items[(int)info.ammo] > 0 ? Muted : Bad);
-            if (owned && Hit(r)) G.player.SelectWeapon(it);
+            {
+                var am = G.player.AmmoFor(info);
+                Color ac = am == Item.FireArrow ? new Color(1f, 0.55f, 0.25f) : am == Item.PoisonArrow ? new Color(0.5f, 0.9f, 0.35f) : am == Item.CrystalBullet ? new Color(0.8f, 0.55f, 1f) : Muted;
+                Txt(new Rect(r.x, r.y + 44, slot, 12), S.items[(int)am].ToString(), new GUIStyle(centerS) { fontSize = 9, fontStyle = FontStyle.Normal }, S.items[(int)am] > 0 ? ac : Bad);
+            }
+            if (owned && Hit(r)) { if (sel && info.ranged) G.player.CycleAmmo(); else G.player.SelectWeapon(it); } // tap the selected gun again to switch ammo
             x += slot + gap;
         }
         var hr = new Rect(x + 4, y, 62, slot);
@@ -1082,6 +1086,7 @@ public partial class HUD : MonoBehaviour
         }
         if (!anyTool) Line1("None yet - craft some at the Workbench.", small, Muted);
 
+        DrawGear();
         Header("Weapons");
         foreach (var wpn in Data.Weapons)
         {

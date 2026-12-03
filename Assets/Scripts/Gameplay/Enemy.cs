@@ -8,6 +8,7 @@ public class Enemy : MonoBehaviour
 
     public EnemyKind kind;
     public float hp, maxHp, dmg, speed, aggro, meleeRes = 1f, radius = 0.6f;
+    public float burnT, poisonT; float dotAcc, dotFx; // fire / poison arrows
     float stuckT, sideSign = 1f;
     public int zone;
     public bool nightOnly, raid, boss;
@@ -144,6 +145,20 @@ public class Enemy : MonoBehaviour
         return rig;
     }
 
+    // burning: 4 dmg/s, poisoned: 2 dmg/s (and slowed, see Update)
+    void TickDot(float dt)
+    {
+        dotAcc += (burnT > 0 ? 4f : 0f) * dt + (poisonT > 0 ? 2f : 0f) * dt;
+        dotFx -= dt;
+        if (dotFx <= 0)
+        {
+            dotFx = 0.25f;
+            Fx.Burst(transform.position + Vector3.up * 0.8f, burnT > 0 ? new Color(1f, 0.5f, 0.15f) : new Color(0.5f, 0.9f, 0.35f), 3, 1.2f);
+        }
+        burnT = Mathf.Max(0, burnT - dt); poisonT = Mathf.Max(0, poisonT - dt);
+        if (dotAcc >= 2f || (burnT <= 0 && poisonT <= 0 && dotAcc > 0)) { float d = dotAcc; dotAcc = 0; Damage(d, false, false); }
+    }
+
     static Models.Rig Crawler(Transform t)
     {
         var rig = new Models.Rig();
@@ -201,6 +216,8 @@ public class Enemy : MonoBehaviour
         float dt = Time.deltaTime;
         animT += dt;
         if (dying) { DeathAnim(dt); return; }
+        if (burnT > 0 || poisonT > 0) TickDot(dt);
+        if (dying) return;
         attackCd -= dt;
         specialCd -= dt;
         var p = G.player;
@@ -227,7 +244,7 @@ public class Enemy : MonoBehaviour
         }
 
         Vector3 vel = Vector3.zero;
-        float spd = speed;
+        float spd = speed * (poisonT > 0 ? 0.6f : 1f);
         var bait = Bait.All.Count > 0 ? Bait.For(this) : null;
         foreach (var sp in SpikeTrap.All)
             if (sp.Touching(transform.position)) { spd *= 0.45f; hp -= 10f * dt; if (hp <= 0) { Die(); return; } }
@@ -637,12 +654,15 @@ public class Enemy : MonoBehaviour
                 if (kind == EnemyKind.Wolf) G.GivePart(Item.Sinew, 0.12f, transform.position);
                 G.S.items[(int)Item.RawMeat]++;
                 G.AddCarried(Res.Fiber, 1, false);
-                G.hud.Popup(transform.position, "+1 Raw Meat", new Color(1f, 0.6f, 0.55f));
+                bool hide = r < 0.55f;
+                if (hide) G.S.items[(int)Item.Hide]++;
+                G.hud.Popup(transform.position, hide ? "+1 Raw Meat, +1 Hide" : "+1 Raw Meat", new Color(1f, 0.6f, 0.55f));
                 break;
             case EnemyKind.Boar:
             case EnemyKind.MutantBoar:
                 G.S.items[(int)Item.RawMeat] += 2;
-                G.hud.Popup(transform.position, "+2 Raw Meat", new Color(1f, 0.6f, 0.55f));
+                G.S.items[(int)Item.Hide] += 1;
+                G.hud.Popup(transform.position, "+2 Raw Meat, +1 Hide", new Color(1f, 0.6f, 0.55f));
                 break;
             case EnemyKind.Raider:
                 if (G.GivePart(Item.SteelPipe, 0.06f, transform.position) || G.GivePart(Item.AxeHead, 0.04f, transform.position) || G.GivePart(Item.SawBlade, 0.04f, transform.position)) { }
@@ -760,13 +780,14 @@ public class Projectile : MonoBehaviour
     Vector3 dir;
     float speed, dmg, life;
     bool crystal;
+    int effect; // 1 fire, 2 poison
 
-    public static void Spawn(Vector3 pos, Vector3 dir, float speed, float dmg, float range, Color c, bool crystal = false)
+    public static void Spawn(Vector3 pos, Vector3 dir, float speed, float dmg, float range, Color c, bool crystal = false, int effect = 0)
     {
         var g = Art.P(PrimitiveType.Sphere, GameManager.I.world.Root, pos, Vector3.one * 0.2f, c, false, 1.5f);
         g.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         var p = g.AddComponent<Projectile>();
-        p.dir = dir.normalized; p.speed = speed; p.dmg = dmg; p.life = range / speed; p.crystal = crystal;
+        p.dir = dir.normalized; p.speed = speed; p.dmg = dmg; p.life = range / speed; p.crystal = crystal; p.effect = effect;
     }
 
     void Update()
@@ -785,6 +806,8 @@ public class Projectile : MonoBehaviour
             if ((closest - ep).magnitude < e.radius + 0.2f)
             {
                 e.Damage(dmg, false, crystal);
+                if (effect == 1) e.burnT = 4f;
+                else if (effect == 2) e.poisonT = 5f;
                 Destroy(gameObject);
                 return;
             }

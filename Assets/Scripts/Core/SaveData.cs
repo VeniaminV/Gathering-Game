@@ -31,7 +31,10 @@ public class SaveData
     public List<TripSave> trips = new List<TripSave>();   // survivors out on expeditions
     public List<string> tripLog = new List<string>();     // the last few trips that came back
     public int fedNight = -99;
-    public List<PlotSave> plots = new List<PlotSave>();                            // the night the workers last had a shared meal
+    public List<PlotSave> plots = new List<PlotSave>();
+    public int[] gear = new int[3]; // equipped armor (Item ids) for head, body, feet
+    public int arrowType, bulletType;  // 0 normal, 1 fire / crystal, 2 poison
+    public float genFuel;              // seconds of generator power left                            // the night the workers last had a shared meal
     public List<CraftJob> jobs = new List<CraftJob>();
     public int coins = 50;
     public bool adFree;
@@ -117,6 +120,7 @@ public static class SaveSystem
         foreach (var t in d.trips) if (t.team == null) t.team = new List<string>();
         if (d.tripLog == null) d.tripLog = new List<string>();
         if (d.plots == null) d.plots = new List<PlotSave>();
+        if (d.gear == null || d.gear.Length < 3) Array.Resize(ref d.gear, 3);
         d.jobs.RemoveAll(j => j.recipe < 0 || j.recipe >= Data.Recipes.Count);
         if (d.levels == null) d.levels = new List<KV>();
         if (d.stats == null) d.stats = new List<KV>();

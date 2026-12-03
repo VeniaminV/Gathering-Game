@@ -49,14 +49,14 @@ public partial class HUD
     void DrawFarmGoods()
     {
         bool any = false;
-        foreach (var it in new[] { Item.Carrot, Item.Potato, Item.Corn, Item.Pumpkin, Item.Cotton, Item.Flax, Item.Herb, Item.Cloth })
+        foreach (var it in new[] { Item.Carrot, Item.Potato, Item.Corn, Item.Pumpkin, Item.Cotton, Item.Flax, Item.Herb, Item.Cloth, Item.Fish, Item.BigFish, Item.Hide, Item.Leather })
             if (G.S.items[(int)it] > 0) any = true;
         if (!any) return;
-        Header("Farm goods");
-        Line1("Plant them on a farm plot, cook them at the campfire, weave cloth at the Workbench.", tiny);
+        Header("Farm, fish & hides");
+        Line1("Plant crops on a farm plot, cook food and fish at the campfire, weave cloth at the Workbench, tan hides at the Tanning Rack.", tiny);
         GUILayout.BeginHorizontal();
         int n = 0;
-        foreach (var it in new[] { Item.Carrot, Item.Potato, Item.Corn, Item.Pumpkin, Item.Cotton, Item.Flax, Item.Herb, Item.Cloth })
+        foreach (var it in new[] { Item.Carrot, Item.Potato, Item.Corn, Item.Pumpkin, Item.Cotton, Item.Flax, Item.Herb, Item.Cloth, Item.Fish, Item.BigFish, Item.Hide, Item.Leather })
         {
             int have = G.S.items[(int)it];
             if (have <= 0) continue;

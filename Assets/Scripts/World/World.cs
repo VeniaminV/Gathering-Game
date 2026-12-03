@@ -412,7 +412,7 @@ public partial class World : MonoBehaviour
         Models.Log(Root, BaseCenter + new Vector3(2.2f, 0, -2.2f), 45, 1.8f);
 
         // a little greenery
-        Models.Flowers(Root, new Vector3(-3.2f, 0, 21.5f), 0);
+        Models.Flowers(Root, new Vector3(-6.2f, 0, 18.2f), 0);
         Models.Flowers(Root, new Vector3(6.2f, 0, 18.2f), 1);
         Models.Flowers(Root, new Vector3(-3.6f, 0, 7.2f), 2);
         Models.Flowers(Root, new Vector3(13.6f, 0, 26f), 3);
@@ -444,6 +444,10 @@ public partial class World : MonoBehaviour
         Ruin("house2", "House", new Vector3(11.8f, 0, 8.8f), -90, Data.C(wood: 25, stone: 15, scrap: 8), 4.2f, 3.6f,
             t => Houses.CampHouse(t, Art.Hex("#4F81BD"), "camp_house2"), false, StationType.Workbench, null, () => G.Built("house1"), "Rebuild the first house first",
             () => G.Toast("Room for 2 more survivors!"), t => { Models.Porch(t); Houses.Cot(t); }, null);
+        // the tanning rack, just north-west of the plaza (v0.14)
+        Ruin("tannery", "Tanning Rack", new Vector3(-4.6f, 0, 20.8f), 180, Data.C(wood: 15, stone: 4, fiber: 6), 2.6f, 1.8f,
+            t => Models.TanningRack(t), true, StationType.Tannery, null, () => G.Has(Item.Hide) || G.Has(Item.Leather), "Find an animal hide first (wolves and boars drop them)",
+            () => G.Toast("Tanning Rack built! Turn hides into leather, then leather into gear."), null, null);
         // the expedition table, just north-east of the plaza (v0.12)
         Ruin("scout", "Expedition Table", new Vector3(4.6f, 0, 20.8f), 180, Data.C(wood: 15, stone: 5, fiber: 5), 2.6f, 1.8f,
             t => Models.MapTable(t), false, StationType.Workbench, null, () => G.UsedHousing >= 1, "Recruit a worker first",
@@ -1202,6 +1206,15 @@ public partial class World : MonoBehaviour
                 fpt.localEulerAngles = new Vector3(0, rot, 0);
                 var soil = Models.FarmPatch(fpt);
                 if (live) { var fpc = fpt.gameObject.AddComponent<FarmPlot>(); fpc.id = $"d{Mathf.RoundToInt(p.x * 2)}_{Mathf.RoundToInt(p.z * 2)}"; fpc.soil = soil; fpc.range = 2.3f; }
+                break;
+            case 14:
+                var gen = Models.Generator(box, p, rot);
+                if (live) gen.gameObject.AddComponent<GeneratorBox>().range = 2.2f;
+                break;
+            case 15: Models.SolarPanel(box, p, rot); break;
+            case 16:
+                var ef = Models.ElectricFence(box, p, rot);
+                if (live) ef.gameObject.AddComponent<ElectricFence>();
                 break;
         }
         if (t != null && live)

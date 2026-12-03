@@ -9,6 +9,7 @@ public class DayNight : MonoBehaviour
 
     // three-tone ambient: brighter from the sky, darker from the ground, so the sides of things read as shaded
     float caveF;
+    readonly Dictionary<Light, float> baseI = new Dictionary<Light, float>();
     GameManager G => GameManager.I;
     static readonly Color DaySkyAmb = new Color(0.56f, 0.6f, 0.68f), DayEqAmb = new Color(0.44f, 0.43f, 0.42f), DayGroundAmb = new Color(0.27f, 0.25f, 0.22f);
     static readonly Color NightSkyAmb = new Color(0.17f, 0.2f, 0.36f), NightEqAmb = new Color(0.12f, 0.13f, 0.24f), NightGroundAmb = new Color(0.06f, 0.06f, 0.1f);
@@ -92,6 +93,13 @@ public class DayNight : MonoBehaviour
         RenderSettings.fogColor = sky;
 
         bool lightsOn = DayFactor < 0.5f;
-        foreach (var l in NightLights) if (l != null) l.enabled = lightsOn;
+        bool powered = G != null && G.S != null && G.Powered;
+        foreach (var l in NightLights)
+        {
+            if (l == null) continue;
+            l.enabled = lightsOn;
+            if (!baseI.TryGetValue(l, out var b)) baseI[l] = b = l.intensity;
+            l.intensity = b * (powered ? 1.5f : 1f); // powered camp: brighter lamps
+        }
     }
 }

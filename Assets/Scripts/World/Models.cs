@@ -1491,6 +1491,84 @@ public static class Models
         for (int r = 0; r < 4; r++) Art.P(Cube, t, new Vector3(0.75f, 0.3f + r * 0.32f, 0.52f), new Vector3(0.32f, 0.05f, 0.05f), d);
     }
 
+    // armor on a character: head (0) body (1) feet (2), tier 1 cloth .. 4 crystal
+    public static void GearPiece(Transform root, Rig rig, int slot, int tier)
+    {
+        Color c = tier == 1 ? Art.Hex("#C9B48A") : tier == 2 ? Art.Hex("#7A4E2E") : tier == 3 ? Art.Hex("#8C99A6") : Art.Hex("#B08AE0");
+        float glow = tier == 4 ? 0.35f : 0f;
+        switch (slot)
+        {
+            case 0:
+                if (tier == 1) { Art.P(Sphere, root, new Vector3(0, 1.56f, -0.03f), new Vector3(0.88f, 0.46f, 0.86f), Art.Hex("#C0504D")); Art.P(Sphere, root, new Vector3(0, 1.82f, -0.05f), Vector3.one * 0.16f, Color.white); }
+                else if (tier == 2) { Art.P(Sphere, root, new Vector3(0, 1.55f, -0.04f), new Vector3(0.88f, 0.44f, 0.86f), c); Art.P(Cyl, root, new Vector3(0, 1.48f, 0.12f), new Vector3(0.95f, 0.02f, 0.9f), c); }
+                else if (tier == 3) { Art.P(Sphere, root, new Vector3(0, 1.52f, -0.02f), new Vector3(0.92f, 0.6f, 0.9f), c); Art.P(Cube, root, new Vector3(0, 1.32f, 0.42f), new Vector3(0.06f, 0.24f, 0.05f), c); }
+                else { Art.P(Cyl, root, new Vector3(0, 1.58f, 0), new Vector3(0.86f, 0.03f, 0.84f), c, false, glow); Art.P(Cube, root, new Vector3(0, 1.62f, 0.42f), new Vector3(0.1f, 0.16f, 0.06f), Crystal, false, 1.5f); }
+                break;
+            case 1:
+                Art.P(Cube, root, new Vector3(0, 0.66f, 0), new Vector3(0.67f, 0.46f, 0.45f), c, false, glow);
+                if (tier >= 3) for (int s = -1; s <= 1; s += 2) Art.P(Sphere, root, new Vector3(s * 0.36f, 0.9f, 0), new Vector3(0.3f, 0.18f, 0.32f), c, false, glow); // shoulder pads
+                if (tier == 2) Art.P(Cube, root, new Vector3(0, 0.5f, 0.23f), new Vector3(0.5f, 0.06f, 0.02f), Art.Hex("#4A2E1A")); // belt
+                break;
+            default:
+                foreach (var leg in new[] { rig.legL, rig.legR })
+                    Art.P(Cube, Art.Node("GearBoot", leg, Vector3.zero), new Vector3(0, -0.3f, 0.02f), new Vector3(0.26f, 0.15f, 0.31f), c, false, glow);
+                break;
+        }
+    }
+
+    // camp power: a coal generator, a solar panel, and an electric fence segment
+    public static Transform Generator(Transform parent, Vector3 pos, float rot)
+    {
+        var t = Art.Node("Generator", parent, pos);
+        t.localEulerAngles = new Vector3(0, rot, 0);
+        Art.P(Cube, t, new Vector3(0, 0.45f, 0), new Vector3(1.3f, 0.8f, 0.8f), Art.Hex("#C8A03A"), true);
+        Art.P(Cube, t, new Vector3(0, 0.88f, 0), new Vector3(1.36f, 0.08f, 0.86f), Art.Hex("#3D3D3D"));
+        Art.P(Cyl, t, new Vector3(0.45f, 1.2f, -0.2f), new Vector3(0.14f, 0.35f, 0.14f), Art.Hex("#5A5A5A")); // exhaust
+        Art.P(Cube, t, new Vector3(-0.3f, 0.55f, 0.41f), new Vector3(0.4f, 0.3f, 0.02f), Art.Hex("#3D3D3D"));
+        Art.P(Sphere, t, new Vector3(0.35f, 0.6f, 0.42f), Vector3.one * 0.08f, new Color(0.4f, 1f, 0.5f), false, 2f);
+        for (int s = -1; s <= 1; s += 2) Art.P(Cube, t, new Vector3(s * 0.55f, 0.05f, 0), new Vector3(0.1f, 0.1f, 0.9f), Art.Hex("#3D3D3D"));
+        return t;
+    }
+
+    public static void SolarPanel(Transform parent, Vector3 pos, float rot)
+    {
+        var t = Art.Node("SolarPanel", parent, pos);
+        t.localEulerAngles = new Vector3(0, rot, 0);
+        Art.P(Cube, t, new Vector3(0, 0.5f, 0), new Vector3(0.12f, 1f, 0.12f), Art.Hex("#8C99A6"), true);
+        var panel = Art.Node("panel", t, new Vector3(0, 1.05f, 0));
+        panel.localEulerAngles = new Vector3(-30, 0, 0);
+        Art.P(Cube, panel, Vector3.zero, new Vector3(1.4f, 0.05f, 0.9f), Art.Hex("#C0C8D0"));
+        Art.P(Cube, panel, new Vector3(0, 0.03f, 0), new Vector3(1.3f, 0.02f, 0.8f), Art.Hex("#2A3E6A"));
+        for (int i = 0; i < 3; i++) Art.P(Cube, panel, new Vector3(-0.43f + i * 0.43f, 0.045f, 0), new Vector3(0.02f, 0.01f, 0.8f), Art.Hex("#8CA0C8"));
+    }
+
+    public static Transform ElectricFence(Transform parent, Vector3 pos, float rot)
+    {
+        var t = Art.Node("ElectricFence", parent, pos);
+        t.localEulerAngles = new Vector3(0, rot, 0);
+        for (int s = -1; s <= 1; s += 2) { Art.P(Cube, t, new Vector3(s * 1f, 0.6f, 0), new Vector3(0.12f, 1.2f, 0.12f), Art.Hex("#5A5A5A"), true); Art.P(Cube, t, new Vector3(s * 1f, 1.22f, 0), new Vector3(0.16f, 0.06f, 0.16f), Art.Hex("#C8A03A")); }
+        for (int w = 0; w < 3; w++) Art.P(Cube, t, new Vector3(0, 0.35f + w * 0.35f, 0), new Vector3(2f, 0.025f, 0.025f), Art.Hex("#B8C0C8"));
+        return t;
+    }
+
+    // the tanning rack: a frame with stretched hides, a soaking tub and a scraping log
+    public static Transform TanningRack(Transform parent)
+    {
+        var t = Art.Node("built", parent, Vector3.zero);
+        Color d = DarkWood, hide = Art.Hex("#B98A5E"), hide2 = Art.Hex("#9A6B43");
+        for (int s = -1; s <= 1; s += 2) Art.P(Cube, t, new Vector3(s * 1.1f, 0.9f, -0.2f), new Vector3(0.12f, 1.8f, 0.12f), d, true);
+        Art.P(Cube, t, new Vector3(0, 1.75f, -0.2f), new Vector3(2.4f, 0.1f, 0.1f), d);
+        Art.P(Cube, t, new Vector3(0, 0.25f, -0.2f), new Vector3(2.4f, 0.1f, 0.1f), d);
+        Art.P(Cube, t, new Vector3(-0.5f, 1f, -0.2f), new Vector3(0.9f, 1.2f, 0.03f), hide);
+        Art.P(Cube, t, new Vector3(0.52f, 1.02f, -0.2f), new Vector3(0.85f, 1.1f, 0.03f), hide2);
+        for (int i = 0; i < 4; i++) Art.P(Cube, t, new Vector3(-0.9f + i * 0.6f, 1.62f, -0.2f), new Vector3(0.02f, 0.2f, 0.02f), Art.Hex("#D8C8A8")); // lacing
+        Art.P(Cyl, t, new Vector3(1.6f, 0.3f, 0.4f), new Vector3(0.8f, 0.3f, 0.8f), Art.Hex("#7A5A3A"), true);           // tub
+        Art.P(Cyl, t, new Vector3(1.6f, 0.58f, 0.4f), new Vector3(0.7f, 0.02f, 0.7f), Art.Hex("#6B5A3A"));
+        Art.P(Cyl, t, new Vector3(-1.5f, 0.35f, 0.5f), new Vector3(0.35f, 0.6f, 0.35f), new Vector3(0, 0, 70), Wood); // scraping log
+        Art.P(Cube, t, new Vector3(-1.2f, 0.62f, 0.5f), new Vector3(0.5f, 0.03f, 0.4f), hide2);
+        return t;
+    }
+
     // the expedition table: a big map with pins, a lantern, a pack and a little flag
     public static Transform MapTable(Transform parent)
     {

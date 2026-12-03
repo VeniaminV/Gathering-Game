@@ -16,10 +16,14 @@ public enum Item
     Nails, SteelPipe, AxeHead, SwordBlade, Sinew, YewStave, PulleySet, // weapon upgrade parts
     BerryJuice, BerryPie, MeatSkewer, SawBlade, HuntingKnife, SteelRod, CrystalCore, SpareParts,
     IronBar, CopperWire, GoldIngot, IronAxe, IronPickaxe, MinersLamp,
-    Carrot, Potato, Corn, Pumpkin, Cotton, Flax, Herb, Cloth, VeggieSoup, PumpkinPie, HerbalTea // farming (v0.13)
+    Carrot, Potato, Corn, Pumpkin, Cotton, Flax, Herb, Cloth, VeggieSoup, PumpkinPie, HerbalTea, // farming (v0.13)
+    Hide, Leather, WoolCap, PaddedJacket, WrappedBoots, LeatherCap, LeatherVest, LeatherBoots, // gear (v0.14)
+    IronHelmet, IronChestplate, IronBoots, CrystalCirclet, CrystalArmor, CrystalGreaves,
+    FireArrow, PoisonArrow, CrystalBullet, Scope, Grip, CrystalEdge, // ammo + weapon mods (v0.14)
+    FishingRod, Fish, BigFish, GrilledFish, FishStew // fishing (v0.14)
 }
 
-public enum StationType { Workbench, Gunsmith, Workshop, Campfire, Lab, Forge }
+public enum StationType { Workbench, Gunsmith, Workshop, Campfire, Lab, Forge, Tannery }
 
 public enum EnemyKind { Wolf, Boar, Raider, Mutant, MutantBoar, FrostWolf, Crawler, AlphaWolf, RaiderBoss, CrystalBrute, FrostStalker, Heart, RaiderBrute, Bomber, RaiderArcher, CaveBat }
 
@@ -69,6 +73,15 @@ public class ExpeditionDef
     public Color ground;
 }
 
+// a piece of armor: head (0), body (1) or feet (2), tier 1 cloth .. 4 crystal
+public class GearDef
+{
+    public Item item;
+    public int slot, tier;
+    public float reduce;   // share of incoming damage it takes off
+    public float speed;    // boots: faster walking
+}
+
 // something you can grow on a farm plot. You plant one of the crop itself and get a few back.
 public class CropDef
 {
@@ -115,7 +128,7 @@ public static class Data
     public static readonly int ItemCount = Enum.GetValues(typeof(Item)).Length;
     public static readonly Item[] Weapons = { Item.None, Item.Bat, Item.Bow, Item.Pistol, Item.CrystalBlade, Item.CrystalRifle };
     public static readonly Item[] Heals = { Item.Berries, Item.Carrot, Item.Corn, Item.CannedFood, Item.CookedMeat, Item.Bandage, Item.BerryJuice, Item.MeatSkewer, Item.BerryPie,
-                                            Item.HerbalTea, Item.VeggieSoup, Item.PumpkinPie, Item.Stew, Item.Medkit, Item.Tonic };
+                                            Item.HerbalTea, Item.GrilledFish, Item.VeggieSoup, Item.PumpkinPie, Item.FishStew, Item.Stew, Item.Medkit, Item.Tonic };
 
     public static readonly CropDef[] Crops =
     {
@@ -127,6 +140,25 @@ public static class Data
         new CropDef { item = Item.Flax, minutes = 10, yMin = 2, yMax = 4, use = "Cloth" },
         new CropDef { item = Item.Herb, minutes = 10, yMin = 2, yMax = 3, use = "Herbal Tea, bandages, tonic" },
     };
+    public static readonly string[] GearSlots = { "Head", "Body", "Feet" };
+    public static readonly string[] GearTiers = { "", "Cloth", "Leather", "Iron", "Crystal" };
+    public static readonly GearDef[] Gear =
+    {
+        new GearDef { item = Item.WoolCap, slot = 0, tier = 1, reduce = 0.03f },
+        new GearDef { item = Item.PaddedJacket, slot = 1, tier = 1, reduce = 0.06f },
+        new GearDef { item = Item.WrappedBoots, slot = 2, tier = 1, reduce = 0.03f, speed = 0.03f },
+        new GearDef { item = Item.LeatherCap, slot = 0, tier = 2, reduce = 0.06f },
+        new GearDef { item = Item.LeatherVest, slot = 1, tier = 2, reduce = 0.11f },
+        new GearDef { item = Item.LeatherBoots, slot = 2, tier = 2, reduce = 0.06f, speed = 0.05f },
+        new GearDef { item = Item.IronHelmet, slot = 0, tier = 3, reduce = 0.09f },
+        new GearDef { item = Item.IronChestplate, slot = 1, tier = 3, reduce = 0.16f },
+        new GearDef { item = Item.IronBoots, slot = 2, tier = 3, reduce = 0.09f, speed = 0.05f },
+        new GearDef { item = Item.CrystalCirclet, slot = 0, tier = 4, reduce = 0.13f },
+        new GearDef { item = Item.CrystalArmor, slot = 1, tier = 4, reduce = 0.22f },
+        new GearDef { item = Item.CrystalGreaves, slot = 2, tier = 4, reduce = 0.13f, speed = 0.08f },
+    };
+    public static GearDef GearOf(Item i) { foreach (var g in Gear) if (g.item == i) return g; return null; }
+
     public static int CropIndex(Item i) { for (int k = 0; k < Crops.Length; k++) if (Crops[k].item == i) return k; return -1; }
     public static readonly string[] SeasonNames = { "Spring", "Summer", "Autumn", "Winter" };
     public static readonly float[] SeasonGrow = { 1.25f, 1f, 0.85f, 0.5f }; // crops grow fastest in spring, barely in winter
@@ -160,6 +192,8 @@ public static class Data
             case Item.Corn: return 300;
             case Item.VeggieSoup: return 1500;
             case Item.PumpkinPie: return 1800;
+            case Item.GrilledFish: return 600;
+            case Item.FishStew: return 1500;
         }
         return 0;
     }
@@ -253,6 +287,29 @@ public static class Data
             case Item.VeggieSoup: return "Veggie Soup";
             case Item.PumpkinPie: return "Pumpkin Pie";
             case Item.HerbalTea: return "Herbal Tea";
+            case Item.WoolCap: return "Wool Cap";
+            case Item.PaddedJacket: return "Padded Jacket";
+            case Item.WrappedBoots: return "Wrapped Boots";
+            case Item.LeatherCap: return "Leather Cap";
+            case Item.LeatherVest: return "Leather Vest";
+            case Item.LeatherBoots: return "Leather Boots";
+            case Item.IronHelmet: return "Iron Helmet";
+            case Item.IronChestplate: return "Iron Chestplate";
+            case Item.IronBoots: return "Iron Boots";
+            case Item.CrystalCirclet: return "Crystal Circlet";
+            case Item.CrystalArmor: return "Crystal Armor";
+            case Item.CrystalGreaves: return "Crystal Greaves";
+            case Item.Hide: return "Animal Hide";
+            case Item.FireArrow: return "Fire Arrows";
+            case Item.PoisonArrow: return "Poison Arrows";
+            case Item.CrystalBullet: return "Crystal Bullets";
+            case Item.Scope: return "Scope";
+            case Item.Grip: return "Steady Grip";
+            case Item.CrystalEdge: return "Crystal Edge";
+            case Item.FishingRod: return "Fishing Rod";
+            case Item.BigFish: return "Big Fish";
+            case Item.GrilledFish: return "Grilled Fish";
+            case Item.FishStew: return "Fish Stew";
         }
         return i.ToString();
     }
@@ -276,6 +333,8 @@ public static class Data
             case Item.HerbalTea: return 30;
             case Item.VeggieSoup: return 45;
             case Item.PumpkinPie: return 50;
+            case Item.GrilledFish: return 30;
+            case Item.FishStew: return 55;
         }
         return 0;
     }
@@ -331,22 +390,23 @@ public static class Data
     }
 
     // decor / defenses you place freely inside camp ------------------------
-    public static readonly string[] DecorNames = { "Campfire", "Fence", "Lamp Post", "Flower Planter", "Bench", "Wooden Wall", "Spike Trap", "Turret", "Picnic Table", "Veggie Garden", "Water Well", "Scarecrow", "Bunk Bed", "Farm Plot" };
-    public static readonly string[] DecorNotes = { "heals you nearby", "slows raiders a bit", "lights up at night", "pretty!", "a place to sit", "blocks raiders until broken", "hurts and slows enemies", "shoots enemies near camp", "lunch for everyone", "carrots and cabbages", "every camp needs one", "keeps the crows away (mostly)", "+1 bed for a survivor", "grow your own crops" };
+    public static readonly string[] DecorNames = { "Campfire", "Fence", "Lamp Post", "Flower Planter", "Bench", "Wooden Wall", "Spike Trap", "Turret", "Picnic Table", "Veggie Garden", "Water Well", "Scarecrow", "Bunk Bed", "Farm Plot", "Generator", "Solar Panel", "Electric Fence" };
+    public static readonly string[] DecorNotes = { "heals you nearby", "slows raiders a bit", "lights up at night", "pretty!", "a place to sit", "blocks raiders until broken", "hurts and slows enemies", "shoots enemies near camp", "lunch for everyone", "carrots and cabbages", "every camp needs one", "keeps the crows away (mostly)", "+1 bed for a survivor", "grow your own crops", "burns coal for camp power", "free power by day", "zaps raiders when powered" };
     public static readonly int[][] DecorCosts =
     {
         C(wood: 5, stone: 3), C(wood: 3), C(wood: 1, scrap: 4), C(stone: 4, fiber: 2), C(wood: 6),
         C(wood: 8, stone: 4), C(wood: 4, scrap: 6), C(stone: 10, scrap: 25, crystal: 2),
-        C(wood: 8), C(wood: 4, fiber: 6), C(wood: 4, stone: 12), C(wood: 3, fiber: 5), C(wood: 14, fiber: 8), C(wood: 6, fiber: 4)
+        C(wood: 8), C(wood: 4, fiber: 6), C(wood: 4, stone: 12), C(wood: 3, fiber: 5), C(wood: 14, fiber: 8), C(wood: 6, fiber: 4), C(stone: 10, scrap: 20, iron: 4), C(scrap: 10, copper: 6, crystal: 2), C(wood: 4, scrap: 8, copper: 4)
     };
     // building + level needed to unlock each decor (null = always)
-    public static readonly string[] DecorNeedsBuilding = { null, null, null, null, null, "workbench", "workbench", "workshop", null, null, null, null, "house1", null };
-    public static readonly int[] DecorNeedsLevel = { 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0, 1, 0 };
-    public const int BunkBed = 12, FarmPlotDecor = 13;
+    public static readonly string[] DecorNeedsBuilding = { null, null, null, null, null, "workbench", "workbench", "workshop", null, null, null, null, "house1", null, "workshop", "workshop", "workshop" };
+    public static readonly int[] DecorNeedsLevel = { 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0, 1, 0, 1, 2, 1 };
+    public const int BunkBed = 12, FarmPlotDecor = 13, Generator = 14, SolarPanel = 15, ElectricFence = 16;
+    public static bool IsDefenseOrPower(int type) => IsDefense(type) || type >= 14;
     public static bool IsDefense(int type) => type >= 5 && type <= 7;
     public static Item DecorPart(int type) => type == 7 ? Item.SpareParts : Item.None; // turrets need a spare part
-    public static readonly float[] DecorHp = { 80, 60, 40, 40, 40, 180, 90, 120, 50, 50, 80, 30, 60, 40 };          // raiders can break these
-    public static readonly float[] DecorRadius = { 1.1f, 1.1f, 0.4f, 0.6f, 0.9f, 1.1f, 0.9f, 0.8f, 1.2f, 1.2f, 0.9f, 0.5f, 1.1f, 1.6f }; // footprint for placing
+    public static readonly float[] DecorHp = { 80, 60, 40, 40, 40, 180, 90, 120, 50, 50, 80, 30, 60, 40, 120, 60, 90 };          // raiders can break these
+    public static readonly float[] DecorRadius = { 1.1f, 1.1f, 0.4f, 0.6f, 0.9f, 1.1f, 0.9f, 0.8f, 1.2f, 1.2f, 0.9f, 0.5f, 1.1f, 1.6f, 0.9f, 0.9f, 1.1f }; // footprint for placing
 
     // survivors you meet from v0.12 on: each gives the whole camp a small perk while they live there
     public static readonly Dictionary<string, string> Perks = new Dictionary<string, string>
@@ -409,6 +469,8 @@ public static class Data
             upCost = new int[0][], effects = new[] { "Crystal tech: lantern, rifle, tonic" } } },
         { "radio", new BuildingDef { id = "radio", title = "Radio Mast", maxLevel = 1,
             upCost = new int[0][], effects = new[] { "Fast travel between zones" } } },
+        { "tannery", new BuildingDef { id = "tannery", title = "Tanning Rack", maxLevel = 1, station = StationType.Tannery,
+            upCost = new int[0][], effects = new[] { "Leather, leather gear and backpacks" } } },
         { "scout", new BuildingDef { id = "scout", title = "Expedition Table", maxLevel = 2,
             upCost = new[] { C(wood: 30, stone: 15, scrap: 15, fiber: 10) },
             effects = new[] { "One team out at a time", "Two teams out at a time" } } },
@@ -423,6 +485,7 @@ public static class Data
             case StationType.Campfire: return "campfire";
             case StationType.Lab: return "lab";
             case StationType.Forge: return "forge";
+            case StationType.Tannery: return "tannery";
         }
         return "workbench";
     }
@@ -576,6 +639,42 @@ public static class Data
             desc = "Cleaner and cheaper than scrap ones" },
         new Recipe { name = "Herbal Tonic", item = Item.Tonic, cost = C(crystal: 1), needItem = Item.Herb, needCount = 3, station = StationType.Campfire, time = 10,
             desc = "Priya's recipe: a full heal", show = () => GameManager.I.HasPerk("priya") },
+        // gear (v0.14): cloth at the Workbench, leather at the Tanning Rack, iron at the Forge, crystal at the Lab
+        new Recipe { name = "Leather", item = Item.Leather, cost = C(fiber: 2), needItem = Item.Hide, needCount = 2, station = StationType.Tannery, time = 12, desc = "Tanned from animal hides" },
+        new Recipe { name = "Wool Cap", item = Item.WoolCap, cost = C(fiber: 2), needItem = Item.Cloth, needCount = 2, station = StationType.Workbench, time = 10, single = true, desc = "Head: -3% damage" },
+        new Recipe { name = "Padded Jacket", item = Item.PaddedJacket, cost = C(fiber: 4), needItem = Item.Cloth, needCount = 4, station = StationType.Workbench, time = 15, single = true, desc = "Body: -6% damage" },
+        new Recipe { name = "Wrapped Boots", item = Item.WrappedBoots, cost = C(fiber: 2), needItem = Item.Cloth, needCount = 2, station = StationType.Workbench, time = 10, single = true, desc = "Feet: -3% damage, +3% speed" },
+        new Recipe { name = "Leather Cap", item = Item.LeatherCap, cost = C(), needItem = Item.Leather, needCount = 2, station = StationType.Tannery, time = 15, single = true, desc = "Head: -6% damage" },
+        new Recipe { name = "Leather Vest", item = Item.LeatherVest, cost = C(), needItem = Item.Leather, needCount = 4, needItem2 = Item.Cloth, needCount2 = 1, station = StationType.Tannery, time = 20, single = true, desc = "Body: -11% damage" },
+        new Recipe { name = "Leather Boots", item = Item.LeatherBoots, cost = C(), needItem = Item.Leather, needCount = 3, station = StationType.Tannery, time = 15, single = true, desc = "Feet: -6% damage, +5% speed" },
+        new Recipe { name = "Iron Helmet", item = Item.IronHelmet, cost = C(), needItem = Item.IronBar, needCount = 2, needItem2 = Item.Leather, needCount2 = 1, station = StationType.Forge, time = 20, single = true, desc = "Head: -9% damage" },
+        new Recipe { name = "Iron Chestplate", item = Item.IronChestplate, cost = C(), needItem = Item.IronBar, needCount = 5, needItem2 = Item.Leather, needCount2 = 2, station = StationType.Forge, minLevel = 2, time = 30, single = true, desc = "Body: -16% damage" },
+        new Recipe { name = "Iron Boots", item = Item.IronBoots, cost = C(), needItem = Item.IronBar, needCount = 2, needItem2 = Item.Leather, needCount2 = 1, station = StationType.Forge, time = 20, single = true, desc = "Feet: -9% damage, +5% speed" },
+        new Recipe { name = "Crystal Circlet", item = Item.CrystalCirclet, cost = C(crystal: 6), needItem = Item.IronBar, needCount = 1, station = StationType.Lab, time = 25, single = true, desc = "Head: -13% damage" },
+        new Recipe { name = "Crystal Armor", item = Item.CrystalArmor, cost = C(crystal: 12), needItem = Item.IronBar, needCount = 3, needItem2 = Item.Leather, needCount2 = 2, station = StationType.Lab, time = 40, single = true, desc = "Body: -22% damage" },
+        new Recipe { name = "Crystal Greaves", item = Item.CrystalGreaves, cost = C(crystal: 6), needItem = Item.IronBar, needCount = 1, station = StationType.Lab, time = 25, single = true, desc = "Feet: -13% damage, +8% speed" },
+        new Recipe { name = "Leather Backpack (+30)", item = Item.None, cost = C(), needItem = Item.Leather, needCount = 3, needItem2 = Item.Cloth, needCount2 = 2, station = StationType.Tannery, time = 20,
+            desc = "Carry more per trip", onCraft = () => GameManager.I.S.backpackCap += 30, show = () => GameManager.I.S.backpackCap >= 140 && GameManager.I.S.backpackCap < 200 },
+        new Recipe { name = "Iron-frame Pack (+40)", item = Item.None, cost = C(), needItem = Item.IronBar, needCount = 2, needItem2 = Item.Leather, needCount2 = 4, station = StationType.Forge, time = 30,
+            desc = "The biggest pack there is", onCraft = () => GameManager.I.S.backpackCap += 40, show = () => GameManager.I.S.backpackCap >= 200 && GameManager.I.S.backpackCap < 260 },
+        // special ammo + weapon mods (v0.14)
+        new Recipe { name = "Fire Arrows x10", item = Item.FireArrow, count = 10, cost = C(fiber: 2, coal: 1), needItem = Item.Arrow, needCount = 10, station = StationType.Gunsmith, time = 8,
+            desc = "Sets enemies on fire (burns for 4s)" },
+        new Recipe { name = "Poison Arrows x10", item = Item.PoisonArrow, count = 10, cost = C(), needItem = Item.Arrow, needCount = 10, needItem2 = Item.Herb, needCount2 = 2, station = StationType.Gunsmith, time = 8,
+            desc = "Slows enemies and hurts over time" },
+        new Recipe { name = "Crystal Bullets x10", item = Item.CrystalBullet, count = 10, cost = C(crystal: 1), needItem = Item.Bullet, needCount = 10, station = StationType.Gunsmith, minLevel = 2, time = 10,
+            desc = "+30% damage, full damage to mutants" },
+        new Recipe { name = "Scope", item = Item.Scope, cost = C(crystal: 1), needItem = Item.IronBar, needCount = 1, needItem2 = Item.CopperWire, needCount2 = 1, station = StationType.Workshop, time = 20, single = true,
+            desc = "Mod: bow and guns reach 35% further" },
+        new Recipe { name = "Steady Grip", item = Item.Grip, cost = C(), needItem = Item.Leather, needCount = 2, needItem2 = Item.IronBar, needCount2 = 1, station = StationType.Workshop, time = 20, single = true,
+            desc = "Mod: bow and guns fire 20% faster" },
+        new Recipe { name = "Crystal Edge", item = Item.CrystalEdge, cost = C(crystal: 8), needItem = Item.IronBar, needCount = 1, station = StationType.Lab, time = 25, single = true,
+            desc = "Mod: melee hits +10% and count as crystal (full damage to mutants)" },
+        // fishing (v0.14)
+        new Recipe { name = "Fishing Rod", item = Item.FishingRod, cost = C(wood: 6, fiber: 6), station = StationType.Workbench, time = 10, single = true, desc = "Fish at ponds and lakes" },
+        new Recipe { name = "Grilled Fish", item = Item.GrilledFish, cost = C(wood: 1), needItem = Item.Fish, needCount = 1, station = StationType.Campfire, time = 5, desc = "Heals 30" },
+        new Recipe { name = "Grilled Big Fish x2", item = Item.GrilledFish, count = 2, cost = C(wood: 1), needItem = Item.BigFish, needCount = 1, station = StationType.Campfire, time = 6, desc = "Heals 30 each" },
+        new Recipe { name = "Fish Stew", item = Item.FishStew, cost = C(), needItem = Item.Fish, needCount = 2, needItem2 = Item.Potato, needCount2 = 1, station = StationType.Campfire, time = 10, desc = "Heals 55, feeds the workers for 25 min" },
     };
 
     static bool Has(Item i) => GameManager.I != null && GameManager.I.Has(i);

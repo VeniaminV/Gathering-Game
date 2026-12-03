@@ -172,6 +172,7 @@ public partial class World
         switch (id)
         {
             case "orchard": // fruit trees, berry bushes, an old shed with a cache
+                Prop(3.4f, p => FishPond(p, 2.4f, 1.8f, Art.Hex("#4F8FBF")));
                 for (int i = 0; i < 10; i++) N(Res.Wood, 4, 0.6f, t => Models.BerryBush(t), true);
                 for (int i = 0; i < 7; i++) N(Res.Wood, 7, 0.9f, t => Models.RoundTree(t), false, 1.15f);
                 for (int i = 0; i < 5; i++) N(Res.Fiber, 6, 0.5f, t => Models.FiberBush(t));
@@ -183,6 +184,7 @@ public partial class World
                     "Bring 3 Raw Meat", () => G.S.items[(int)Item.RawMeat] >= 3, () => G.S.items[(int)Item.RawMeat] -= 3));
                 break;
             case "deepwoods": // huge old trees, mushrooms, a wolf den
+                Prop(3.4f, p => FishPond(p, 2.6f, 2f, Art.Hex("#3F7FA8")));
                 for (int i = 0; i < 10; i++) N(Res.Wood, 10, 1.1f, t => Models.PineTree(t), false, 1.35f);
                 for (int i = 0; i < 5; i++) N(Res.Wood, 4, 0.6f, t => Models.BerryBush(t), true);
                 for (int i = 0; i < 4; i++) N(Res.Fiber, 6, 0.5f, t => Models.FiberBush(t));
@@ -209,7 +211,13 @@ public partial class World
                 }
                 for (int s2 = -1; s2 <= 1; s2 += 2) Art.P(PrimitiveType.Cube, Root, new Vector3(side * (HalfW + SideDepth - 5) + s2 * 0.75f, 0.12f, (z0 + z1) / 2), new Vector3(0.1f, 0.1f, z1 - z0 - 8), Models.Rust);
                 break;
-            case "glacier": // ice, iron in the rocks, frost wolves
+            case "glacier": // ice, iron in the rocks, frost wolves, a fishing hole
+                Prop(1.8f, p =>
+                {
+                    Art.P(PrimitiveType.Cylinder, Root, p + Vector3.up * 0.03f, new Vector3(2.4f, 0.03f, 2.4f), Art.Hex("#CFE6F0"));
+                    Art.P(PrimitiveType.Cylinder, Root, p + Vector3.up * 0.05f, new Vector3(1.1f, 0.02f, 1.1f), Art.Hex("#24435A"));
+                    var fs = Art.Node("Ice fishing hole", Root, p).gameObject.AddComponent<FishingSpot>(); fs.range = 2.2f;
+                });
                 for (int i = 0; i < 6; i++) N(Res.Stone, 8, 0.9f, t => Models.SnowRock(t), false, 1.2f);
                 for (int i = 0; i < 5; i++) N(Res.Iron, 9, 0.9f, t => Models.OreRock(t, Res.Iron));
                 for (int i = 0; i < 2; i++) N(Res.Coal, 8, 0.9f, t => Models.OreRock(t, Res.Coal));
@@ -524,6 +532,14 @@ public partial class World
         }
     }
 
+    // a little pond you can fish in
+    void FishPond(Vector3 p, float rx, float rz, Color water)
+    {
+        Pond(Root, p, rx, rz, water);
+        var fs = Art.Node("Fishing spot", Root, p).gameObject.AddComponent<FishingSpot>();
+        fs.range = Mathf.Max(rx, rz) + 1.2f;
+    }
+
     // a river running along the outside of the forest, on the side without a side area
     void River(Transform root, int zone, Color water)
     {
@@ -662,6 +678,9 @@ public partial class World
                 var lake = new Vector3(x0 + 14, 0, z0 + 30);
                 Hold(lake, 10f);
                 Pond(Root, lake, 9f, 7f, Art.Hex("#4A86B0"));
+                var dock = Art.Node("Dock", Root, lake + new Vector3(0, 0, -7.6f));
+                Art.P(PrimitiveType.Cube, dock, new Vector3(0, 0.12f, 0.8f), new Vector3(1.4f, 0.08f, 2.6f), Models.Wood);
+                dock.gameObject.AddComponent<FishingSpot>().range = 2.6f;
                 for (int c = 0; c < 2; c++)
                 {
                     var cab = new Vector3(a.x1 - 10, 0, z0 + 18 + c * 16);

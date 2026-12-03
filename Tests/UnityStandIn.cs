@@ -546,7 +546,7 @@ namespace UnityEngine
             return true;
         }
     }
-    public enum KeyCode { None, Alpha0, Alpha7, Alpha8, Alpha9, LeftShift, RightShift, F9, J, T, Alpha6, C, R, H, Backspace, Tab, Return, Escape, Space, Alpha1, Alpha2, Alpha3, Alpha4, Alpha5, A, B, D, E, F, G, I, M, Q, S, W, UpArrow, DownArrow, RightArrow, LeftArrow, F1 }
+    public enum KeyCode { None, Alpha0, Alpha7, Alpha8, Alpha9, LeftShift, RightShift, F9, J, T, Alpha6, C, R, H, Backspace, Tab, Return, Escape, Space, Alpha1, Alpha2, Alpha3, Alpha4, Alpha5, A, B, D, E, F, G, I, M, Q, S, W, UpArrow, DownArrow, RightArrow, LeftArrow, F1, X }
     public enum TouchPhase { Began, Moved, Stationary, Ended, Canceled }
     public struct Touch { public int fingerId; public Vector2 position; public TouchPhase phase; }
     public static class Cursor { public static bool visible = true; }
@@ -641,7 +641,7 @@ namespace UnityEngine.Rendering
 
 namespace UnityEngine.InputSystem
 {
-    public enum Key { None, Digit0, Digit7, Digit8, Digit9, LeftShift, RightShift, Backspace, F9, J, T, Digit6, C, R, H, Space, Enter, Tab, Escape, A, B, D, E, F, G, I, M, Q, S, W, Digit1, Digit2, Digit3, Digit4, Digit5, UpArrow, DownArrow, LeftArrow, RightArrow, F1 }
+    public enum Key { None, Digit0, Digit7, Digit8, Digit9, LeftShift, RightShift, Backspace, F9, J, T, Digit6, C, R, H, Space, Enter, Tab, Escape, A, B, D, E, F, G, I, M, Q, S, W, Digit1, Digit2, Digit3, Digit4, Digit5, UpArrow, DownArrow, LeftArrow, RightArrow, F1, X }
     public class ButtonControl { public bool isPressed, wasPressedThisFrame, wasReleasedThisFrame; }
     public class KeyControl : ButtonControl { }
     public class Keyboard { public static Keyboard current; public KeyControl this[Key k] => null; }

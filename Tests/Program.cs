@@ -1143,7 +1143,7 @@ public static class Program
             Check(Data.Recipes.FindLastIndex(x => x.name == "Hauler Bot") < Rec("Iron Bar"), "new recipes were added at the end (old saves keep their crafting jobs)");
 
             // camp layout: nothing overlaps, everything sits inside the fence, paths don't block
-            var stationIds = new[] { "workshop", "workbench", "forge", "gunsmith", "house1", "house2", "lab", "radio", "stash", "tent", "campfire", "scout" };
+            var stationIds = new[] { "workshop", "workbench", "forge", "gunsmith", "house1", "house2", "lab", "radio", "stash", "tent", "campfire", "scout", "tannery" };
             var pts = stationIds.Select(id => (id, p: G.world.Spot(id))).ToList();
             Check(pts.All(x => World.InBase(x.p, -1f)), "every camp building sits inside the fence");
             var close = pts.SelectMany((a, i) => pts.Skip(i + 1).Where(b => Vector3.Distance(a.p, b.p) < 4.5f).Select(b => a.id + "/" + b.id)).ToList();
@@ -1388,6 +1388,136 @@ public static class Program
 
             G.climate.Unforce();
             G.S.nights = nights0; Frames(2);
+        }
+
+        {
+            Console.WriteLine("\n-- leather / armor / ammo / mods / power / fishing --");
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            DevTools.God = true;
+            G.S.time = 0.5f;
+            G.player.Teleport(World.BaseCenter + new Vector3(0, 0, -3)); Frames(5);
+            int Rec(string n) => Data.Recipes.FindIndex(x => x.name == n);
+            void Make(string n) { G.Craft(Rec(n)); foreach (var j in G.S.jobs) j.endTicks = 0; Frames(2); }
+            // hides from animals
+            G.S.items[(int)Item.Hide] = 0;
+            var boar = Enemy.Spawn(EnemyKind.Boar, G.player.transform.position + new Vector3(6, 0, 6), 0, false);
+            boar.Damage(9999, true, false); Frames(5);
+            Check(G.S.items[(int)Item.Hide] == 1, "boars drop a hide");
+            int wolves = 0;
+            while (G.S.items[(int)Item.Hide] < 2 && wolves++ < 20) { var w = Enemy.Spawn(EnemyKind.Wolf, G.player.transform.position + new Vector3(6, 0, 6), 0, false); w.Damage(9999, true, false); Frames(3); }
+            Check(G.S.items[(int)Item.Hide] >= 2 && wolves > 0, $"wolves sometimes do ({wolves} wolves)");
+            // tanning
+            var rack = Interactable.All.OfType<RuinBuilding>().First(b => b.id == "tannery");
+            Check(rack.canBuild(), "with a hide you can build the Tanning Rack");
+            DevTools.Build("tannery");
+            G.S.items[(int)Item.Leather] = 0; G.S.items[(int)Item.Hide] = 2;
+            Make("Leather");
+            Check(G.S.items[(int)Item.Leather] == 1 && G.S.items[(int)Item.Hide] == 0, "2 hides tan into leather");
+            // armor: each tier is better, the best one goes on by itself
+            DevTools.Level("workbench", 2); DevTools.Level("forge", 2); DevTools.Build("lab"); DevTools.AddRes(100);
+            foreach (var g in Data.Gear) G.S.items[(int)g.item] = 0;
+            G.S.gear = new int[3];
+            G.S.items[(int)Item.Cloth] = 10;
+            Make("Wool Cap"); Make("Padded Jacket"); Make("Wrapped Boots");
+            Check(G.S.gear.All(x => Data.GearOf((Item)x)?.tier == 1), "cloth armor goes on as soon as it's made");
+            float cloth = G.ArmorReduction;
+            G.S.items[(int)Item.Leather] = 20; G.S.items[(int)Item.IronBar] = 20;
+            Make("Leather Cap"); Make("Leather Vest"); Make("Leather Boots");
+            Make("Iron Helmet"); Make("Iron Chestplate"); Make("Iron Boots");
+            Make("Crystal Circlet"); Make("Crystal Armor"); Make("Crystal Greaves");
+            Check(G.S.gear.All(x => Data.GearOf((Item)x)?.tier == 4) && G.ArmorReduction > cloth * 3, $"crystal armor is the best ({cloth:P0} -> {G.ArmorReduction:P0} off every hit)");
+            Check(Mathf.Approximately(G.GearSpeed, 0.08f), "crystal greaves make you faster");
+            DevTools.God = false; G.player.health = 100;
+            G.player.Damage(10);
+            Check(Mathf.Abs(G.player.health - (100 - 10 * (1 - G.ArmorReduction))) < 0.01f, $"armor takes its share off a hit ({100 - G.player.health:0.0} of 10)");
+            DevTools.God = true; G.player.health = G.player.maxHealth;
+            Frames(2);
+            var gearVis = G.player.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Gear");
+            Check(gearVis != null && gearVis.childCount >= 2 && G.player.GetComponentsInChildren<Transform>(true).Count(t => t.name == "GearBoot") == 2, "you can see the armor on your character");
+            G.Equip(Item.WoolCap); Frames(2);
+            Check(G.S.gear[0] == (int)Item.WoolCap && G.player.GetComponentsInChildren<Transform>(true).Count(t => t.name == "Gear") == 1, "swap pieces from the Bag (old visuals cleaned up)");
+            // backpacks
+            G.S.backpackCap = 140; G.S.items[(int)Item.Leather] = 10; G.S.items[(int)Item.Cloth] = 10;
+            Make("Leather Backpack (+30)");
+            Check(G.S.backpackCap == 170, "a Leather Backpack holds 30 more");
+            G.S.backpackCap = 200; Make("Iron-frame Pack (+40)");
+            Check(G.S.backpackCap == 240, "an Iron-frame Pack holds 40 more");
+            // special ammo
+            DevTools.Level("gunsmith", 2);
+            G.S.items[(int)Item.Arrow] = 30; G.S.items[(int)Item.Herb] = 4; G.S.items[(int)Item.FireArrow] = 0; G.S.items[(int)Item.PoisonArrow] = 0;
+            Make("Fire Arrows x10"); Make("Poison Arrows x10");
+            Check(G.S.items[(int)Item.FireArrow] >= 10 && G.S.items[(int)Item.PoisonArrow] >= 10, "Rook makes fire and poison arrows");
+            G.S.items[(int)Item.Bow] = 1; G.player.SelectWeapon(Item.Bow); G.S.arrowType = 0;
+            G.player.CycleAmmo();
+            Check(G.S.arrowType == 1 && G.player.AmmoFor(Data.Weapon(Item.Bow)) == Item.FireArrow, "X switches the bow to fire arrows");
+            G.player.CycleAmmo(); G.player.CycleAmmo();
+            Check(G.S.arrowType == 0, "and back round to normal ones");
+            var target = Enemy.Spawn(EnemyKind.Boar, G.player.transform.position + new Vector3(0, 0, 8), 0, false);
+            target.aggro = 0; float hp0 = target.hp;
+            target.burnT = 4f; Frames(60 * 2);
+            Check(target.hp < hp0 - 6f, $"burning enemies keep taking damage ({hp0 - target.hp:0.0} in 2s)");
+            UnityEngine.Object.Destroy(target.gameObject);
+            G.S.items[(int)Item.CrystalBullet] = 0; G.S.items[(int)Item.Bullet] = 20;
+            Make("Crystal Bullets x10");
+            Check(G.S.items[(int)Item.CrystalBullet] >= 10, "crystal bullets at an upgraded Gunsmith");
+            // mods
+            Make("Scope"); Make("Steady Grip"); Make("Crystal Edge");
+            Check(G.Has(Item.Scope) && G.Has(Item.Grip) && G.Has(Item.CrystalEdge), "weapon mods: Scope, Steady Grip, Crystal Edge");
+            // power
+            foreach (var pl in Placed.All.Where(x => x.Type >= Data.Generator).ToArray()) pl.Demolish();
+            G.S.genFuel = 0;
+            Vector3 Spot3()
+            {
+                for (float r = 6; r < 17; r += 1.3f)
+                    for (int k = 0; k < 24; k++)
+                    {
+                        var pp = World.BaseCenter + Quaternion.Euler(0, k * 15f, 0) * Vector3.forward * r;
+                        if (G.world.CanPlaceDecor(pp) && Vector3.Distance(pp, World.BaseCenter) > 5) return pp;
+                    }
+                return Vector3.zero;
+            }
+            Check(!G.Powered, "no power without a generator or panels");
+            G.world.PlaceDecor(Data.Generator, Spot3(), 0); Frames(2);
+            Check(!G.Powered, "a generator needs coal");
+            var genBox = GameObject.Everything.Select(g => g.GetComponent<GeneratorBox>()).First(g => g != null);
+            G.S.stored[(int)Res.Coal] = 10;
+            genBox.Interact(G.player);
+            Check(G.Powered && G.S.genFuel > 800, "3 coal = 15 minutes of power");
+            var forgeRec = Data.Recipes[Rec("Iron Bar")];
+            Check(Mathf.Approximately(G.CraftTime(forgeRec), forgeRec.time * 0.75f), "power makes the Forge and Workshop 25% faster");
+            var fenceAt = Spot3();
+            G.world.PlaceDecor(Data.ElectricFence, fenceAt, 0); Frames(2);
+            var fenceC = GameObject.Everything.Select(g => g.GetComponent<ElectricFence>()).FirstOrDefault(g => g != null);
+            var raider = Enemy.Spawn(EnemyKind.Raider, (fenceC != null ? fenceC.transform.position : fenceAt) + new Vector3(0.5f, 0, 0.5f), 0, false);
+            raider.aggro = 0; raider.speed = 0; raider.raid = true; float rhp = raider.hp; // (non-raid enemies get nudged out of camp)
+            Frames(70);
+            Check(raider.hp < rhp, $"the electric fence zaps enemies when the camp has power (fence {(fenceC != null ? fenceC.transform.position.ToString() : "missing")}, at {fenceAt}, raider {raider.transform.position}, powered {G.Powered}, alive {Enemy.All.Contains(raider)}, hp {raider.hp}/{rhp})");
+            UnityEngine.Object.Destroy(raider.gameObject);
+            G.S.genFuel = 0; Frames(2);
+            Check(!G.Powered, "out of coal, out of power");
+            G.world.PlaceDecor(Data.SolarPanel, Spot3(), 0); G.S.time = 0.5f; Frames(2);
+            Check(G.Powered, "solar panels power the camp by day");
+            G.S.time = 0.95f; Frames(2);
+            Check(!G.Powered, "but not at night");
+            G.S.time = 0.5f;
+            // fishing
+            var fspot = FishingSpot.All.OfType<FishingSpot>().FirstOrDefault(f => World.AreaAt(f.transform.position)?.id == "orchard");
+            Check(fspot != null && FishingSpot.All.OfType<FishingSpot>().Count() >= 4, "there are places to fish (orchard and woods ponds, an ice hole, the lake dock)");
+            G.player.Teleport(fspot.transform.position + new Vector3(0, 0, -2.4f)); Frames(3);
+            G.S.items[(int)Item.FishingRod] = 0;
+            fspot.Interact(G.player); Frames(60 * 7);
+            int fish0 = G.S.Stat("fish");
+            Check(fish0 == G.S.Stat("fish") && fspot.Prompt.Contains("Fishing Rod"), "no rod, no fishing");
+            Make("Fishing Rod");
+            int f0 = G.S.Stat("fish");
+            fspot.Interact(G.player);
+            Check(fspot.Prompt.StartsWith("Fishing"), "cast the line");
+            Frames(60 * 7);
+            Check(G.S.Stat("fish") == f0 + 1, "something bites within a few seconds");
+            G.S.items[(int)Item.Fish] = 2; G.S.items[(int)Item.Potato] = 1;
+            Make("Fish Stew");
+            Check(G.S.items[(int)Item.FishStew] >= 1, "fish + potato make Fish Stew");
+            G.player.Teleport(World.BaseCenter + new Vector3(0, 0, -3)); Frames(5);
         }
 
         // snapshots for the 3D preview (real generated world, fade state from the simulation)
