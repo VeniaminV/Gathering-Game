@@ -317,12 +317,18 @@ public class World : MonoBehaviour
             float a = i * 40f * Mathf.Deg2Rad;
             Art.P(PrimitiveType.Cylinder, Root, BaseCenter + new Vector3(Mathf.Sin(a) * (6.2f + (i % 3) * 1.1f), 0.06f, Mathf.Cos(a) * (6.2f + (i % 3) * 1.1f)), new Vector3(0.5f, 0.03f, 0.38f), Art.Hex("#8C8A84"));
         }
-        for (int i = 0; i < 16; i++)
+        // one continuous fence: a 16-sided ring, with openings where the road crosses (north and south)
+        const int sides = 16;
+        float fr = BaseRadius + 0.5f;
+        Vector3 Corner(int k) { float a = (k * 360f / sides + 360f / sides / 2f) * Mathf.Deg2Rad; return BaseCenter + new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * fr; }
+        for (int k = 0; k < sides; k++)
         {
-            float a = i * 22.5f * Mathf.Deg2Rad;
-            if (i == 4 || i == 12) continue; // gaps for the road
-            Vector3 p = BaseCenter + new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * (BaseRadius + 0.5f);
-            Models.Fence(Root, p, -i * 22.5f + 90);
+            bool gap = k == sides - 1 || k == sides / 2 - 1; // the sides centred on 0 and 180 degrees
+            if (gap) continue;
+            bool gapBefore = k == 0 || k == sides / 2, gapAfter = k == sides - 2 || k == sides / 2 - 2;
+            Models.FenceRun(Root, Corner(k), Corner(k + 1), gapBefore, true);
+            if (gapBefore) Models.GatePost(Root, Corner(k));
+            if (gapAfter) Models.GatePost(Root, Corner(k + 1));
         }
 
         // stash (upgradable)

@@ -666,6 +666,47 @@ public static class Models
         return t;
     }
 
+    // a straight picket fence from a to b: posts every ~2m, two rails, evenly spaced pickets
+    public static Transform FenceRun(Transform parent, Vector3 a, Vector3 b, bool startPost, bool endPost)
+    {
+        Vector3 d = b - a; d.y = 0;
+        float len = d.magnitude;
+        var t = Art.Node("Fence", parent, (a + b) / 2f);
+        t.localEulerAngles = new Vector3(0, Mathf.Atan2(-d.z, d.x) * Mathf.Rad2Deg, 0); // local x runs from a to b
+        Color post = Art.Hex("#7A4E27"), rail = Art.Hex("#8B5A2B"), picket = Art.Hex("#BF8C55");
+        int posts = Mathf.Max(1, Mathf.RoundToInt(len / 2.1f));
+        for (int i = 0; i <= posts; i++)
+        {
+            if ((i == 0 && !startPost) || (i == posts && !endPost)) continue;
+            float x = -len / 2f + len * i / posts;
+            Art.P(Cube, t, new Vector3(x, 0.55f, 0), new Vector3(0.16f, 1.1f, 0.16f), post, true);
+            Art.P(Cube, t, new Vector3(x, 1.13f, 0), new Vector3(0.2f, 0.06f, 0.2f), DarkWood);
+        }
+        Art.P(Cube, t, new Vector3(0, 0.75f, 0.06f), new Vector3(len, 0.1f, 0.06f), rail);
+        Art.P(Cube, t, new Vector3(0, 0.3f, 0.06f), new Vector3(len, 0.1f, 0.06f), rail);
+        int pickets = Mathf.FloorToInt((len - 0.3f) / 0.3f);
+        float start = -(pickets - 1) * 0.3f / 2f;
+        for (int i = 0; i < pickets; i++)
+        {
+            float x = start + i * 0.3f;
+            if (Mathf.Abs(Mathf.Repeat(x + len / 2f + len / posts / 2f, len / posts) - len / posts / 2f) < 0.17f) continue; // leave room at the posts
+            Art.P(Cube, t, new Vector3(x, 0.45f, 0.11f), new Vector3(0.16f, 0.9f, 0.04f), picket);
+            Art.P(Cube, t, new Vector3(x, 0.9f, 0.11f), new Vector3(0.113f, 0.113f, 0.04f), new Vector3(0, 0, 45), picket);
+        }
+        return t;
+    }
+
+    // taller post with a little lantern, either side of a camp entrance
+    public static Transform GatePost(Transform parent, Vector3 pos)
+    {
+        var t = Art.Node("Gate post", parent, pos);
+        Art.P(Cube, t, new Vector3(0, 0.9f, 0), new Vector3(0.26f, 1.8f, 0.26f), Art.Hex("#6B4423"), true);
+        Art.P(Cube, t, new Vector3(0, 1.84f, 0), new Vector3(0.34f, 0.08f, 0.34f), DarkWood);
+        Art.P(Cube, t, new Vector3(0, 2.0f, 0), new Vector3(0.18f, 0.22f, 0.18f), Art.Hex("#FFD58A"), false, 1.5f);
+        Art.P(Cube, t, new Vector3(0, 2.14f, 0), new Vector3(0.24f, 0.05f, 0.24f), DarkWood);
+        return t;
+    }
+
     public static Light Campfire(Transform parent, Vector3 pos)
     {
         var t = Art.Node("Campfire", parent, pos);

@@ -1044,6 +1044,7 @@ public static class Program
         }
         Snap("w_camp", G.world.Spot("house1") + new Vector3(0.3f, 0, 0.2f));
         Snap("w_camp2", new Vector3(-7, 0, 13));
+        Snap("w_ring", World.BaseCenter + new Vector3(0, 0, -1));
         var m4 = WalkIn.All.First(w => w.id == "maple4");
         Snap("w_suburb", m4.transform.position + m4.transform.TransformDirection(new Vector3(1.5f, 0, 0.5f)));
         var st = WalkIn.All.First(w => w.id == "store");
