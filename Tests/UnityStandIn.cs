@@ -69,7 +69,22 @@ namespace UnityEngine
         }
     }
     public class Behaviour : Component { public bool enabled = true; }
-    public class MonoBehaviour : Behaviour { public Coroutine StartCoroutine(IEnumerator r) => null; }
+    public class MonoBehaviour : Behaviour
+    {
+        // the tests step story-scene coroutines once per frame (music synthesis is skipped: too slow, and silent here anyway)
+        public static readonly List<KeyValuePair<MonoBehaviour, IEnumerator>> Running = new List<KeyValuePair<MonoBehaviour, IEnumerator>>();
+        public Coroutine StartCoroutine(IEnumerator r)
+        {
+            // like Unity: runs right away up to the first yield, then once per frame
+            if (GetType().Name == "Cutscene" && r.MoveNext()) Running.Add(new KeyValuePair<MonoBehaviour, IEnumerator>(this, r));
+            return null;
+        }
+        public static void StepCoroutines()
+        {
+            foreach (var kv in Running.ToArray())
+                if (kv.Key.destroyed || !kv.Value.MoveNext()) Running.Remove(kv);
+        }
+    }
     public class Coroutine { }
 
     public class GameObject : Object
@@ -229,7 +244,7 @@ namespace UnityEngine
         public Ray ScreenPointToRay(Vector3 p) => new Ray(new Vector3(0, 20, 0), Vector3.down); public Vector3 WorldToScreenPoint(Vector3 p) => new Vector3(640 + p.x * 10, 360 + p.z * 5, 10);
     }
     public enum CameraClearFlags { Skybox, SolidColor }
-    public class Light : Behaviour { public LightType type; public Color color; public float range, intensity; public LightShadows shadows; }
+    public class Light : Behaviour { public LightType type; public Color color; public float range, intensity, shadowStrength = 1f; public LightShadows shadows; }
     public enum LightType { Spot, Directional, Point }
     public enum LightShadows { None, Hard, Soft }
     public class Shader : Object { public static Shader Find(string n) => new Shader { name = n }; }
@@ -251,10 +266,12 @@ namespace UnityEngine
     public class Texture2D : Texture
     {
         public Texture2D(int w, int h) { } public Texture2D(int w, int h, TextureFormat f, bool mip) { } public static Texture2D whiteTexture;
-        public void SetPixel(int x, int y, Color c) { } public void Apply() { }
+        public void SetPixel(int x, int y, Color c) { } public void Apply() { } public TextureWrapMode wrapMode; public FilterMode filterMode;
     }
     public enum TextureFormat { RGBA32 }
-    public static class RenderSettings { public static Color ambientLight, fogColor; public static Rendering.AmbientMode ambientMode; public static bool fog; public static FogMode fogMode; public static float fogStartDistance, fogEndDistance; }
+    public enum TextureWrapMode { Repeat, Clamp }
+    public enum FilterMode { Point, Bilinear }
+    public static class RenderSettings { public static Color ambientLight, fogColor, ambientSkyColor, ambientEquatorColor, ambientGroundColor; public static Rendering.AmbientMode ambientMode; public static bool fog; public static FogMode fogMode; public static float fogStartDistance, fogEndDistance; }
     public enum FogMode { Linear, Exponential }
     public static class QualitySettings { public static float shadowDistance; public static int antiAliasing; public static void SetQualityLevel(int i, bool b) { } }
     public static class PlayerPrefs
@@ -531,19 +548,20 @@ namespace UnityEngine
     public class DefaultExecutionOrder : Attribute { public DefaultExecutionOrder(int o) { } }
     public class TextAreaAttribute : Attribute { }
     public static class Resources { public static T Load<T>(string p) where T : Object => default; }
-    public class GUIUtility { public static string systemCopyBuffer; }
+    public class GUIUtility { public static string systemCopyBuffer; public static void RotateAroundPivot(float angle, Vector2 pivot) { } }
 
     // IMGUI
     public enum EventType { Repaint, Layout, MouseDown, MouseDrag, MouseUp }
     public class Event { public static Event current; public EventType type; public Vector2 mousePosition; public void Use() { } }
     public enum TextAnchor { MiddleCenter, UpperLeft, UpperRight, UpperCenter }
-    public enum FontStyle { Normal, Bold }
+    public enum FontStyle { Normal, Bold, Italic, BoldAndItalic }
     public enum ScaleMode { StretchToFill }
     public class RectOffset { public RectOffset(int l, int r, int t, int b) { } }
     public class GUIStyleState { public Texture2D background; public Color textColor; }
     public class GUIStyle
     {
-        public GUIStyle() { } public GUIStyle(GUIStyle o) { }
+        public GUIStyle() { }
+        public GUIStyle(GUIStyle o) { if (o == null) return; fontSize = o.fontSize; wordWrap = o.wordWrap; richText = o.richText; fontStyle = o.fontStyle; alignment = o.alignment; normal.textColor = o.normal.textColor; font = o.font; clipping = o.clipping; }
         public GUIStyleState normal = new GUIStyleState(), hover = new GUIStyleState(), active = new GUIStyleState(), focused = new GUIStyleState(), onNormal = new GUIStyleState(), onHover = new GUIStyleState(); public RectOffset border, padding; public int fontSize; public bool wordWrap, richText; public FontStyle fontStyle; public TextAnchor alignment; public Font font; public TextClipping clipping;
         public static GUIStyle none;
     }
@@ -555,9 +573,33 @@ namespace UnityEngine
         public static GUISkin skin; public static Color color; public static int depth; public static bool enabled; public static Matrix4x4 matrix;
         public static void Box(Rect r, GUIContent c, GUIStyle s) { }
         public static bool Button(Rect r, string t, GUIStyle s) => false; public static bool Button(Rect r, GUIContent c, GUIStyle s) => false;
-        public static void Label(Rect r, string t) { } public static void Label(Rect r, string t, GUIStyle s) { }
+        public static void Label(Rect r, string t) { }
+        public static void Label(Rect r, string t, GUIStyle s)
+        {
+            if (Rec == null || s == null) return;
+            var c = s.normal.textColor;
+            Rec.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "{{\"k\":\"t\",\"r\":[{0},{1},{2},{3}],\"m\":{4},\"c\":[{5},{6},{7},{8}],\"fs\":{9},\"b\":{10},\"i\":{11},\"al\":\"{12}\",\"ww\":{13},\"s\":{14}}}",
+                r.x, r.y, r.width, r.height, M(), c.r, c.g, c.b, c.a, s.fontSize, s.fontStyle == FontStyle.Bold || s.fontStyle == FontStyle.BoldAndItalic ? "true" : "false",
+                s.fontStyle == FontStyle.Italic || s.fontStyle == FontStyle.BoldAndItalic ? "true" : "false", s.alignment, s.wordWrap ? "true" : "false", Json(t)));
+        }
         public static void DrawTexture(Rect r, Texture t) { }
-        public static void DrawTexture(Rect r, Texture t, ScaleMode m, bool alpha, float aspect, Color c, float bw, float br) { }
+        public static void DrawTexture(Rect r, Texture t, ScaleMode m, bool alpha, float aspect, Color c, float bw, float br)
+        {
+            if (Rec == null) return;
+            Rec.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "{{\"k\":\"r\",\"r\":[{0},{1},{2},{3}],\"m\":{4},\"c\":[{5},{6},{7},{8}],\"bw\":{9},\"br\":{10},\"g\":{11}}}",
+                r.x, r.y, r.width, r.height, M(), c.r, c.g, c.b, c.a, bw, br, t != null && t != Texture2D.whiteTexture ? "true" : "false"));
+        }
+        // the tests can record every draw call to look at the UI outside Unity
+        public static System.Collections.Generic.List<string> Rec;
+        static string M()
+        {
+            var a = matrix.m;
+            if (a == null) return "[1,0,0,1,0,0]";
+            return string.Format(System.Globalization.CultureInfo.InvariantCulture, "[{0},{1},{2},{3},{4},{5}]", a[0], a[4], a[1], a[5], a[3], a[7]);
+        }
+        static string Json(string t) => "\"" + (t ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n") + "\"";
     }
     public static class GUILayout
     {

@@ -6,7 +6,7 @@ using UnityEngine;
 public class GameManager : MonoBehaviour
 {
     public static GameManager I;
-    public const string Version = "0.9 (Dec 2 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
+    public const string Version = "0.10 (Dec 2 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
 
     public SaveData S;
     public Player player;

@@ -7,7 +7,9 @@ public class DayNight : MonoBehaviour
     public static readonly List<Light> NightLights = new List<Light>();
     public Light sun;
 
-    static readonly Color DayAmbient = new Color(0.62f, 0.62f, 0.66f), NightAmbient = new Color(0.16f, 0.18f, 0.34f);
+    // three-tone ambient: brighter from the sky, darker from the ground, so the sides of things read as shaded
+    static readonly Color DaySkyAmb = new Color(0.56f, 0.6f, 0.68f), DayEqAmb = new Color(0.44f, 0.43f, 0.42f), DayGroundAmb = new Color(0.27f, 0.25f, 0.22f);
+    static readonly Color NightSkyAmb = new Color(0.17f, 0.2f, 0.36f), NightEqAmb = new Color(0.12f, 0.13f, 0.24f), NightGroundAmb = new Color(0.06f, 0.06f, 0.1f);
     static readonly Color DaySky = new Color(0.58f, 0.8f, 0.95f), NightSky = new Color(0.06f, 0.08f, 0.18f), DuskSky = new Color(0.95f, 0.6f, 0.45f);
 
     float T => GameManager.I.S.time;
@@ -37,7 +39,8 @@ public class DayNight : MonoBehaviour
             sun.type = LightType.Directional;
         }
         sun.shadows = LightShadows.Soft;
-        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+        sun.shadowStrength = 0.82f;
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Linear;
         RenderSettings.fogStartDistance = 42f;
@@ -59,11 +62,14 @@ public class DayNight : MonoBehaviour
         float dusk = Mathf.Clamp01(1f - Mathf.Abs(s) * 3f);
 
         sun.transform.rotation = Quaternion.Euler(Mathf.Lerp(35f, 60f, DayFactor), -40f + T * 80f, 0);
-        sun.intensity = Mathf.Lerp(0.35f, 1.15f, DayFactor);
-        Color day = Color.Lerp(Color.white, new Color(1f, 0.75f, 0.55f), dusk);
+        sun.intensity = Mathf.Lerp(0.35f, 1.0f, DayFactor);
+        Color day = Color.Lerp(new Color(1f, 0.95f, 0.86f), new Color(1f, 0.72f, 0.5f), dusk); // warm, a bit softer than pure white
         sun.color = Color.Lerp(new Color(0.55f, 0.65f, 1f), day, DayFactor);
 
-        RenderSettings.ambientLight = Color.Lerp(NightAmbient, DayAmbient, DayFactor);
+        RenderSettings.ambientSkyColor = Color.Lerp(NightSkyAmb, DaySkyAmb, DayFactor);
+        RenderSettings.ambientEquatorColor = Color.Lerp(NightEqAmb, DayEqAmb, DayFactor);
+        RenderSettings.ambientGroundColor = Color.Lerp(NightGroundAmb, DayGroundAmb, DayFactor);
+        RenderSettings.ambientLight = RenderSettings.ambientSkyColor;
         var cam = Camera.main;
         var sky = Color.Lerp(Color.Lerp(NightSky, DaySky, DayFactor), DuskSky, dusk * 0.5f);
         if (cam != null) cam.backgroundColor = sky;

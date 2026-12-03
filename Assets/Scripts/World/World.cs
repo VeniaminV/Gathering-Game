@@ -138,7 +138,7 @@ public class World : MonoBehaviour
     // ground --------------------------------------------------------------
     void BuildGround()
     {
-        Color[] g = { Art.Hex("#8CC65A"), Art.Hex("#5FA04A"), Art.Hex("#A4A89A") };
+        Color[] g = { Art.Hex("#7AB04F"), Art.Hex("#5A9646"), Art.Hex("#9A9D90") }; // a touch deeper than before, less glare
         for (int i = 0; i < 3; i++)
         {
             var gr = Art.P(PrimitiveType.Cube, Root, new Vector3(0, -0.5f, i * ZoneLen + ZoneLen / 2), new Vector3(HalfW * 2 + 50, 1, ZoneLen), g[i], true);
@@ -302,7 +302,21 @@ public class World : MonoBehaviour
     // base camp -------------------------------------------------------------
     void BuildBase()
     {
-        Art.P(PrimitiveType.Cylinder, Root, BaseCenter + Vector3.up * 0.01f, new Vector3(BaseRadius * 2, 0.02f, BaseRadius * 2), Art.Hex("#C9A66B"));
+        // camp ground: darker packed dirt with a worn edge, a trampled middle and a few scuffed patches.
+        // each layer sits a few mm above the last (and above the road) so nothing flickers.
+        Art.P(PrimitiveType.Cylinder, Root, BaseCenter + Vector3.up * 0.015f, new Vector3(BaseRadius * 2 + 1.2f, 0.03f, BaseRadius * 2 + 1.2f), Art.Hex("#7E6440"));
+        Art.P(PrimitiveType.Cylinder, Root, BaseCenter + Vector3.up * 0.0225f, new Vector3(BaseRadius * 2, 0.045f, BaseRadius * 2), Art.Hex("#9C7B4E"));
+        Art.P(PrimitiveType.Cylinder, Root, BaseCenter + Vector3.up * 0.0275f, new Vector3(9.5f, 0.055f, 9.5f), Art.Hex("#8C6D44"));
+        Art.P(PrimitiveType.Cylinder, Root, BaseCenter + Vector3.up * 0.03f, new Vector3(4.2f, 0.06f, 4.2f), Art.Hex("#6E5A44")); // ash and soot round the fire
+        float[][] patches = { new[] { -6.5f, -3f, 2.6f }, new[] { 5.5f, 5f, 2.2f }, new[] { -4f, 6.5f, 1.8f }, new[] { 7f, -4.5f, 2f }, new[] { -8f, 3f, 1.6f }, new[] { 1.5f, -8f, 2.4f } };
+        foreach (var pt in patches)
+            Art.P(PrimitiveType.Cylinder, Root, BaseCenter + new Vector3(pt[0], 0.0255f, pt[1]), new Vector3(pt[2], 0.051f, pt[2] * 0.75f), pt[0] > 0 ? Art.Hex("#A58556") : Art.Hex("#8E7048"));
+        // a few flat stones
+        for (int i = 0; i < 9; i++)
+        {
+            float a = i * 40f * Mathf.Deg2Rad;
+            Art.P(PrimitiveType.Cylinder, Root, BaseCenter + new Vector3(Mathf.Sin(a) * (6.2f + (i % 3) * 1.1f), 0.06f, Mathf.Cos(a) * (6.2f + (i % 3) * 1.1f)), new Vector3(0.5f, 0.03f, 0.38f), Art.Hex("#8C8A84"));
+        }
         for (int i = 0; i < 16; i++)
         {
             float a = i * 22.5f * Mathf.Deg2Rad;
@@ -1144,6 +1158,7 @@ public class ZoneManager : MonoBehaviour
         Current = z;
         if (first) return;
         g.Toast("Entering the " + World.ZoneNames[z]);
+        if (z >= 1) g.cutscene.Chapter(z); // a short story scene the first time
         g.S.AddStat("zone_" + z);
         g.ads.Interstitial();
     }

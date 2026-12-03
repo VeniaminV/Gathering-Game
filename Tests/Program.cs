@@ -253,7 +253,59 @@ public static class Program
             foreach (var mb in mbs) if (started.Add(mb)) Invoke(mb, "Start");
             foreach (var mb in mbs) if (mb) Invoke(mb, "Update");
             foreach (var mb in mbs) if (mb) Invoke(mb, "LateUpdate");
+            MonoBehaviour.StepCoroutines();
         }
+    }
+
+    // record the HUD's draw calls in a few states, to render them in the browser preview
+    static void RecordUi(GameManager G, string dir)
+    {
+        void Snap(string name)
+        {
+            if (GUI.skin == null) { GUI.skin = new GUISkin { label = new GUIStyle(), box = new GUIStyle(), button = new GUIStyle() }; GUIStyle.none = new GUIStyle(); }
+            Event.current = new Event { type = EventType.Layout, mousePosition = new Vector2(-50, -50) };
+            Invoke(G.hud, "OnGUI");
+            GUI.Rec = new List<string>();
+            Event.current = new Event { type = EventType.Repaint, mousePosition = new Vector2(-50, -50) };
+            Invoke(G.hud, "OnGUI");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, name + ".json"), "[" + string.Join(",\n", GUI.Rec) + "]");
+            Console.WriteLine($"recorded {name}: {GUI.Rec.Count} draws");
+            GUI.Rec = null; Event.current = null;
+        }
+        foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+        GameInput.simulateTouch = false;
+        G.hud.win = HUD.Win.None;
+        G.player.Teleport(World.BaseCenter + new Vector3(-2, 0, -3)); Frames(10);
+        G.S.quest = 14; G.S.coins = 248; G.player.health = 72;
+        for (int i = 0; i < Data.ResCount; i++) { G.S.discovered[i] = true; G.S.carried[i] = 3 + i * 4; }
+        G.S.weapon = (int)Item.Bat; G.S.batTier = 2; G.S.buffSprint = 120; G.S.fedTime = 400;
+        G.hud.Toast("Found a Box of Nails! Upgrade your Metal Bat at the Workbench.");
+        Frames(20);
+        Snap("ui_hud");
+        G.hud.StartPlacing(5); Frames(5);
+        Snap("ui_build");
+        G.hud.StopBuilding(); Frames(2);
+        G.S.flags.Remove("chapter_1");
+        G.cutscene.Chapter(1);
+        Frames(75);
+        Snap("ui_title");
+        int guard = 0;
+        while (G.cutscene.Line == null && guard++ < 600) Frames(1);
+        Frames(40);
+        Snap("ui_line");
+        guard = 0;
+        while (G.cutscene.Playing && guard++ < 60 * 40) Frames(1);
+    }
+
+    static void DrawHud(GameManager G)
+    {
+        if (GUI.skin == null) { GUI.skin = new GUISkin { label = new GUIStyle(), box = new GUIStyle(), button = new GUIStyle() }; GUIStyle.none = new GUIStyle(); }
+        foreach (var et in new[] { EventType.Layout, EventType.Repaint })
+        {
+            Event.current = new Event { type = et, mousePosition = new Vector2(300, 300) };
+            Invoke(G.hud, "OnGUI");
+        }
+        Event.current = null;
     }
 
     // draws every window and HUD state (IMGUI) to catch crashes in UI code
@@ -316,6 +368,7 @@ public static class Program
         catch (TargetInvocationException e) { Console.WriteLine("Awake crashed: " + e.InnerException); return 1; }
         var G = GameManager.I;
         G.SetFlag("intro"); G.SetFlag("customized");
+        for (int c = 1; c <= 5; c++) G.SetFlag("chapter_" + c); // story scenes are tested on their own below
         typeof(GameManager).GetField("newGame", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(G, false);
         Console.WriteLine($"world: {ExploreSite.All.Count} sites ({string.Join(", ", ExploreSite.All.Select(x => x.id + " " + x.room.ToString("0.0")))}), {TravelTower.All.Count} towers, {GameObject.Everything.Count} objects, {WalkIn.All.Count} walk-ins, {Obstacles.Count} wall boxes, {Fader.All.Count} faders, {ResourceNode.All.Count} nodes");
 
@@ -865,6 +918,38 @@ public static class Program
             G.player.Teleport(World.BaseCenter + new Vector3(0, 0, 6)); Frames(30);
         }
 
+        // round 6: story scenes, lighting
+        {
+            Console.WriteLine("\n-- story scenes / lighting --");
+            Check(RenderSettings.ambientMode == UnityEngine.Rendering.AmbientMode.Trilight && RenderSettings.ambientGroundColor.r < RenderSettings.ambientSkyColor.r,
+                "three-tone ambient light (sides of things get shaded)");
+            var cs = G.cutscene;
+            G.S.flags.Remove("chapter_3");
+            G.player.Teleport(World.ZoneEntry(3) + new Vector3(0, 0, 3)); Frames(2);
+            cs.Chapter(3);
+            Frames(60);
+            Check(cs.Playing && cs.Title == "CHAPTER IV" && cs.Bars > 0.99f && G.Blocked && G.cam.cinematic, "a chapter scene: bars in, title card up, game paused");
+            DrawHud(G);
+            Frames(60 * 3);
+            Check(cs.Line != null && cs.Shown < cs.Line.Length || cs.LineDone, "then the lines type themselves out");
+            int shown0 = cs.Shown; Frames(10);
+            Check(cs.LineDone || cs.Shown > shown0, "typing keeps going");
+            DrawHud(G);
+            int guard = 0;
+            while (cs.Playing && guard++ < 60 * 40) Frames(1);
+            Check(!cs.Playing && !G.cam.cinematic && G.cam.focus == null && !G.Blocked, $"it finishes on its own ({guard / 60f:0}s) and gives control back");
+            Check(G.HasFlag("chapter_3"), "and only plays once");
+            cs.Chapter(3); Frames(5);
+            Check(!cs.Playing, "entering the zone again doesn't replay it");
+            // tapping through
+            G.S.flags.Remove("chapter_4");
+            cs.Chapter(4);
+            guard = 0;
+            while (cs.Playing && guard++ < 60 * 40) { if (guard % 20 == 0) Input.pressed.Add(KeyCode.Space); Frames(1); Input.pressed.Clear(); }
+            Check(!cs.Playing && guard < 60 * 8, $"space skips through quickly ({guard / 60f:0.0}s)");
+            G.player.Teleport(World.BaseCenter + new Vector3(0, 0, 6)); Frames(5);
+        }
+
         // round 5: walled areas behind debris, act 6, no z-fighting at the crater
         {
             Console.WriteLine("\n-- debris / walled areas / act 6 --");
@@ -1000,6 +1085,7 @@ public static class Program
             DumpNear(G.world.Root, G.player.transform, tw1.transform.position, 10f, System.IO.Path.Combine(dumpDir, "w_tower.json"));
         }
 
+        if (dumpDir != null) RecordUi(G, dumpDir);
         GuiPass(G);
 
         Console.WriteLine($"\nsimulated {Time.frameCount} frames, {Enemy.All.Count} enemies alive");

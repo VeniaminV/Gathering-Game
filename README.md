@@ -81,6 +81,8 @@ Reopen the project and check the version at the bottom of the pause menu (Esc). 
 - **Developer menu (F9, password-locked):** jump to any step of the story (everything before it gets built, recruited and unlocked), add any amount of resources, gold, ammo, food and gear, max out the bat/bow and buildings, god mode, change the time of day, start a raid, and teleport to any zone or the current quest marker. It locks again every time the game starts. The password lives in `Gameplay/DevTools.cs`.
 - **30 achievements**, with Steam hookup ready (see below).
 - **Settings:** music/sound volume, graphics quality, UI size, screen shake, minimap, touch controls, and a save-transfer code to move progress between phone and PC.
+- **Story scenes:** letterbox bars, a chapter title card, text that types itself out while the camera slowly circles the scene (Space / tap finishes a line, again to move on). There's a prologue, a scene at the crater, the epilogue, and a short chapter scene the first time you reach each zone plus one for the Aftermath.
+- **Look:** three-tone ambient light so the sides of things are shaded, a warmer sun, darker worn dirt at camp. The UI has soft gradient panels, drawn icons on the menu buttons and the weapon hotbar, the current act on the quest card, and a crosshair.
 - **Music** composed in code with day, night, danger and eerie moods that crossfade, plus weather (snow up north, crystal motes in the Hollow, fireflies at night).
 
 ## Adding real 3D art
@@ -133,7 +135,7 @@ These run as **test versions** right now so the whole game is playable. Going li
 ```
 cd Tests
 dotnet run            # builds every walk-in building: walls, doors, furniture inside the walls, fading, searching (~250 checks)
-dotnet run -- sim     # boots the whole game, checks where buildings landed, then simulates ~5000 frames (~3700 checks: sprint, walls blocking hits, weapon upgrades, dev menu, build mode, raids, bosses, food, hauler trips, deposits, sites and towers)
+dotnet run -- sim     # boots the whole game, checks where buildings landed, then simulates ~5000 frames (~3950 checks: sprint, walls blocking hits, weapon upgrades, dev menu, build mode, raids, bosses, food, hauler trips, deposits, sites and towers)
 ```
 
 ## Notes for building to a device

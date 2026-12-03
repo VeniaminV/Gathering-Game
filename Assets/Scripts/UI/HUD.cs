@@ -14,7 +14,7 @@ public partial class HUD : MonoBehaviour
     GameManager G => GameManager.I;
 
     // palette
-    public static readonly Color PanelC = new Color(0.15f, 0.12f, 0.1f, 0.9f), Panel2 = new Color(0.24f, 0.2f, 0.16f, 0.96f), Line = new Color(1, 1, 1, 0.08f),
+    public static readonly Color PanelC = new Color(0.17f, 0.135f, 0.11f, 0.93f), Panel2 = new Color(0.25f, 0.205f, 0.165f, 0.96f), Line = new Color(1, 1, 1, 0.08f),
         Cream = new Color(1f, 0.96f, 0.88f), Muted = new Color(0.8f, 0.72f, 0.62f), Accent = new Color(0.96f, 0.64f, 0.26f),
         Good = new Color(0.5f, 0.82f, 0.45f), Bad = new Color(0.93f, 0.4f, 0.33f), Gold = new Color(1f, 0.83f, 0.38f),
         Blue = new Color(0.38f, 0.68f, 0.92f), Purple = new Color(0.72f, 0.45f, 1f), ShadowC = new Color(0, 0, 0, 0.35f),
@@ -158,13 +158,6 @@ public partial class HUD : MonoBehaviour
         GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, c, w, radius);
     }
 
-    void Card(Rect r, float radius = 14, Color? fill = null)
-    {
-        Reg(r);
-        RR(new Rect(r.x + 1, r.y + 4, r.width, r.height), ShadowC, radius);
-        RR(r, fill ?? PanelC, radius);
-        Outline(r, Line, 1.5f, radius);
-    }
 
     static void Dot(Vector2 c, float rad, Color col) { RR(new Rect(c.x - rad, c.y - rad, rad * 2, rad * 2), col, rad); }
 
@@ -354,15 +347,6 @@ public partial class HUD : MonoBehaviour
         float a = Mathf.Max(hurt * 0.7f, low * (0.35f + Mathf.Sin(Time.time * 4f) * 0.12f));
         if (a <= 0.01f || !Repaint) return;
         GUI.DrawTexture(new Rect(0, 0, VW, VH), Art.Vignette, ScaleMode.StretchToFill, true, 0, new Color(0.85f, 0.1f, 0.1f, a), 0, 0);
-    }
-
-    void DrawCutscene()
-    {
-        float bar = 95;
-        RR(new Rect(0, 0, VW, bar), Color.black, 0);
-        RR(new Rect(0, VH - bar - 30, VW, bar + 30), Color.black, 0);
-        if (G.cutscene.Line != null) Txt(new Rect(60, VH - bar - 20, VW - 120, bar), G.cutscene.Line, bigS, Cream);
-        Txt(new Rect(VW - 230, VH - 28, 210, 20), "tap / space to continue", tiny);
     }
 
     void DrawWorldMarkers()
@@ -619,11 +603,13 @@ public partial class HUD : MonoBehaviour
         Dot(av + new Vector2(-4, -5), 1.8f, new Color(0.1f, 0.1f, 0.1f));
         Dot(av + new Vector2(4, -5), 1.8f, new Color(0.1f, 0.1f, 0.1f));
         float hf = p.health / p.maxHealth;
-        Txt(new Rect(card.x + 60, card.y + 10, 120, 18), "Health", small, Muted);
+        Glyph("heart", new Vector2(card.x + 68, card.y + 19), 12, hf < 0.35f ? Bad : new Color(0.95f, 0.45f, 0.42f));
+        Txt(new Rect(card.x + 78, card.y + 10, 120, 18), "Health", small, Muted);
         Txt(new Rect(card.x + 150, card.y + 10, 100, 18), $"<b>{Mathf.CeilToInt(p.health)}</b> / {p.maxHealth:0}", new GUIStyle(small) { alignment = TextAnchor.UpperRight });
         Bar(new Rect(card.x + 60, card.y + 29, 192, 12), hf, Color.Lerp(Bad, Good, hf));
         float bf = (float)G.CarriedCount / S.backpackCap;
-        Txt(new Rect(card.x + 60, card.y + 46, 120, 18), "Backpack", small, Muted);
+        Glyph("bag", new Vector2(card.x + 68, card.y + 55), 12, G.BagFull ? Bad : Accent);
+        Txt(new Rect(card.x + 78, card.y + 46, 120, 18), "Backpack", small, Muted);
         Txt(new Rect(card.x + 150, card.y + 46, 100, 18), G.BagFull ? "<color=#ff8a7a><b>FULL</b></color>" : $"<b>{G.CarriedCount}</b> / {S.backpackCap}", new GUIStyle(small) { alignment = TextAnchor.UpperRight });
         Bar(new Rect(card.x + 60, card.y + 65, 192, 8), bf, G.BagFull ? Bad : Accent);
         RR(new Rect(card.x + 14, card.y + 86, card.width - 28, 1), Line, 0);
@@ -673,22 +659,28 @@ public partial class HUD : MonoBehaviour
         float bx = VW - 12;
         string[] names = { "Menu", "Shop", "Tasks", "Journal", "Map", "Build", "Bag" };
         string[] keys = { "Esc", "G", "T", "J", "M", "B", "I" };
+        string[] icons = { "menu", "coin", "tasks", "book", "map", "hammer", "bag" };
         Win[] wins = { Win.Pause, Win.Shop, Win.Tasks, Win.Journal, Win.Map, Win.Build, Win.Inventory };
         for (int i = 0; i < names.Length; i++)
         {
             bx -= 62;
-            var br = new Rect(bx, 12, 58, 46);
-            if (Button(br, "", i == 1 ? GoldBtn : new Color(0.32f, 0.27f, 0.22f, 0.95f))) Toggle(wins[i]);
-            Txt(new Rect(br.x, br.y + 7, br.width, 20), names[i], new GUIStyle(centerS) { fontSize = 13 }, Color.white);
-            if (!touch) Txt(new Rect(br.x, br.y + 26, br.width, 16), keys[i], new GUIStyle(centerS) { fontSize = 10, fontStyle = FontStyle.Normal }, new Color(1, 1, 1, 0.55f));
-            if (wins[i] == Win.Tasks && G.tasks.AnythingToClaim) Dot(new Vector2(br.xMax - 6, br.y + 6), 6, Bad);
+            var br = new Rect(bx, 12, 58, 50);
+            bool open = win == wins[i];
+            if (Button(br, "", i == 1 ? GoldBtn : open ? new Color(0.5f, 0.36f, 0.2f, 0.97f) : new Color(0.3f, 0.25f, 0.2f, 0.95f))) Toggle(wins[i]);
+            Glyph(icons[i], new Vector2(br.center.x, br.y + 17), 20, i == 1 ? new Color(1f, 0.95f, 0.75f) : Cream);
+            Txt(new Rect(br.x, br.y + 30, br.width, 16), names[i], new GUIStyle(centerS) { fontSize = 11 }, Color.white);
+            if (!touch)
+            {
+                var kr = new Rect(br.xMax - 17, br.y + 3, 14, 13);
+                RR(kr, new Color(0, 0, 0, 0.3f), 4);
+                Txt(kr, keys[i].Length > 1 ? keys[i].Substring(0, 1) : keys[i], new GUIStyle(centerS) { fontSize = 9, fontStyle = FontStyle.Bold }, new Color(1, 1, 1, 0.6f));
+            }
+            if (wins[i] == Win.Tasks && G.tasks.AnythingToClaim) { Dot(new Vector2(br.x + 7, br.y + 7), 6, Bad); Dot(new Vector2(br.x + 7, br.y + 7), 2.5f, Color.white); }
         }
-        var gr = new Rect(bx - 110, 12, 102, 46);
-        Card(gr, 23);
-        Dot(new Vector2(gr.x + 24, gr.y + 23), 11, new Color(0.85f, 0.6f, 0.1f));
-        Dot(new Vector2(gr.x + 24, gr.y + 22), 9, Gold);
-        Txt(new Rect(gr.x + 20, gr.y + 14, 10, 18), "$", new GUIStyle(centerS) { fontSize = 11 }, new Color(0.55f, 0.35f, 0.05f));
-        Txt(new Rect(gr.x + 42, gr.y + 12, 60, 22), $"<b>{S.coins}</b>", h2, Gold);
+        var gr = new Rect(bx - 110, 12, 102, 50);
+        Card(gr, 25);
+        Glyph("coin", new Vector2(gr.x + 25, gr.y + 25), 26, Gold);
+        Txt(new Rect(gr.x + 46, gr.y + 14, 56, 22), $"<b>{S.coins}</b>", h2, Gold);
 
         // quest card + side quests
         float qy = 70;
@@ -698,7 +690,11 @@ public partial class HUD : MonoBehaviour
             var qr = new Rect(VW - 332, qy, 320, 98);
             Card(qr);
             RR(new Rect(qr.x, qr.y, 6, qr.height), Accent, 3);
-            Txt(new Rect(qr.x + 20, qr.y + 10, 200, 16), $"QUEST  {Mathf.Min(S.quest + 1, G.quests.steps.Count)}/{G.quests.steps.Count}", tiny, Accent);
+            int actIdx = ActOf(S.quest);
+            int a0 = ActStarts[actIdx], a1 = actIdx + 1 < ActStarts.Length ? ActStarts[actIdx + 1] : G.quests.steps.Count - 1;
+            Txt(new Rect(qr.x + 20, qr.y + 10, 220, 16), ActNames[actIdx].ToUpper(), new GUIStyle(tiny) { fontStyle = FontStyle.Bold }, Accent);
+            float af = a1 > a0 ? Mathf.Clamp01((S.quest - a0) / (float)(a1 - a0)) : 1f;
+            Bar(new Rect(qr.xMax - 92, qr.y + 13, 76, 6), af, Accent);
             string extra = S.quest == 9 ? $"  ({S.stepKills}/3)" : "";
             Txt(new Rect(qr.x + 20, qr.y + 26, 290, 24), q.title + extra, h2);
             Txt(new Rect(qr.x + 20, qr.y + 52, 290, 44), q.hint, small, Muted);
@@ -793,22 +789,26 @@ public partial class HUD : MonoBehaviour
             bool owned = it == Item.None || G.Has(it);
             bool sel = G.player.Weapon == it;
             var r = new Rect(x, y, slot, slot);
-            RR(r, sel ? new Color(0.45f, 0.32f, 0.16f) : new Color(1, 1, 1, owned ? 0.07f : 0.03f), 12);
+            if (sel) RR(new Rect(r.x - 3, r.y - 3, r.width + 6, r.height + 6), new Color(Accent.r, Accent.g, Accent.b, 0.18f + 0.08f * Mathf.Sin(Time.unscaledTime * 3f)), 15);
+            Fill(r, sel ? new Color(0.5f, 0.35f, 0.17f) : new Color(1, 1, 1, owned ? 0.08f : 0.03f), 12);
             if (sel) Outline(r, Accent, 2.5f, 12);
             var info = Data.Weapon(it);
             if (info.crystal && owned) Dot(new Vector2(r.xMax - 9, r.y + 9), 4, Purple);
             Txt(new Rect(r.x + 6, r.y + 3, 20, 14), (i + 1).ToString(), tiny, sel ? Gold : Muted);
-            Txt(new Rect(r.x, r.y + 16, slot, 22), owned ? Abbrev(it) : "-", new GUIStyle(centerS) { fontSize = 14 }, owned ? Cream : new Color(1, 1, 1, 0.25f));
+            if (owned) Glyph(WeaponGlyph(it), new Vector2(r.center.x, r.y + 20), 22, info.crystal ? Purple : sel ? Gold : Cream);
+            else Dot(new Vector2(r.center.x, r.y + 20), 3, new Color(1, 1, 1, 0.2f));
+            Txt(new Rect(r.x, r.y + 33, slot, 14), owned ? Abbrev(it) : "", new GUIStyle(centerS) { fontSize = 10 }, sel ? Cream : Muted);
             if (owned && info.ranged)
-                Txt(new Rect(r.x, r.y + 37, slot, 16), S.items[(int)info.ammo].ToString(), new GUIStyle(centerS) { fontSize = 11, fontStyle = FontStyle.Normal }, S.items[(int)info.ammo] > 0 ? Muted : Bad);
+                Txt(new Rect(r.x, r.y + 44, slot, 12), S.items[(int)info.ammo].ToString(), new GUIStyle(centerS) { fontSize = 9, fontStyle = FontStyle.Normal }, S.items[(int)info.ammo] > 0 ? Muted : Bad);
             if (owned && Hit(r)) G.player.SelectWeapon(it);
             x += slot + gap;
         }
         var hr = new Rect(x + 4, y, 62, slot);
-        RR(hr, new Color(0.25f, 0.45f, 0.28f, 0.9f), 12);
+        Fill(hr, new Color(0.25f, 0.45f, 0.28f, 0.92f), 12);
         Txt(new Rect(hr.x + 6, hr.y + 3, 20, 14), "F", tiny, Good);
-        Txt(new Rect(hr.x, hr.y + 16, hr.width, 22), "Heal", new GUIStyle(centerS) { fontSize = 14 }, Cream);
-        Txt(new Rect(hr.x, hr.y + 37, hr.width, 16), "x" + HealCount(), new GUIStyle(centerS) { fontSize = 11, fontStyle = FontStyle.Normal }, Muted);
+        Glyph("plus", new Vector2(hr.center.x, hr.y + 20), 18, new Color(0.85f, 1f, 0.85f));
+        Txt(new Rect(hr.x, hr.y + 33, hr.width, 14), "Heal", new GUIStyle(centerS) { fontSize = 10 }, Cream);
+        Txt(new Rect(hr.x, hr.y + 44, hr.width, 12), "x" + HealCount(), new GUIStyle(centerS) { fontSize = 9, fontStyle = FontStyle.Normal }, Muted);
         if (Hit(hr)) G.player.UseHeal();
     }
 
@@ -889,9 +889,11 @@ public partial class HUD : MonoBehaviour
             float slide = (1f - Mathf.Clamp01(age * 6f)) * -12f;
             float w = Mathf.Min(560, 40 + t.text.Length * 8.3f);
             var r = new Rect(VW / 2 - w / 2, y + slide, w, 32);
-            RR(new Rect(r.x, r.y + 3, r.width, r.height), new Color(0, 0, 0, 0.3f * a), 16);
-            RR(r, new Color(0.15f, 0.12f, 0.1f, 0.88f * a), 16);
-            Dot(new Vector2(r.x + 18, r.y + 16), 4, new Color(Accent.r, Accent.g, Accent.b, a));
+            RR(new Rect(r.x - 1, r.y + 4, r.width + 2, r.height), new Color(0, 0, 0, 0.28f * a), 16);
+            Fill(r, new Color(0.17f, 0.135f, 0.11f, 0.93f * a), 16);
+            Outline(r, new Color(Accent.r, Accent.g, Accent.b, 0.35f * a), 1.2f, 16);
+            Dot(new Vector2(r.x + 18, r.y + 16), 5, new Color(Accent.r, Accent.g, Accent.b, 0.35f * a));
+            Dot(new Vector2(r.x + 18, r.y + 16), 3, new Color(Accent.r, Accent.g, Accent.b, a));
             Txt(new Rect(r.x + 30, r.y + 6, w - 40, 22), t.text, new GUIStyle(body) { fontStyle = FontStyle.Bold }, new Color(1, 1, 1, a));
             y += 38;
         }
@@ -940,11 +942,25 @@ public partial class HUD : MonoBehaviour
         Reg(new Rect(0, 0, VW, VH));
         RR(new Rect(0, 0, VW, VH), new Color(0.05f, 0.03f, 0.02f, 0.5f * pop), 0);
         Card(r, 20);
-        RR(new Rect(r.x, r.y, r.width, 64), Panel2, 20);
+        Fill(new Rect(r.x, r.y, r.width, 64), Panel2, 20);
         RR(new Rect(r.x, r.y + 44, r.width, 20), Panel2, 0);
-        RR(new Rect(r.x, r.y + 64, r.width, 2), new Color(Accent.r, Accent.g, Accent.b, 0.6f), 0);
-        Txt(new Rect(r.x + 26, r.y + 16, r.width - 100, 34), WindowTitle(), h1, Cream);
-        if (win != Win.Offline && win != Win.Customize && Button(new Rect(r.xMax - 54, r.y + 14, 38, 36), "X", Bad)) { win = Win.None; return; }
+        // accent underline that fades out toward the right
+        for (int k = 0; k < 8; k++) RR(new Rect(r.x + k * r.width / 8f, r.y + 64, r.width / 8f + 1, 2), new Color(Accent.r, Accent.g, Accent.b, 0.75f * (1f - k / 8f)), 0);
+        var icon = WindowGlyph(win);
+        float tx = r.x + 26;
+        if (icon != null)
+        {
+            Dot(new Vector2(r.x + 44, r.y + 33), 20, new Color(0, 0, 0, 0.25f));
+            Glyph(icon, new Vector2(r.x + 44, r.y + 33), 22, Gold);
+            tx = r.x + 74;
+        }
+        Txt(new Rect(tx, r.y + 16, r.width - 140, 34), WindowTitle(), h1, Cream, true);
+        if (win != Win.Offline && win != Win.Customize)
+        {
+            var xr = new Rect(r.xMax - 52, r.y + 15, 34, 34);
+            if (Button(xr, "", new Color(0.62f, 0.27f, 0.22f))) { win = Win.None; return; }
+            Rotated(45, xr.center, () => { RR(new Rect(xr.center.x - 8, xr.center.y - 1.5f, 16, 3), Color.white, 1.5f); RR(new Rect(xr.center.x - 1.5f, xr.center.y - 8, 3, 16), Color.white, 1.5f); });
+        }
 
         GUILayout.BeginArea(new Rect(r.x + 22, r.y + 80, r.width - 44, r.height - 96));
         switch (win)
