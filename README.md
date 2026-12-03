@@ -14,6 +14,19 @@ This repo is a **playable prototype of the full story** (5 zones, a few hours). 
 
 Progress saves automatically (every 20s and on quit). To start over: **Menu → New game**.
 
+## Updating to the latest version
+
+Unity edits `Packages/manifest.json` when it opens the project, and that local change can make `git pull` refuse to update. Close Unity, then in the project folder:
+
+```
+git checkout -- Packages/manifest.json
+git pull
+```
+
+(GitHub Desktop: right-click the changed files → **Discard changes**, then **Pull origin**.)
+
+Reopen the project and check the version at the bottom of the pause menu (Esc). If it still looks old, open the **Console** and look for red errors.
+
 ## Controls
 
 | Action | PC | Mobile |

@@ -1473,6 +1473,8 @@ public class HUD : MonoBehaviour
         }
         GUILayout.Space(6);
         if (LBtn("Quit", Dim)) { G.Save(); Application.Quit(); }
+        GUILayout.Space(8);
+        Line1("Survival Craft  v" + GameManager.Version, tiny);
     }
 
     float Slider(string label, float v)
@@ -1546,6 +1548,7 @@ public class HUD : MonoBehaviour
         Swatches("Hair", ref S.hair, Models.Hairs, Models.Hairs.Length);
         GUILayout.Space(12);
         if (LBtn("Done", Accent)) { G.SetFlag("customized"); Close(); }
+        Line1("v" + GameManager.Version, tiny);
     }
 
     void Swatches(string name, ref int v, Color[] cols, int count)

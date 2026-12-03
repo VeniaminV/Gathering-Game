@@ -255,6 +255,55 @@ public static class Program
         }
     }
 
+    // draws every window and HUD state (IMGUI) to catch crashes in UI code
+    static void GuiPass(GameManager G)
+    {
+        GUI.skin = new GUISkin { label = new GUIStyle(), box = new GUIStyle(), button = new GUIStyle() };
+        GUIStyle.none = new GUIStyle();
+        var hud = G.hud;
+        var mobile = G.mobile;
+        void Draw(string what)
+        {
+            foreach (var et in new[] { EventType.Layout, EventType.Repaint, EventType.MouseDown })
+            {
+                Event.current = new Event { type = et, mousePosition = new Vector2(300, 300) };
+                Invoke(hud, "OnGUI");
+                if (GameInput.UsingTouch) Invoke(mobile, "OnGUI");
+            }
+            Frames(1);
+        }
+        var sv = G.survivors.FirstOrDefault();
+        foreach (var touch in new[] { false, true })
+        {
+            GameInput.simulateTouch = touch;
+            Draw("hud");
+            foreach (HUD.Win w in Enum.GetValues(typeof(HUD.Win)))
+            {
+                switch (w)
+                {
+                    case HUD.Win.Craft: hud.OpenCraft(StationType.Workbench, "Workbench"); break;
+                    case HUD.Win.Survivor: if (sv == null) continue; hud.OpenSurvivor(sv); break;
+                    case HUD.Win.Note: hud.OpenNote("t", "b"); break;
+                    case HUD.Win.Building: hud.OpenBuilding("workbench"); break;
+                    case HUD.Win.Offline: hud.ShowOffline(new int[Data.ResCount], 3600); break;
+                    default: hud.Open(w); break;
+                }
+                for (int tab = 0; tab < 5; tab++)
+                {
+                    typeof(HUD).GetField("tab", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(hud, tab);
+                    Draw(w + " tab " + tab);
+                }
+            }
+            foreach (var b in new[] { "stash", "house1", "gunsmith", "workshop", "radio", "lab", "campfire" }) { hud.OpenBuilding(b); Draw("building " + b); }
+            foreach (var s2 in G.survivors) { hud.OpenSurvivor(s2); Draw("survivor " + s2.id); }
+            hud.win = HUD.Win.None;
+        }
+        GameInput.simulateTouch = false;
+        Event.current = null;
+        Check(Priv<bool>(hud, "init"), "the HUD actually drew (styles initialised)");
+        Check(Priv<System.Collections.IList>(hud, "uiRects").Count > 0, "HUD registered clickable areas while drawing");
+    }
+
     static int Sim()
     {
         var gmGo = new GameObject("Game");
@@ -407,6 +456,8 @@ public static class Program
         Snap("w_city", st.transform.position + st.transform.TransformDirection(new Vector3(0.5f, 0, -0.6f)));
         var hut = WalkIn.All.First(w => w.id == "hut");
         Snap("w_frozen", hut.transform.position);
+
+        GuiPass(G);
 
         Console.WriteLine($"\nsimulated {Time.frameCount} frames, {Enemy.All.Count} enemies alive");
         if (errors.Count == 0) Console.WriteLine("no runtime exceptions");

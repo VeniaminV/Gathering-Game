@@ -219,7 +219,7 @@ namespace UnityEngine
     public class Camera : Behaviour
     {
         public static Camera main; public CameraClearFlags clearFlags; public float fieldOfView, farClipPlane; public Color backgroundColor; public bool allowHDR, allowMSAA;
-        public Ray ScreenPointToRay(Vector3 p) => default; public Vector3 WorldToScreenPoint(Vector3 p) => default;
+        public Ray ScreenPointToRay(Vector3 p) => new Ray(new Vector3(0, 20, 0), Vector3.down); public Vector3 WorldToScreenPoint(Vector3 p) => new Vector3(640 + p.x * 10, 360 + p.z * 5, 10);
     }
     public enum CameraClearFlags { Skybox, SolidColor }
     public class Light : Behaviour { public LightType type; public Color color; public float range, intensity; public LightShadows shadows; }
@@ -323,7 +323,6 @@ namespace UnityEngine
         public static Vector2 ClampMagnitude(Vector2 v, float m) => v.magnitude > m ? v.normalized * m : v; public static float Distance(Vector2 a, Vector2 b) => (a - b).magnitude;
         public static Vector2 operator +(Vector2 a, Vector2 b) => new Vector2(a.x + b.x, a.y + b.y); public static Vector2 operator -(Vector2 a, Vector2 b) => new Vector2(a.x - b.x, a.y - b.y);
         public static Vector2 operator *(Vector2 a, float b) => new Vector2(a.x * b, a.y * b); public static Vector2 operator /(Vector2 a, float b) => new Vector2(a.x / b, a.y / b);
-        public static Vector2 operator +(Vector2 a, Vector3 b) => new Vector2(a.x + b.x, a.y + b.y);
         public static implicit operator Vector2(Vector3 v) => new Vector2(v.x, v.y); public static implicit operator Vector3(Vector2 v) => new Vector3(v.x, v.y, 0);
     }
     public struct Vector3

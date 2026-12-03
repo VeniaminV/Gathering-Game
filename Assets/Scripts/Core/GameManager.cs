@@ -6,6 +6,7 @@ using UnityEngine;
 public class GameManager : MonoBehaviour
 {
     public static GameManager I;
+    public const string Version = "0.6 (Dec 2 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
 
     public SaveData S;
     public Player player;
@@ -43,6 +44,7 @@ public class GameManager : MonoBehaviour
     void Awake()
     {
         I = this;
+        Debug.Log("Survival Craft " + Version);
         Application.targetFrameRate = 60;
         QualitySettings.shadowDistance = 70f;
         Sfx.Init(gameObject);
