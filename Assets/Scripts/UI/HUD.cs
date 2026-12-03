@@ -463,6 +463,17 @@ public partial class HUD : MonoBehaviour
             }
             Txt(new Rect(sp.x - 20, sp.y - 11, 40, 22), "?", new GUIStyle(centerS) { fontSize = 16 }, Cream);
         }
+        var db = Debris.Active;
+        if (db != null && db.Clearing && ToGui(db.transform.position + Vector3.up * 1.6f, out var dp))
+        {
+            Dot(dp + new Vector2(0, 2), 22, ShadowC);
+            Dot(dp, 22, PanelC);
+            for (int i = 0; i < 20; i++)
+            {
+                float a = (i + 0.5f) / 20 * Mathf.PI * 2f - Mathf.PI / 2f;
+                Dot(dp + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 16f, 3.2f, (i + 0.5f) / 20 <= db.progress ? Accent : new Color(1, 1, 1, 0.15f));
+            }
+        }
 
         // survivors with something to say
         foreach (var sv in G.survivors)

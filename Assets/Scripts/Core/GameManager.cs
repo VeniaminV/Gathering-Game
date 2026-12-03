@@ -6,7 +6,7 @@ using UnityEngine;
 public class GameManager : MonoBehaviour
 {
     public static GameManager I;
-    public const string Version = "0.8 (Dec 2 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
+    public const string Version = "0.9 (Dec 2 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
 
     public SaveData S;
     public Player player;
@@ -88,6 +88,7 @@ public class GameManager : MonoBehaviour
         c.clearFlags = CameraClearFlags.SolidColor;
         c.fieldOfView = 45f;
         c.farClipPlane = 250f;
+        c.nearClipPlane = 1f; // the camera sits ~18m away: a bigger near plane = much better depth precision (no flicker)
         c.allowHDR = false;
         cam = c.gameObject.GetComponent<CameraRig>();
         if (cam == null) cam = c.gameObject.AddComponent<CameraRig>();

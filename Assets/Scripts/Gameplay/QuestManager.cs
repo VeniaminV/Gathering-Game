@@ -80,7 +80,61 @@ public class QuestManager : MonoBehaviour
         Add("Read Ilse's final log", "Near the old hospital.", () => G.HasFlag("note5"), at("note5")).Skip(() => G.SetFlag("note5"));
         var boss = Add("Destroy the Crystal Heart", "The Heart sits in the middle of the Hollow. Crystal weapons do extra damage.", () => G.HasFlag("boss_Heart"), () => World.HeartCenter, true).Skip(() => { G.SetFlag("boss_Heart"); G.SetFlag("ending"); });
         boss.onDone = () => G.cutscene.Ending();
-        Add("Free play", "You saved the world! Keep building, finish side quests and hunt achievements.", () => false, null);
+
+        // act 6: aftermath (v0.8) - the land is quiet, now take it back
+        Add("Aftermath: rebuild a travel tower", "Every outer zone has a ruined travel tower. Rebuild one so you can get home fast.",
+            () => TravelTower.All.Exists(t => t.IsBuilt), () => NearestTower()).Skip(() => { DevTools.Build("radio"); var t = TravelTower.InZone(1); if (t != null && !t.IsBuilt) { G.S.built.Add(t.Id); t.Refresh(); } });
+        Add("Find all five explore sites", "The gas station, the quarry, the junkyard, the crashed plane and the grotto. Check the map for the ones you found.",
+            () => ExploreSite.All.Count > 0 && ExploreSite.All.TrueForAll(x => x.Found), () => NextSite()).Skip(() => { foreach (var x in ExploreSite.All) G.SetFlag("site_" + x.id); });
+        Add("Clear the way into every site", "Each site is walled in. Bring the right tool: logs need an axe, rubble a pickaxe, wrecks, ice and crystal a Metal Pickaxe.",
+            () => SitesCleared() >= World.SiteIds.Length, () => NextBlockedSite(), true).Skip(() => { foreach (var id in World.SiteIds) G.SetFlag("cleared_site_" + id); });
+        Add("Find 5 hidden stashes", "Small walled pockets, two in every zone. Clear the debris and search the crate inside.",
+            () => G.S.Stat("stashes") >= 5, null).Skip(() => { if (G.S.Stat("stashes") < 5) G.S.AddStat("stashes", 5 - G.S.Stat("stashes")); });
+        Add("Forge the Crystal Sword", "Take your bat all the way: every upgrade needs a special part. The Bag tells you where to find the next one.",
+            () => G.S.batTier >= Data.BatTiers.Length - 1, at("workbench"), true).Skip(() => { DevTools.Give(Item.Bat); G.S.batTier = Data.BatTiers.Length - 1; });
+        Add("Build the Compound Bow", "Upgrade your bow at Rook's Gunsmith - the last step needs a Pulley Set from Ruvim.",
+            () => G.S.bowTier >= Data.BowTiers.Length - 1, at("gunsmith")).Skip(() => { DevTools.Give(Item.Bow); G.S.bowTier = Data.BowTiers.Length - 1; });
+        Add("Repel a raid without losing anything", "Walls, turrets and guard bots. Nothing stolen, nothing broken.",
+            () => G.S.Stat("flawless") >= 1 && G.HasFlag("flawless_after_heart"), null).Skip(() => G.SetFlag("flawless_after_heart"));
+        Add("Max out your camp", "Every building at its highest level. Upgrade them from their own menus (walk up and press E).",
+            () => CampMaxed(), at("workbench"), true).Skip(() => DevTools.MaxBuildings());
+        Add("Free play", "You saved the world and took it back! Keep building, finish side quests and hunt achievements.", () => false, null);
+    }
+
+    Vector3? NearestTower()
+    {
+        TravelTower best = null; float bd = float.MaxValue;
+        foreach (var t in TravelTower.All)
+        {
+            float d = Vector3.Distance(t.transform.position, G.player.transform.position);
+            if (!t.IsBuilt && t.zone < G.S.zonesUnlocked && d < bd) { bd = d; best = t; }
+        }
+        return best != null ? best.transform.position : (Vector3?)null;
+    }
+
+    Vector3? NextSite()
+    {
+        foreach (var x in ExploreSite.All) if (!x.Found && x.zone < G.S.zonesUnlocked) return x.transform.position;
+        return null;
+    }
+
+    int SitesCleared()
+    {
+        int n = 0;
+        foreach (var id in World.SiteIds) if (G.HasFlag("cleared_site_" + id)) n++;
+        return n;
+    }
+
+    Vector3? NextBlockedSite()
+    {
+        foreach (var x in ExploreSite.All) if (!G.HasFlag("cleared_site_" + x.id)) return x.transform.position + x.transform.forward * -4.5f;
+        return null;
+    }
+
+    bool CampMaxed()
+    {
+        foreach (var kv in Data.Buildings) if (G.BLevel(kv.Key) < kv.Value.maxLevel) return false;
+        return true;
     }
 
     QuestStep Add(string title, string hint, Func<bool> done, Func<Vector3?> target, bool major = false)

@@ -194,6 +194,7 @@ public class Raids : MonoBehaviour
             G.S.coins += 12 + bonus;
             G.AddStored(Res.Crystal, 3);
             G.S.AddStat("flawless");
+            if (G.HasFlag("boss_Heart")) G.SetFlag("flawless_after_heart");
             G.Toast($"Raid repelled - nothing stolen or broken! +{12 + bonus} gold, +3 crystal");
         }
         else

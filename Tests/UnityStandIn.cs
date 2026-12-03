@@ -225,7 +225,7 @@ namespace UnityEngine
     public class AudioListener : Behaviour { }
     public class Camera : Behaviour
     {
-        public static Camera main; public CameraClearFlags clearFlags; public float fieldOfView, farClipPlane; public Color backgroundColor; public bool allowHDR, allowMSAA;
+        public static Camera main; public CameraClearFlags clearFlags; public float fieldOfView, farClipPlane, nearClipPlane = 0.3f; public Color backgroundColor; public bool allowHDR, allowMSAA;
         public Ray ScreenPointToRay(Vector3 p) => new Ray(new Vector3(0, 20, 0), Vector3.down); public Vector3 WorldToScreenPoint(Vector3 p) => new Vector3(640 + p.x * 10, 360 + p.z * 5, 10);
     }
     public enum CameraClearFlags { Skybox, SolidColor }
@@ -306,7 +306,7 @@ namespace UnityEngine
     {
         public const float PI = (float)Math.PI, Deg2Rad = PI / 180f, Rad2Deg = 180f / PI, Epsilon = 1e-45f;
         public static float Abs(float f) => Math.Abs(f); public static int Abs(int f) => Math.Abs(f);
-        public static int CeilToInt(float f) => (int)Math.Ceiling(f); public static int FloorToInt(float f) => (int)Math.Floor(f); public static int RoundToInt(float f) => (int)Math.Round(f);
+        public static int CeilToInt(float f) => (int)Math.Ceiling(f); public static int FloorToInt(float f) => (int)Math.Floor(f); public static float Floor(float f) => (float)Math.Floor(f); public static int RoundToInt(float f) => (int)Math.Round(f);
         public static float Clamp(float v, float a, float b) => v < a ? a : v > b ? b : v; public static int Clamp(int v, int a, int b) => v < a ? a : v > b ? b : v; public static float Clamp01(float v) => Clamp(v, 0, 1);
         public static float Cos(float f) => (float)Math.Cos(f); public static float Sin(float f) => (float)Math.Sin(f); public static float Tan(float f) => (float)Math.Tan(f);
         public static float Exp(float f) => (float)Math.Exp(f); public static float Sqrt(float f) => (float)Math.Sqrt(f); public static float Round(float f) => (float)Math.Round(f);

@@ -295,6 +295,8 @@ public class Player : MonoBehaviour
         if (regen > 0) { regen -= dt; Heal(2f * dt); }
     }
 
+    public void Swing() { swing = 1f; }
+
     public float DamageMult => G.S.buffDmg > 0 ? 1.25f : 1f;
 
     // aim help -----------------------------------------------------------------

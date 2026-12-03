@@ -280,7 +280,7 @@ public class Survivor : Interactable
             s.haul = HHome; haulT = 0f; bestDist = float.MaxValue; progressT = 0;
             // decide now if (and when) this trip goes wrong
             float trip = Vector3.Distance(transform.position, World.BaseCenter) / 4.6f;
-            breakAt = UnityEngine.Random.value < BreakChance && trip > 8f ? trip * UnityEngine.Random.Range(0.3f, 0.8f) : -1f;
+            breakAt = UnityEngine.Random.value < BreakChance * (G.HasFlag("hauler_tough") ? 0.35f : 1f) && trip > 8f ? trip * UnityEngine.Random.Range(0.3f, 0.8f) : -1f;
             G.hud.Popup(transform.position, $"Hauler took {n} home", new Color(0.4f, 0.95f, 1f));
             G.Toast("Backpack full - your Hauler Bot is walking the load home. It'll be back soon.");
             Sfx.Play(Sfx.Coin, 0.35f);

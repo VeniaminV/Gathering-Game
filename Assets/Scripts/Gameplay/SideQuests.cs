@@ -97,6 +97,49 @@ public class SideQuests : MonoBehaviour
             consume = () => S.items[(int)Item.Stew] -= 2, rewardText = "2 Crystal Tonics, 15 Crystal Cells",
             reward = () => { S.items[(int)Item.Tonic] += 2; S.items[(int)Item.CrystalCell] += 15; }
         });
+
+        // v0.8: exploring and clearing the way
+        Add(new SideQuest
+        {
+            id = "tobi_path", giver = "tobi", title = "Clear the Path", requires = "tobi_wolves",
+            offer = "There are walled-off spots all over, blocked by logs and rubble. Clear three of them - who knows what's inside.",
+            thanks = "Ha! Now we can get in there. Take these, you earned them.",
+            statKey = "cleared", statNeed = 3, rewardText = "20 Arrows, 2 Spare Parts",
+            reward = () => { S.items[(int)Item.Arrow] += 20; S.items[(int)Item.SpareParts] += 2; }
+        });
+        Add(new SideQuest
+        {
+            id = "lena_hidden", giver = "lena", title = "Hidden Stashes", requires = "lena_stash",
+            offer = "People hid supplies all over before they ran. Find three hidden stashes - they're always walled in.",
+            thanks = "You're a better scavenger than me now. Here's something for the road.",
+            statKey = "stashes", statNeed = 3, rewardText = "2 Berry Pies, 2 Medkits",
+            reward = () => { S.items[(int)Item.BerryPie] += 2; S.items[(int)Item.Medkit] += 2; }
+        });
+        Add(new SideQuest
+        {
+            id = "ada_parts", giver = "ada", title = "Spare Parts Drive", requires = "ada_samples",
+            offer = "Your hauler keeps breaking down. Bring me 6 Spare Parts and I'll rebuild its legs properly.",
+            thanks = "There. Reinforced joints, new gyros. It'll break down a lot less now.",
+            ready = () => S.items[(int)Item.SpareParts] >= 6, progress = () => $"{Mathf.Min(6, S.items[(int)Item.SpareParts])}/6 Spare Parts",
+            consume = () => S.items[(int)Item.SpareParts] -= 6, rewardText = "Your Hauler Bot breaks down much less",
+            reward = () => { G.SetFlag("hauler_tough"); }
+        });
+        Add(new SideQuest
+        {
+            id = "rook_junkyard", giver = "rook", title = "Junkyard Run", requires = "rook_parts",
+            offer = "There's a junkyard in the city, all walled in with scrap. Get inside and I'll pay you in lead.",
+            thanks = "Good haul in there, I bet. Here - for your pistol.",
+            ready = () => G.HasFlag("cleared_site_junkyard"), progress = () => G.HasFlag("cleared_site_junkyard") ? "done!" : "clear the way into the Junkyard",
+            rewardText = "40 Bullets", reward = () => { S.items[(int)Item.Bullet] += 40; }
+        });
+        Add(new SideQuest
+        {
+            id = "mara_map", giver = "mara", title = "Mapping the Land", requires = "mara_garden",
+            offer = "I want to know what's still out there. Find all five big places - the gas station, the quarry, the junkyard, the plane and the grotto.",
+            thanks = "Look at this map! We could actually rebuild this place.",
+            ready = () => ExploreSite.All.TrueForAll(x => x.Found), progress = () => $"{ExploreSite.All.FindAll(x => x.Found).Count}/{Mathf.Max(5, ExploreSite.All.Count)} places",
+            rewardText = "3 Hearty Stews, +10 gold", reward = () => { S.items[(int)Item.Stew] += 3; S.coins += 10; }
+        });
     }
 
     void Add(SideQuest q) { all.Add(q); }

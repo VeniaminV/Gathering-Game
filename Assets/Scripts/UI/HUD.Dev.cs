@@ -77,8 +77,8 @@ public partial class HUD
         if (LBtn("Finish this step", Good, G.S.quest < q.steps.Count - 1)) q.JumpTo(G.S.quest + 1);
         GUILayout.EndHorizontal();
 
-        string[] acts = { "Act 1 - Overgrown Suburb", "Act 2 - Whispering Forest", "Act 3 - City Ruins", "Act 4 - Frozen Station", "Act 5 - Crystal Hollow" };
-        int[] actStart = { 0, 11, 19, 25, 33 };
+        string[] acts = { "Act 1 - Overgrown Suburb", "Act 2 - Whispering Forest", "Act 3 - City Ruins", "Act 4 - Frozen Station", "Act 5 - Crystal Hollow", "Act 6 - Aftermath" };
+        int[] actStart = { 0, 11, 19, 25, 33, QuestManager.HeartStep + 1 };
         for (int i = 0; i < q.steps.Count; i++)
         {
             int a = System.Array.IndexOf(actStart, i);

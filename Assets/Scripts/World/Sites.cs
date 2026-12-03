@@ -21,7 +21,7 @@ public class ExploreSite : MonoBehaviour
         if (d.magnitude > 16f) return;
         g.SetFlag("site_" + id);
         g.S.AddStat("sites");
-        g.Toast($"Discovered: {title}! Lots of {rich} here, and caches worth checking every few days.");
+        g.Toast($"Discovered: {title}! Lots of {rich} here and caches that refill every few days - clear the way in first.");
         Sfx.Play(Sfx.Quest, 0.6f);
     }
 }
@@ -32,6 +32,7 @@ public class Cache : Interactable
     public const int RefillNights = 3;
     public string id, label;
     public Res main;
+    public bool hidden; // a hidden stash (not at an explore site)
     public Transform lid;
 
     int Emptied => G.S.Get(G.S.caches, id);
@@ -59,6 +60,7 @@ public class Cache : Interactable
         else if (r < 0.85f) { G.S.items[(int)Item.Medkit]++; got.Add("a Medkit"); }
         foreach (var part in Data.Parts) if (G.GivePart(part, 0.12f, transform.position)) break;
         G.S.AddStat("caches");
+        if (hidden && !G.HasFlag("stash_" + id)) { G.SetFlag("stash_" + id); G.S.AddStat("stashes"); }
         G.Toast("Found " + string.Join(", ", got) + " (sent to camp)");
         Sfx.Play(Sfx.Coin);
         Fx.Burst(transform.position + Vector3.up, Models.GoldC, 14, 3f);
@@ -132,5 +134,107 @@ public class TravelTower : Interactable
     {
         foreach (var t in All) if (t.zone == z) return t;
         return null;
+    }
+}
+
+// junk blocking the way into an area: fallen logs, rubble, a wreck, ice, crystal. Needs the right tool,
+// takes a few seconds (press E and stay close), gives some materials back. Stays cleared (saved).
+public class Debris : Interactable
+{
+    public enum Kind { Logs, Rubble, Wreck, Ice, Crystal }
+    public static Debris Active;
+    public const float ClearTime = 3.5f;
+    public string id;
+    public Kind kind;
+    public GameObject blocker;
+    public float progress;
+    bool clearing;
+
+    public bool Cleared => G.HasFlag("cleared_" + id);
+    public bool Clearing => clearing;
+    public override bool Available => !Cleared;
+
+    public static string KindName(Kind k) => k == Kind.Logs ? "fallen logs" : k == Kind.Rubble ? "rubble" : k == Kind.Wreck ? "a scrap heap" : k == Kind.Ice ? "an ice wall" : "crystal growth";
+
+    // which tool it takes
+    public bool HasTool(out string need)
+    {
+        need = "";
+        switch (kind)
+        {
+            case Kind.Logs: need = "an axe"; return G.AxeTier >= 1;
+            case Kind.Rubble: need = "a pickaxe"; return G.PickTier >= 1;
+            case Kind.Wreck: need = "a Metal Pickaxe"; return G.PickTier >= 2;
+            case Kind.Ice: need = "a Metal Pickaxe"; return G.PickTier >= 2;
+            default: need = "a Metal Pickaxe and the Crystal Lantern"; return G.PickTier >= 2 && G.Has(Item.CrystalLantern);
+        }
+    }
+
+    public override string Prompt
+    {
+        get
+        {
+            if (clearing) return "Clearing...";
+            return HasTool(out var need) ? $"Clear {KindName(kind)}" : $"Blocked by {KindName(kind)} - you need {need}";
+        }
+    }
+
+    public override void Interact(Player p)
+    {
+        if (Cleared || clearing) return;
+        if (!HasTool(out var need)) { G.Toast($"You need {need} to clear {KindName(kind)}."); return; }
+        clearing = true;
+        progress = 0;
+        Active = this;
+        Sfx.Play(kind == Kind.Logs ? Sfx.Chop : Sfx.Mine, 0.5f);
+    }
+
+    protected override void OnDisable()
+    {
+        base.OnDisable();
+        if (Active == this) Active = null;
+        clearing = false;
+    }
+
+    void Start() { if (Cleared) blocker.SetActive(false); }
+
+    void Update()
+    {
+        if (!clearing) { if (blocker.activeSelf && Cleared) blocker.SetActive(false); return; } // cleared some other way (dev menu)
+        var p = G.player;
+        Vector3 d = p.transform.position - transform.position; d.y = 0;
+        if (p.dead || d.magnitude > range + 0.8f) { clearing = false; if (Active == this) Active = null; return; }
+        float before = progress;
+        progress += Time.deltaTime / ClearTime;
+        if (Mathf.Floor(before * 4) != Mathf.Floor(progress * 4))
+        {
+            Sfx.Play(kind == Kind.Logs ? Sfx.Chop : Sfx.Mine, 0.4f);
+            p.Swing();
+            Fx.Burst(transform.position + Vector3.up * 0.7f, Tint(), 5, 2.5f);
+        }
+        if (progress >= 1f) Finish();
+    }
+
+    Color Tint() => kind == Kind.Logs ? Models.Wood : kind == Kind.Ice ? Models.Ice : kind == Kind.Crystal ? Models.Crystal : new Color(0.6f, 0.58f, 0.55f);
+
+    void Finish()
+    {
+        clearing = false;
+        if (Active == this) Active = null;
+        G.SetFlag("cleared_" + id);
+        G.S.AddStat("cleared");
+        blocker.SetActive(false);
+        G.cam.Shake(0.25f);
+        Fx.Burst(transform.position + Vector3.up * 0.6f, Tint(), 24, 4.5f);
+        Sfx.Play(Sfx.Build, 0.6f);
+        // a little something for the trouble
+        switch (kind)
+        {
+            case Kind.Logs: G.AddCarried(Res.Wood, 6, false); break;
+            case Kind.Rubble: G.AddCarried(Res.Stone, 5, false); G.AddCarried(Res.Scrap, 2, false); break;
+            case Kind.Wreck: G.AddCarried(Res.Scrap, 8, false); break;
+            case Kind.Crystal: G.AddCarried(Res.Crystal, 2, false); break;
+        }
+        G.Toast($"Cleared {KindName(kind)} - the way is open!");
     }
 }

@@ -865,6 +865,75 @@ public static class Program
             G.player.Teleport(World.BaseCenter + new Vector3(0, 0, 6)); Frames(30);
         }
 
+        // round 5: walled areas behind debris, act 6, no z-fighting at the crater
+        {
+            Console.WriteLine("\n-- debris / walled areas / act 6 --");
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            DevTools.God = true;
+            Check(G.cam.Cam.nearClipPlane >= 1f, "camera near plane is 1m (depth precision)");
+            var debris = G.world.Root.GetComponentsInChildren<Debris>(true);
+            Check(debris.Length >= 12, $"lots of blocked areas to clear ({debris.Length})");
+            foreach (var id in World.SiteIds) Check(debris.Any(d => d.id == "site_" + id), $"the {id} site is walled in behind debris");
+            Check(debris.Count(d => d.id.StartsWith("stash")) >= 8, $"hidden stashes in every zone ({debris.Count(d => d.id.StartsWith("stash"))})");
+
+            // the quarry: logs at the entrance, need an axe
+            var quarry = ExploreSite.All.First(x => x.id == "quarry");
+            var qd = debris.First(d => d.id == "site_quarry");
+            // earlier tests jumped the story to the end (which clears every site): put the debris back
+            foreach (var d in debris) { G.S.flags.Remove("cleared_" + d.id); d.blocker.SetActive(true); }
+            Vector3 qc = quarry.transform.position, gate = qd.transform.position;
+            Vector3 outside = gate + (gate - qc).normalized * 2f;
+            Check(Obstacles.Blocked(outside, qc), "the logs block the way in");
+            Vector3 side = qc + new Vector3(qc.x > 0 ? -6 : 6, 0, 0);
+            Check(Obstacles.Blocked(side, qc), "and the wall blocks the sides");
+            int axe1 = G.S.items[(int)Item.StoneAxe], axe2 = G.S.items[(int)Item.MetalAxe];
+            G.S.items[(int)Item.StoneAxe] = G.S.items[(int)Item.MetalAxe] = 0;
+            G.player.Teleport(outside); Frames(3);
+            qd.Interact(G.player); Frames(60 * 5);
+            Check(!qd.Cleared && qd.Prompt.Contains("axe"), "no axe, no clearing (and it says what you need)");
+            G.S.items[(int)Item.StoneAxe] = axe1; G.S.items[(int)Item.MetalAxe] = Math.Max(1, axe2);
+            int wood0 = G.S.carried[0] + G.S.stored[0];
+            qd.Interact(G.player);
+            Frames(60 * 2);
+            Check(qd.Clearing && !qd.Cleared, "clearing takes a few seconds");
+            Frames(60 * 3);
+            Check(qd.Cleared && !qd.blocker.activeSelf && G.HasFlag("cleared_site_quarry"), "then the logs are gone for good");
+            Check(G.S.carried[0] + G.S.stored[0] > wood0, "and you get some wood out of it");
+            Check(!Obstacles.Blocked(outside, qc), "the way in is open");
+            Check(Obstacles.Blocked(side, qc), "the rest of the wall still stands");
+            // walk in
+            G.mobile.enabled = false;
+            for (int i = 0; i < 60 * 4; i++)
+            {
+                Vector3 to = qc - G.player.transform.position; to.y = 0;
+                GameInput.touchMove = to.magnitude > 1f ? new Vector2(to.x, to.z).normalized : Vector2.zero;
+                Frames(1);
+            }
+            GameInput.touchMove = Vector2.zero; G.mobile.enabled = true;
+            Check(Vector3.Distance(G.player.transform.position, qc) < 2.5f, $"you can walk inside now ({Vector3.Distance(G.player.transform.position, qc):0.0}m from the middle)");
+
+            // a hidden stash
+            var sd = debris.First(d => d.id.StartsWith("stash1"));
+            G.player.Teleport(sd.transform.position + (sd.transform.position - sd.transform.parent.position).normalized * 1.5f); Frames(3);
+            sd.Interact(G.player); Frames(60 * 4);
+            var sc = sd.transform.parent.GetComponentInChildren<Cache>();
+            int st0 = G.S.Stat("stashes");
+            Check(sd.Cleared && sc != null && sc.hidden && sc.Ready, "a cleared pocket has a hidden stash");
+            sc.Interact(G.player);
+            Check(G.S.Stat("stashes") == st0 + 1 && !sc.Ready, "searching it counts as a found stash");
+
+            // act 6
+            var aft = G.quests.steps.FindIndex(q => q.title.StartsWith("Aftermath"));
+            Check(aft == QuestManager.HeartStep + 1 && G.quests.steps.Last().title == "Free play", $"Act 6 comes after the Heart ({G.quests.steps.Count} story steps)");
+            G.quests.JumpTo(aft); Frames(3);
+            Check(G.S.quest >= aft && G.S.quest < G.quests.steps.Count - 1, $"finished saves land in the new chapter ({G.quests.Current.title})");
+            G.quests.JumpTo(G.quests.steps.Count - 1); Frames(3);
+            Check(World.SiteIds.All(id => G.HasFlag("cleared_site_" + id)) && G.S.batTier == Data.BatTiers.Length - 1, "jumping to the end clears every site and forges the Crystal Sword");
+            Check(G.sideQuests.all.Count >= 13, $"more side quests ({G.sideQuests.all.Count})");
+            DevTools.God = false;
+            G.player.Teleport(World.BaseCenter + new Vector3(0, 0, 6)); Frames(30);
+        }
+
         // let the world run for a while in a few places (enemies, survivors, raids, weather...)
         foreach (var z in new[] { 1, 2, 3, 4, 0 })
         {
