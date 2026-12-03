@@ -7,6 +7,7 @@ using UnityEngine;
 [Serializable] public class KV { public string k; public int v; }
 [Serializable] public class DecorSave { public int type; public float x, z, rot; public float hp = -1; } // hp -1 = full
 [Serializable] public class CraftJob { public int recipe; public long endTicks; }
+[Serializable] public class TripSave { public string dest; public List<string> team = new List<string>(); public long endTicks; }
 
 [Serializable]
 public class SaveData
@@ -26,6 +27,9 @@ public class SaveData
     public List<SurvivorSave> survivors = new List<SurvivorSave>();
     public List<DecorSave> decor = new List<DecorSave>();
     public int layout; // camp layout version the decor was placed in (1 = v0.11 districts)
+    public List<TripSave> trips = new List<TripSave>();   // survivors out on expeditions
+    public List<string> tripLog = new List<string>();     // the last few trips that came back
+    public int fedNight = -99;                            // the night the workers last had a shared meal
     public List<CraftJob> jobs = new List<CraftJob>();
     public int coins = 50;
     public bool adFree;
@@ -107,6 +111,9 @@ public static class SaveSystem
         if (d.survivors == null) d.survivors = new List<SurvivorSave>();
         if (d.decor == null) d.decor = new List<DecorSave>();
         if (d.jobs == null) d.jobs = new List<CraftJob>();
+        if (d.trips == null) d.trips = new List<TripSave>();
+        foreach (var t in d.trips) if (t.team == null) t.team = new List<string>();
+        if (d.tripLog == null) d.tripLog = new List<string>();
         d.jobs.RemoveAll(j => j.recipe < 0 || j.recipe >= Data.Recipes.Count);
         if (d.levels == null) d.levels = new List<KV>();
         if (d.stats == null) d.stats = new List<KV>();

@@ -1405,6 +1405,55 @@ public static class Models
         Art.P(Sphere, t, new Vector3(-0.2f, 0.88f, -0.05f), Vector3.one * 0.14f, Art.Hex("#E0314B"));
     }
 
+    // a bunk bed for one more survivor: two frames, mattresses, blankets and a ladder
+    public static void BunkBed(Transform parent, Vector3 pos, float rot)
+    {
+        var t = Art.Node("BunkBed", parent, pos);
+        t.localEulerAngles = new Vector3(0, rot, 0);
+        Color w = Art.Hex("#A87444"), d = Sh(w, 0.75f);
+        for (int sx = -1; sx <= 1; sx += 2)
+            for (int sz = -1; sz <= 1; sz += 2)
+                Art.P(Cube, t, new Vector3(sx * 0.95f, 0.85f, sz * 0.45f), new Vector3(0.1f, 1.7f, 0.1f), d, sx < 0 && sz < 0);
+        for (int lv = 0; lv < 2; lv++)
+        {
+            float y = 0.35f + lv * 0.9f;
+            Art.P(Cube, t, new Vector3(0, y, 0), new Vector3(1.95f, 0.08f, 0.95f), w);
+            Art.P(Cube, t, new Vector3(0, y + 0.1f, 0), new Vector3(1.8f, 0.12f, 0.82f), Art.Hex("#E8E0D0"));
+            Art.P(Cube, t, new Vector3(0.25f, y + 0.18f, 0), new Vector3(1.2f, 0.06f, 0.86f), lv == 0 ? Art.Hex("#4F7CAC") : Art.Hex("#C0504D"));
+            Art.P(Cube, t, new Vector3(-0.7f, y + 0.2f, 0), new Vector3(0.32f, 0.1f, 0.6f), Color.white);
+        }
+        for (int r = 0; r < 4; r++) Art.P(Cube, t, new Vector3(0.75f, 0.3f + r * 0.32f, 0.52f), new Vector3(0.32f, 0.05f, 0.05f), d);
+    }
+
+    // the expedition table: a big map with pins, a lantern, a pack and a little flag
+    public static Transform MapTable(Transform parent)
+    {
+        var t = Art.Node("built", parent, Vector3.zero);
+        Color w = Art.Hex("#B07A45"), d = DarkWood;
+        Art.P(Cube, t, new Vector3(0, 0.85f, 0), new Vector3(2.3f, 0.1f, 1.3f), w, true);
+        for (int sx = -1; sx <= 1; sx += 2) for (int sz = -1; sz <= 1; sz += 2) Art.P(Cube, t, new Vector3(sx * 1f, 0.4f, sz * 0.52f), new Vector3(0.12f, 0.8f, 0.12f), d);
+        Art.P(Cube, t, new Vector3(0, 0.91f, 0), new Vector3(1.9f, 0.01f, 1.05f), Art.Hex("#E8DCB8"));          // the map
+        Art.P(Cube, t, new Vector3(-0.3f, 0.917f, 0.1f), new Vector3(0.12f, 0.005f, 0.9f), Art.Hex("#7A7A7A"));   // the road on it
+        Art.P(Cube, t, new Vector3(0.45f, 0.917f, -0.2f), new Vector3(0.5f, 0.005f, 0.35f), Art.Hex("#7FB0D8"));  // a lake
+        Color[] pins = { Art.Hex("#D8432F"), Art.Hex("#E0B040"), Art.Hex("#4F7CAC"), Art.Hex("#6FAF45"), Art.Hex("#B565FF") };
+        for (int i = 0; i < pins.Length; i++)
+        {
+            var pp = new Vector3(-0.75f + i * 0.36f, 0.96f, (i % 2 == 0 ? 0.25f : -0.3f));
+            Art.P(Cube, t, pp, new Vector3(0.015f, 0.09f, 0.015f), Art.Hex("#C8C8C8"));
+            Art.P(Sphere, t, pp + Vector3.up * 0.05f, Vector3.one * 0.06f, pins[i]);
+        }
+        var lantern = Art.Node("Lantern", t, new Vector3(0.95f, 0.9f, 0.45f));
+        Art.P(Cube, lantern, new Vector3(0, 0.12f, 0), new Vector3(0.18f, 0.22f, 0.18f), Art.Hex("#FFD58A"), false, 1.6f);
+        Art.P(Cube, lantern, new Vector3(0, 0.25f, 0), new Vector3(0.2f, 0.04f, 0.2f), Art.Hex("#3D3D3D"));
+        DayNight.NightLights.Add(Art.PointLight(lantern, new Vector3(0, 0.3f, 0), Art.Hex("#FFD08A"), 6, 1.4f));
+        // a backpack and a coil of rope by the table, a pennant on a pole behind it
+        Art.P(Cube, t, new Vector3(-1.45f, 0.3f, 0.2f), new Vector3(0.45f, 0.6f, 0.3f), Art.Hex("#6A7A4A"));
+        Art.P(Cyl, t, new Vector3(-1.45f, 0.05f, -0.45f), new Vector3(0.45f, 0.05f, 0.45f), Art.Hex("#C9A86A"));
+        Art.P(Cube, t, new Vector3(1.3f, 1.3f, 0.7f), new Vector3(0.07f, 2.6f, 0.07f), d);
+        Art.P(Cube, t, new Vector3(1.55f, 2.35f, 0.7f), new Vector3(0.5f, 0.32f, 0.02f), Art.Hex("#E0B040"));
+        return t;
+    }
+
     public static void VeggieGarden(Transform parent, Vector3 pos, float rot)
     {
         var t = Art.Node("Garden", parent, pos);

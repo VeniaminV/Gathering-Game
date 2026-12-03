@@ -7,7 +7,8 @@ public class Area
 {
     public string id, name;
     public int zone;
-    public bool cave;
+    public bool cave;  // a separate space you reach through a door (caves and expedition places)
+    public bool lit;   // expedition places: daylight, not a dark cave
     public float x0, x1, z0, z1;
     public Vector3 inside, outside; // caves: where you appear when going in / coming out
     public readonly List<EnemyKind> pop = new List<EnemyKind>(); // who lives here (topped up slowly while you're away)
@@ -25,7 +26,8 @@ public partial class World
         foreach (var a in Areas) if (a.Contains(p)) return a;
         return null;
     }
-    public static bool InCave(Vector3 p) { var a = AreaAt(p); return a != null && a.cave; }
+    public static bool InCave(Vector3 p) { var a = AreaAt(p); return a != null && a.cave && !a.lit; }   // dark underground
+    public static bool Instanced(Vector3 p) { var a = AreaAt(p); return a != null && a.cave; }           // only reachable through a door
 
     public const float SideDepth = 24f, CaveX = 400f, CaveW = 40f;
     readonly List<Vector2> wallGaps = new List<Vector2>(); // (side, z centre) openings in the edge walls
@@ -96,6 +98,8 @@ public partial class World
 
         EdgeWalls();
         EdgeScenery();
+        rng = new System.Random(888);
+        BuildExpeditions();
         rng = keep;
     }
 
@@ -174,6 +178,9 @@ public partial class World
                 for (int i = 0; i < 3; i++) N(Res.Stone, 6, 0.9f, t => Models.Rock(t));
                 Prop(2.5f, p => { var c = Art.Node("Cache", Root, p); Models.Crate(c, Art.Hex("#A0703F")); var k = c.gameObject.AddComponent<Cache>(); k.id = "orchard_cache"; k.label = "farm crate"; k.main = Res.Fiber; k.lid = c.GetChild(2); Models.WoodPile(Root, p + new Vector3(1.6f, 0, 0.4f), 30); });
                 for (int i = 0; i < 8; i++) Prop(0.4f, p => Models.Flowers(Root, p, i % 4));
+                Prop(1.2f, p => AddSurvivor("nell", "Nell", p, false, null, 6, 1, 4, 1,
+                    new[] { "Oh! You're not a raider, are you? Good. I'm Nell - I used to run a diner on Maple Street.", "These apples won't cook themselves. Bring me 3 Raw Meat and I'll cook for your whole camp." },
+                    "Bring 3 Raw Meat", () => G.S.items[(int)Item.RawMeat] >= 3, () => G.S.items[(int)Item.RawMeat] -= 3));
                 break;
             case "deepwoods": // huge old trees, mushrooms, a wolf den
                 for (int i = 0; i < 10; i++) N(Res.Wood, 10, 1.1f, t => Models.PineTree(t), false, 1.35f);
@@ -184,6 +191,9 @@ public partial class World
                 for (int i = 0; i < 4; i++) Prop(1.5f, p => Models.Log(Root, p, R(0, 180), R(2.5f, 4f)));
                 Prop(2f, p => { for (int w = 0; w < 3; w++) { a.pop.Add(EnemyKind.Wolf); Enemy.Spawn(EnemyKind.Wolf, p + new Vector3(w - 1, 0, (w % 2) * 1.2f), zone, false); } });
                 Prop(2.5f, p => { var c = Art.Node("Cache", Root, p); Models.Crate(c, Art.Hex("#5A6B4A")); var k = c.gameObject.AddComponent<Cache>(); k.id = "deepwoods_cache"; k.label = "hunter's stash"; k.main = Res.Wood; k.lid = c.GetChild(2); });
+                Prop(1.2f, p => AddSurvivor("kai", "Kai", p, false, null, 3, 4, 2, 3,
+                    new[] { "Psst. Over here. I'm Kai - I map things. Roads, rivers, where the wolves sleep.", "I'm out of arrows and the wolves know it. Bring me 10 Arrows and I'll scout for your camp." },
+                    "Bring 10 Arrows", () => G.S.items[(int)Item.Arrow] >= 10, () => G.S.items[(int)Item.Arrow] -= 10));
                 break;
             case "railyard": // rusty train cars, scrap, copper
                 for (int i = 0; i < 3; i++) Prop(3.2f, p => TrainCar(p, R(-10, 10)));
@@ -410,6 +420,10 @@ public partial class World
                 Glow(4, Art.Hex("#9AE36F"));
                 Spawn(EnemyKind.CaveBat, 4); Spawn(EnemyKind.Crawler, 3);
                 CaveCache("maintenance locker", Res.Copper); CaveCache("lost luggage", Res.Scrap);
+                if (Spot(1.2f, out var pp))
+                    AddSurvivor("priya", "Priya", pp, false, null, 2, 3, 0, 4,
+                        new[] { "Stay back, I- oh. You're human. I'm Priya, I was a nurse at the city hospital.", "I've been hiding down here for weeks. Bring me 3 Bandages and I'll keep your people patched up." },
+                        "Bring 3 Bandages", () => G.S.items[(int)Item.Bandage] >= 3, () => G.S.items[(int)Item.Bandage] -= 3);
                 break;
             default: // crystal mine
                 Vein(Res.Gold, 6, 8); Vein(Res.Crystal, 6, 4); Vein(Res.Iron, 3, 8);
@@ -522,14 +536,224 @@ public partial class World
             Art.P(PrimitiveType.Cube, root, new Vector3(x + wob + 0.8f, 0.055f, z), new Vector3(2.4f, 0.02f, 3.2f), Color.Lerp(water, Color.white, 0.18f));
         }
     }
+
+    // expedition places: each its own little map, far off to the side (like the caves, but in daylight).
+    // You get there from the Expedition Table and leave by the truck you came in.
+    public const float ExpX = 520f;
+    void BuildExpeditions()
+    {
+        for (int i = 0; i < Data.Expeditions.Count; i++) BuildExpedition(Data.Expeditions[i], i);
+    }
+
+    void BuildExpedition(ExpeditionDef d, int index)
+    {
+        float W = 50, L = 52, x0 = ExpX + index * 80, z0 = d.zone * ZoneLen + 8;
+        var a = new Area { id = "exp_" + d.id, name = d.name, zone = d.zone, cave = true, lit = true, x0 = x0, x1 = x0 + W, z0 = z0, z1 = z0 + L };
+        float cx = x0 + W / 2;
+        a.inside = new Vector3(cx, 0, z0 + 5f);
+        a.outside = spots.TryGetValue("scout", out var tableFront) ? tableFront : BaseCenter; // back home: in front of the Expedition Table
+        Areas.Add(a);
+
+        Art.P(PrimitiveType.Cube, Root, new Vector3(cx, -0.52f - index * 0.01f, z0 + L / 2), new Vector3(W + 150, 1, L + 150), d.ground * 0.85f).name = "Expedition surroundings " + d.id;
+        Art.P(PrimitiveType.Cube, Root, new Vector3(cx, -0.48f, z0 + L / 2), new Vector3(W, 1, L), d.ground, true).name = "Ground " + d.name;
+        Wall(new Vector3(a.x0 - 0.5f, 2, z0 + L / 2), new Vector3(1, 4, L + 2));
+        Wall(new Vector3(a.x1 + 0.5f, 2, z0 + L / 2), new Vector3(1, 4, L + 2));
+        Wall(new Vector3(cx, 2, z0 - 0.5f), new Vector3(W + 2, 4, 1));
+        Wall(new Vector3(cx, 2, a.z1 + 0.5f), new Vector3(W + 2, 4, 1));
+        // a thick border so it looks like a place, not a box
+        for (float t = 0; t < 2 * (W + L); t += 4.2f)
+        {
+            Vector3 p = t < W ? new Vector3(x0 + t, 0, z0 - 1.5f) : t < W + L ? new Vector3(a.x1 + 1.5f, 0, z0 + t - W) : t < 2 * W + L ? new Vector3(a.x1 - (t - W - L), 0, a.z1 + 1.5f) : new Vector3(x0 - 1.5f, 0, a.z1 - (t - 2 * W - L));
+            for (int row = 0; row < 2; row++)
+            {
+                var q = p + (p - new Vector3(cx, 0, z0 + L / 2)).normalized * (row * 3.6f) + new Vector3(R(-1, 1), 0, R(-1, 1));
+                var e = Art.Node("Edge", Root, q);
+                e.localScale = Vector3.one * R(1.1f, 1.6f);
+                e.localEulerAngles = new Vector3(0, R(0, 360), 0);
+                if (d.id == "radio") { if (rng.NextDouble() < 0.6) Models.SnowPine(e, false); else Models.SnowRock(e); }
+                else if (d.id == "mall" || d.id == "checkpoint") { if (rng.NextDouble() < 0.5) Models.DeadTree(e); else Models.Rock(e); }
+                else if (d.id == "campground") Models.PineTree(e, false);
+                else Models.RoundTree(e, false);
+            }
+        }
+
+        // the truck you came in: walk up to it to head home
+        var truck = Art.Node("Truck", Root, new Vector3(cx + 3.5f, 0, z0 + 3f));
+        Models.Car(truck, Vector3.zero, 90, Art.Hex("#5E7A52"));
+        var door = truck.gameObject.AddComponent<CaveDoor>();
+        door.area = a; door.enter = false; door.home = true; door.range = 3.2f;
+
+        var local = new List<Vector3> { new Vector3(cx, z0 + 4f, 5.5f) }; // keep the arrival spot and the truck clear
+        bool Spot(float r, out Vector3 p)
+        {
+            for (int i = 0; i < 80; i++)
+            {
+                p = new Vector3(R(x0 + 2 + r, a.x1 - 2 - r), 0, R(z0 + 2 + r, a.z1 - 2 - r));
+                bool ok = true;
+                foreach (var q in local) if ((q.x - p.x) * (q.x - p.x) + (q.y - p.z) * (q.y - p.z) < (q.z + r + 0.8f) * (q.z + r + 0.8f)) { ok = false; break; }
+                if (!ok) continue;
+                local.Add(new Vector3(p.x, p.z, r));
+                return true;
+            }
+            p = Vector3.zero;
+            return false;
+        }
+        void Hold(Vector3 c, float r) => local.Add(new Vector3(c.x, c.z, r));
+        void N(int n, Res res, int amt, float r, System.Func<Transform, Transform> model, bool berries = false, float scale = 1f)
+        {
+            for (int i = 0; i < n; i++) if (Spot(r, out var p)) NodeAt(d.zone, res, amt, r, p, model, berries, scale);
+        }
+        void Spawn(EnemyKind k, int n) { for (int i = 0; i < n; i++) { a.pop.Add(k); if (Spot(0.8f, out var p)) Enemy.Spawn(k, p, d.zone, false); } }
+        void Stash(string label, Res main, Color c)
+        {
+            if (!Spot(1f, out var p)) return;
+            var t = Art.Node("Cache", Root, p);
+            Models.Crate(t, c);
+            var k = t.gameObject.AddComponent<Cache>();
+            k.id = a.id + "_cache" + local.Count; k.label = label; k.main = main; k.lid = t.GetChild(2);
+        }
+        // a solid box: blocks you (collider) and enemies / shots (obstacle box)
+        void Box(Vector3 p, Vector3 size, Color c)
+        {
+            Art.P(PrimitiveType.Cube, Root, p + Vector3.up * size.y / 2, size, c, true);
+            Obstacles.Add(Art.Node("solid", Root, p), Vector3.zero, size.x / 2, size.z / 2);
+        }
+
+        switch (d.id)
+        {
+            case "farmhouse":
+            {
+                var barn = new Vector3(x0 + 12, 0, a.z1 - 12);
+                Hold(barn, 6.5f);
+                Box(barn, new Vector3(8, 4.2f, 6), Art.Hex("#A8432F"));
+                Art.P(PrimitiveType.Cube, Root, barn + new Vector3(0, 4.6f, 0), new Vector3(8.4f, 2.6f, 2.6f), new Vector3(45, 0, 0), Art.Hex("#5E3A2C"));
+                Art.P(PrimitiveType.Cube, Root, barn + new Vector3(0, 1.4f, -3.02f), new Vector3(2.6f, 2.8f, 0.06f), Art.Hex("#F2E8D5"));
+                Art.P(PrimitiveType.Cube, Root, barn + new Vector3(0, 1.4f, -3.05f), new Vector3(2.2f, 2.4f, 0.06f), Art.Hex("#7A3324"));
+                var house = new Vector3(a.x1 - 12, 0, a.z1 - 11);
+                Hold(house, 5.5f);
+                Box(house, new Vector3(7, 3f, 5.5f), Art.Hex("#E6D3B3"));
+                Art.P(PrimitiveType.Cube, Root, house + new Vector3(0, 3.6f, 0), new Vector3(7.4f, 1.2f, 6f), Art.Hex("#6A4A3A"));
+                Art.P(PrimitiveType.Cube, Root, house + new Vector3(0, 1f, -2.78f), new Vector3(1f, 2f, 0.06f), Models.DarkWood);
+                // two fields: wheat and greens
+                for (int f = 0; f < 2; f++)
+                {
+                    var fc = new Vector3(x0 + 13 + f * 24, 0, z0 + 20);
+                    Hold(fc, 6f);
+                    Art.P(PrimitiveType.Cube, Root, fc + Vector3.up * 0.04f, new Vector3(10, 0.08f, 8), Art.Hex("#7A5A3A"));
+                    for (int r = 0; r < 6; r++)
+                        for (int c = 0; c < 8; c++)
+                            Art.P(PrimitiveType.Cube, Root, fc + new Vector3(-4.2f + c * 1.2f, 0.3f, -3.2f + r * 1.3f), new Vector3(0.3f, R(0.4f, 0.7f), 0.3f), f == 0 ? Art.Hex("#D9B84A") : Art.Hex("#6FAF45"));
+                }
+                for (int h = 0; h < 5; h++) if (Spot(0.9f, out var hp)) Art.P(PrimitiveType.Cylinder, Root, hp + Vector3.up * 0.55f, new Vector3(1.1f, 0.55f, 1.1f), new Vector3(90, R(0, 180), 0), Art.Hex("#E0C36A"), true);
+                for (int h = 0; h < 6; h++) if (Spot(0.3f, out var cp)) { Art.P(PrimitiveType.Sphere, Root, cp + Vector3.up * 0.25f, new Vector3(0.35f, 0.3f, 0.45f), Color.white); Art.P(PrimitiveType.Cube, Root, cp + new Vector3(0, 0.45f, 0.18f), new Vector3(0.06f, 0.1f, 0.08f), Art.Hex("#D8432F")); }
+                N(6, Res.Wood, 7, 0.9f, t => Models.RoundTree(t), false, 1.1f);
+                N(8, Res.Wood, 4, 0.6f, t => Models.BerryBush(t), true);
+                N(6, Res.Fiber, 6, 0.5f, t => Models.FiberBush(t));
+                N(3, Res.Stone, 6, 0.9f, t => Models.Rock(t));
+                Spawn(EnemyKind.Boar, 3); Spawn(EnemyKind.Wolf, 2);
+                Stash("feed sack", Res.Fiber, Art.Hex("#B5A070")); Stash("tool chest", Res.Wood, Art.Hex("#8A5A3A"));
+                AddSurvivor("jonah", "Jonah", barn + new Vector3(2.5f, 0, -5f), false, null, 5, 2, 3, 2,
+                    new[] { "Easy there, the chickens spook. Name's Jonah. This farm's been in my family forty years.", "Can't leave on an empty stomach. Bring me 2 Hearty Stews for the road and I'll come with you." },
+                    "Bring 2 Hearty Stews", () => G.S.items[(int)Item.Stew] >= 2, () => G.S.items[(int)Item.Stew] -= 2);
+                break;
+            }
+            case "campground":
+            {
+                var lake = new Vector3(x0 + 14, 0, z0 + 30);
+                Hold(lake, 10f);
+                Pond(Root, lake, 9f, 7f, Art.Hex("#4A86B0"));
+                for (int c = 0; c < 2; c++)
+                {
+                    var cab = new Vector3(a.x1 - 10, 0, z0 + 18 + c * 16);
+                    Hold(cab, 4.5f);
+                    Box(cab, new Vector3(5, 2.8f, 4), Art.Hex("#8A5A3A"));
+                    Art.P(PrimitiveType.Cube, Root, cab + new Vector3(0, 3.3f, 0), new Vector3(5.4f, 1f, 4.6f), Art.Hex("#4A5A3A"));
+                }
+                for (int t = 0; t < 4; t++) if (Spot(1.6f, out var tp)) { var tn = Art.Node("Tent", Root, tp); tn.localEulerAngles = new Vector3(0, R(0, 360), 0); Models.Tent(tn); }
+                for (int t = 0; t < 2; t++) if (Spot(1.4f, out var pt)) Models.PicnicTable(Root, pt, R(0, 180));
+                if (Spot(1.2f, out var fp)) Models.Campfire(Root, fp);
+                N(8, Res.Wood, 8, 0.9f, t => Models.PineTree(t), false, 1.15f);
+                N(5, Res.Stone, 6, 0.9f, t => Models.Rock(t));
+                N(4, Res.Fiber, 6, 0.5f, t => Models.FiberBush(t));
+                N(4, Res.Wood, 4, 0.6f, t => Models.BerryBush(t), true);
+                Spawn(EnemyKind.Wolf, 4);
+                Stash("camping cooler", Res.Fiber, Art.Hex("#4F7CAC")); Stash("ranger box", Res.Wood, Art.Hex("#6A7A4A"));
+                break;
+            }
+            case "mall":
+            {
+                var mall = new Vector3(cx, 0, a.z1 - 9);
+                Hold(mall, 14f);
+                Models.Building(Root, mall, new Vector3(34, 9, 10), 0, true);
+                Obstacles.Add(Art.Node("solid", Root, mall), Vector3.zero, 17f, 5f);
+                Art.P(PrimitiveType.Cube, Root, mall + new Vector3(0, 6.5f, -5.1f), new Vector3(12, 1.4f, 0.2f), Art.Hex("#C0392B"));
+                Art.P(PrimitiveType.Cube, Root, mall + new Vector3(0, 6.5f, -5.22f), new Vector3(9, 0.5f, 0.05f), Color.white);
+                Art.P(PrimitiveType.Cube, Root, new Vector3(cx, 0.02f, z0 + 22), new Vector3(W - 8, 0.03f, 22), Art.Hex("#5A5C60"));
+                for (int l = 0; l < 7; l++) Art.P(PrimitiveType.Cube, Root, new Vector3(x0 + 8 + l * 5.5f, 0.04f, z0 + 22), new Vector3(0.15f, 0.02f, 4f), Color.white);
+                for (int c = 0; c < 6; c++) if (Spot(1.8f, out var cp)) Models.Car(Root, cp, R(0, 360), new[] { Art.Hex("#7A7A7A"), Art.Hex("#A05A3A"), Art.Hex("#3A5A7A") }[c % 3]);
+                for (int c = 0; c < 5; c++) if (Spot(0.5f, out var sp)) { var cart = Art.Node("Cart", Root, sp); cart.localEulerAngles = new Vector3(0, R(0, 360), 0); Art.P(PrimitiveType.Cube, cart, new Vector3(0, 0.6f, 0), new Vector3(0.6f, 0.5f, 0.9f), Art.Hex("#B8C0C8")); Art.P(PrimitiveType.Cube, cart, new Vector3(0, 0.2f, 0), new Vector3(0.5f, 0.05f, 0.8f), Art.Hex("#8C99A6")); }
+                N(10, Res.Scrap, 7, 0.9f, t => Models.ScrapPile(t), false, 1.1f);
+                N(3, Res.Copper, 7, 0.9f, t => Models.OreRock(t, Res.Copper));
+                N(3, Res.Fiber, 5, 0.5f, t => Models.FiberBush(t));
+                Spawn(EnemyKind.Raider, 3); Spawn(EnemyKind.Mutant, 2); Spawn(EnemyKind.RaiderArcher, 1);
+                Stash("checkout till", Res.Scrap, Art.Hex("#7A7A7A")); Stash("storeroom crate", Res.Fiber, Art.Hex("#A0703F")); Stash("electronics box", Res.Copper, Art.Hex("#3D3D3D"));
+                break;
+            }
+            case "checkpoint":
+            {
+                var tower = new Vector3(x0 + 12, 0, a.z1 - 14);
+                Hold(tower, 3.5f);
+                for (int sx = -1; sx <= 1; sx += 2) for (int sz = -1; sz <= 1; sz += 2) Art.P(PrimitiveType.Cube, Root, tower + new Vector3(sx * 1.3f, 2.5f, sz * 1.3f), new Vector3(0.25f, 5f, 0.25f), Models.DarkWood, true);
+                Art.P(PrimitiveType.Cube, Root, tower + Vector3.up * 5f, new Vector3(3.4f, 0.2f, 3.4f), Models.Wood);
+                Art.P(PrimitiveType.Cube, Root, tower + Vector3.up * 6.6f, new Vector3(3.6f, 0.15f, 3.6f), Art.Hex("#4E5A3A"));
+                // sandbag lines and a barrier across the road
+                for (int k = 0; k < 3; k++) if (Spot(3f, out var bp)) Box(bp, new Vector3(5.5f, 0.9f, 0.9f), Art.Hex("#B8A57A"));
+                var bar = new Vector3(cx, 0, z0 + 26);
+                Hold(bar, 4f);
+                for (int s2 = -1; s2 <= 1; s2 += 2) Art.P(PrimitiveType.Cube, Root, bar + new Vector3(s2 * 3f, 0.6f, 0), new Vector3(0.3f, 1.2f, 0.3f), Art.Hex("#3D3D3D"));
+                for (int st = 0; st < 6; st++) Art.P(PrimitiveType.Cube, Root, bar + new Vector3(-2.5f + st, 1.1f, 0), new Vector3(1f, 0.25f, 0.15f), st % 2 == 0 ? Art.Hex("#D8432F") : Color.white);
+                var truck2 = new Vector3(a.x1 - 10, 0, a.z1 - 12);
+                Hold(truck2, 4f);
+                Models.Car(Root, truck2, 20, Art.Hex("#55603F"));
+                for (int c = 0; c < 4; c++) if (Spot(0.7f, out var crp)) Models.Barrel(Root, crp, Art.Hex("#55603F"));
+                N(6, Res.Scrap, 7, 0.9f, t => Models.ScrapPile(t));
+                N(4, Res.Iron, 8, 0.9f, t => Models.OreRock(t, Res.Iron));
+                N(2, Res.Copper, 8, 0.9f, t => Models.OreRock(t, Res.Copper));
+                Spawn(EnemyKind.Raider, 3); Spawn(EnemyKind.RaiderArcher, 2); Spawn(EnemyKind.RaiderBrute, 1);
+                Stash("ammo crate", Res.Scrap, Art.Hex("#55603F")); Stash("supply crate", Res.Iron, Art.Hex("#6A7A4A")); Stash("field locker", Res.Copper, Art.Hex("#4E5A3A"));
+                AddSurvivor("dana", "Dana", tower + new Vector3(0, 0, -3.2f), false, null, 7, 2, 1, 3,
+                    new[] { "Halt! ...Fine. You don't look like raiders. Corporal Dana. I've held this checkpoint alone since the meteor.", "My radio's dead and I'm nearly out of rounds. Bring me 20 Bullets and I'll help defend your camp." },
+                    "Bring 20 Bullets", () => G.S.items[(int)Item.Bullet] >= 20, () => G.S.items[(int)Item.Bullet] -= 20);
+                break;
+            }
+            default: // radio station on the hill
+            {
+                var hill = new Vector3(cx, 0, a.z1 - 15);
+                Hold(hill, 7f);
+                Art.P(PrimitiveType.Sphere, Root, hill + Vector3.down * 1.2f, new Vector3(13, 4, 11), Art.Hex("#E8EEF2"));
+                var mast = Art.Node("Radio station", Root, hill + Vector3.up * 0.6f);
+                Models.RadioMast(mast, true);
+                Box(hill + new Vector3(3.5f, 0, -1), new Vector3(3.2f, 2.4f, 2.6f), Art.Hex("#B5BCC4"));
+                N(6, Res.Stone, 8, 0.9f, t => Models.SnowRock(t), false, 1.1f);
+                N(4, Res.Copper, 9, 0.9f, t => Models.OreRock(t, Res.Copper));
+                N(3, Res.Coal, 8, 0.9f, t => Models.OreRock(t, Res.Coal));
+                N(1, Res.Gold, 6, 0.9f, t => Models.OreRock(t, Res.Gold));
+                N(5, Res.Wood, 6, 0.8f, t => Models.SnowPine(t));
+                for (int c = 0; c < 3; c++) if (Spot(1f, out var crp)) { CrystalNode(crp, d.zone); var cn = ResourceNode.All[ResourceNode.All.Count - 1]; cn.maxAmount = cn.amount = 4; }
+                Spawn(EnemyKind.FrostWolf, 3); Spawn(EnemyKind.Mutant, 2);
+                Stash("radio locker", Res.Copper, Art.Hex("#8C99A6")); Stash("frozen crate", Res.Coal, Art.Hex("#7A8A9A"));
+                break;
+            }
+        }
+    }
 }
 
 // walking into / out of a cave: a quick fade, then you're there
 public class CaveDoor : Interactable
 {
     public Area area;
-    public bool enter;
-    public override string Prompt => enter ? $"Enter the {area.name}" : $"Leave the {area.name}";
+    public bool enter, home;
+    public override string Prompt => home ? "Head back to camp" : enter ? $"Enter the {area.name}" : $"Leave the {area.name}";
 
     public override void Interact(Player p)
     {

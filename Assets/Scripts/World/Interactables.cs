@@ -327,7 +327,7 @@ public class Turret : MonoBehaviour
         if (d.sqrMagnitude > 0.01f) head.rotation = Quaternion.Slerp(head.rotation, Quaternion.LookRotation(d), 10f * Time.deltaTime);
         if (cd > 0) return;
         cd = 0.9f;
-        Projectile.Spawn(head.position + head.forward * 0.7f, d.normalized, 32f, 12f, Range + 2, Art.Hex("#FF9A3C"));
+        Projectile.Spawn(head.position + head.forward * 0.7f, d.normalized, 32f, 12f * GameManager.I.DefenseMult, Range + 2, Art.Hex("#FF9A3C"));
         Sfx.Play(Sfx.Shoot, 0.25f);
     }
 }

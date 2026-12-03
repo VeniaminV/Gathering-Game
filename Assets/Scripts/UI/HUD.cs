@@ -1271,7 +1271,12 @@ public partial class HUD : MonoBehaviour
                 break;
             case "house1":
             case "house2":
-                Line1($"Camp beds: {G.UsedHousing} used / {G.HousingSlots} total", body);
+                Line1($"Camp beds: {G.UsedHousing} used / {G.HousingSlots} total" + (G.Bunks > 0 ? $"  ({G.Bunks} bunk bed{(G.Bunks > 1 ? "s" : "")})" : ""), body);
+                Line1("Need more? Build Bunk Beds in camp (Build menu).", small, Muted);
+                DrawMood();
+                break;
+            case "scout":
+                DrawExpeditions();
                 break;
             case "workshop":
                 if (G.survivors.Exists(x => x.robot))
@@ -1341,8 +1346,8 @@ public partial class HUD : MonoBehaviour
             GUILayout.Space(6);
             var r = Row(64);
             Txt(new Rect(r.x + 16, r.y + 8, 300, 20), "TASK", tiny, Accent);
-            Txt(new Rect(r.x + 16, r.y + 26, 360, 24), sv.taskText, h2);
-            bool met = sv.taskMet();
+            Txt(new Rect(r.x + 16, r.y + 26, 360, 24), sv.TaskText, h2);
+            bool met = sv.TaskDone;
             Txt(new Rect(r.xMax - 190, r.y + 24, 180, 20), met ? "You have it!" : "Not yet", new GUIStyle(body) { fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperRight }, met ? Good : Bad);
             if (!sv.special) Line1($"Camp beds used: {G.UsedHousing}/{G.HousingSlots}", small, Muted);
             GUILayout.Space(8);
@@ -1408,11 +1413,14 @@ public partial class HUD : MonoBehaviour
         if (talkReply == null && mine.Count == 0)
             Say(sv, sv.robot ? "Beep boop. Ready to work." : save.assigned >= 0 ? $"Gathering {Data.ResNames[save.assigned]}, boss. Want me on something else?" : "What should I work on, boss?");
         if (sv.Bonus) Line1("<color=#9be37a>Motivated: gathers 50% faster</color>", small);
+        if (sv.Perk != null) Line1($"<color=#ffd461>Camp perk: {sv.Perk}</color>", small);
         Header("Assign to (per minute)");
         GUILayout.BeginHorizontal();
+        int shownRes = 0;
         for (int i = 0; i < Data.ResCount; i++)
         {
             if (!G.S.discovered[i]) continue;
+            if (shownRes++ == 5) { GUILayout.EndHorizontal(); GUILayout.BeginHorizontal(); } // 5 per row
             bool cur = save.assigned == i;
             var r = GUILayoutUtility.GetRect(110, 64, GUILayout.Width(118), GUILayout.Height(64));
             if (Button(r, "", cur ? new Color(0.35f, 0.55f, 0.3f) : new Color(0.32f, 0.27f, 0.22f))) sv.Assign(i);
@@ -1425,6 +1433,7 @@ public partial class HUD : MonoBehaviour
         if (save.assigned >= 0 && LBtn("Take a break (unassign)", new Color(0.4f, 0.34f, 0.28f), true, 0, 32)) sv.Assign(-1);
 
         Header("All workers");
+        Line1($"Camp mood: <b>{G.MoodName}</b> ({G.Mood}/100)" + (G.MoodMult > 1 ? "  <color=#9be37a>+15% gathering</color>" : G.MoodMult < 1 ? "  <color=#ff8a7a>-20% gathering</color>" : "") + "  ·  details in a House", small);
         var wr = Row(52);
         Txt(new Rect(wr.x + 16, wr.y + 8, 400, 20), $"Level {G.S.workerLevel}" + (G.Boosted ? "  <color=#9be37a>BOOSTED x2</color>" : ""), h2);
         Txt(new Rect(wr.x + 16, wr.y + 28, 400, 18), $"Offline gathering up to {G.OfflineCapSeconds / 3600f:0}h", small, Muted);
@@ -1493,7 +1502,7 @@ public partial class HUD : MonoBehaviour
         // side areas show as tabs on the edge of their zone, caves as a dark mark at the entrance
         foreach (var ar in World.Areas)
         {
-            if (G.S.zonesUnlocked <= ar.zone) continue;
+            if (G.S.zonesUnlocked <= ar.zone || ar.lit) continue;
             bool east = ar.x0 >= 0;
             var a0 = MapPt(new Vector3(0, 0, ar.z1)); var a1 = MapPt(new Vector3(0, 0, ar.z0));
             if (!ar.cave)
@@ -1725,7 +1734,7 @@ public partial class HUD : MonoBehaviour
                     var r = Row(78);
                     Portrait(new Rect(r.x + 10, r.y + 10, 56, 56), sv);
                     Txt(new Rect(r.x + 78, r.y + 8, 300, 22), met ? sv.displayName : "???", h2);
-                    Txt(new Rect(r.x + 78 + 160, r.y + 10, 200, 18), sv.Save.state > 0 ? (sv.special ? "runs a station" : "lives at camp") : met ? "met" : "not met yet", small, sv.Save.state > 0 ? Good : Muted);
+                    Txt(new Rect(r.x + 78 + 160, r.y + 10, 200, 18), sv.Save.state > 0 ? (sv.special ? "runs a station" : sv.Away ? "on an expedition" : "lives at camp") : met ? "met" : "not met yet", small, sv.Save.state > 0 ? Good : Muted);
                     Txt(new Rect(r.x + 78, r.y + 32, r.width - 90, 44), met && Data.Bios.TryGetValue(sv.id, out var bio) ? bio : "Keep exploring to meet this survivor.", small, Muted);
                 }
                 if (G.S.robots > 0) Line1($"Robots built: {G.S.robots}", small);

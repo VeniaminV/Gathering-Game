@@ -295,6 +295,14 @@ public static class Program
         Snap("ui_line");
         guard = 0;
         while (G.cutscene.Playing && guard++ < 60 * 40) Frames(1);
+        if (G.Built("scout"))
+        {
+            var av = G.expeditions.Available();
+            if (av.Count > 0 && G.S.trips.Count == 0) G.expeditions.Send(Data.Expedition("campground"), av.Take(2).ToList());
+            G.hud.OpenBuilding("scout"); Frames(3);
+            Snap("ui_exp");
+            G.hud.win = HUD.Win.None;
+        }
     }
 
     static void DrawHud(GameManager G)
@@ -1034,7 +1042,7 @@ public static class Program
             foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
             DevTools.God = true;
             G.S.time = 0.3f;
-            Check(World.Areas.Count(a => !a.cave) == 4 && World.Areas.Count(a => a.cave) == 3, $"4 side areas and 3 caves ({string.Join(", ", World.Areas.Select(a => a.id))})");
+            Check(World.Areas.Count(a => !a.cave) == 4 && World.Areas.Count(a => a.cave && !a.lit) == 3, $"4 side areas and 3 caves ({string.Join(", ", World.Areas.Select(a => a.id))})");
             foreach (var r in new[] { Res.Iron, Res.Copper, Res.Coal, Res.Gold })
                 Check(ResourceNode.All.Any(n => n.res == r && World.InCave(n.transform.position)), $"{Data.ResNames[(int)r]} can be mined in a cave");
             Check(!ResourceNode.All.Any(n => Data.IsOre(n.res) && !World.InCave(n.transform.position) && World.AreaAt(n.transform.position) == null && n.zone == 0), "no ore lying around on the main road at the start");
@@ -1135,13 +1143,129 @@ public static class Program
             Check(Data.Recipes.FindLastIndex(x => x.name == "Hauler Bot") < Rec("Iron Bar"), "new recipes were added at the end (old saves keep their crafting jobs)");
 
             // camp layout: nothing overlaps, everything sits inside the fence, paths don't block
-            var stationIds = new[] { "workshop", "workbench", "forge", "gunsmith", "house1", "house2", "lab", "radio", "stash", "tent", "campfire" };
+            var stationIds = new[] { "workshop", "workbench", "forge", "gunsmith", "house1", "house2", "lab", "radio", "stash", "tent", "campfire", "scout" };
             var pts = stationIds.Select(id => (id, p: G.world.Spot(id))).ToList();
             Check(pts.All(x => World.InBase(x.p, -1f)), "every camp building sits inside the fence");
             var close = pts.SelectMany((a, i) => pts.Skip(i + 1).Where(b => Vector3.Distance(a.p, b.p) < 4.5f).Select(b => a.id + "/" + b.id)).ToList();
             Check(close.Count == 0, "camp buildings have room between them " + string.Join(" ", close));
             Check(Obstacles.Blocked(World.BaseCenter, World.BaseCenter + new Vector3(0, 0, 15)) == false && Obstacles.Blocked(World.BaseCenter, World.BaseCenter + new Vector3(0, 0, -15)) == false, "the road through camp is clear");
             Check(G.world.CanPlaceDecor(new Vector3(-3f, 0, 18f)), "there's still open ground for your own decor");
+        }
+
+        {
+            Console.WriteLine("\n-- expeditions / new survivors / camp mood --");
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            DevTools.God = true;
+            G.S.time = 0.3f;
+            G.player.Teleport(World.BaseCenter + new Vector3(0, 0, -3)); Frames(5);
+            Survivor Sv(string id) => G.world.SurvivorById(id);
+            foreach (var (id, where) in new[] { ("nell", "orchard"), ("kai", "deepwoods"), ("priya", "metro"), ("jonah", "exp_farmhouse"), ("dana", "exp_checkpoint") })
+                Check(Sv(id) != null && World.AreaAt(Sv(id).transform.position)?.id == where, $"{id} waits in {where}");
+            foreach (var id in new[] { "nell", "kai", "priya", "jonah", "dana" })
+                Check(G.sideQuests.all.Count(q => q.giver == id) == 2 && Data.Perks.ContainsKey(id) && Data.Bios.ContainsKey(id), $"{id} has a perk, a bio and two personal quests");
+
+            // beds: houses + bunk beds
+            DevTools.Level("house1", 2); DevTools.Level("house2", 2);
+            int beds0 = G.HousingSlots;
+            Vector3 FreeSpot()
+            {
+                for (float r = 6; r < 17; r += 1.3f)
+                    for (int k = 0; k < 24; k++)
+                    {
+                        var p = World.BaseCenter + Quaternion.Euler(0, k * 15f, 0) * Vector3.forward * r;
+                        if (G.world.CanPlaceDecor(p)) return p;
+                    }
+                return Vector3.zero;
+            }
+            Check(G.world.DecorUnlocked(Data.BunkBed, out _), "Bunk Beds unlock with the first house");
+            G.world.PlaceDecor(Data.BunkBed, FreeSpot(), 0);
+            G.world.PlaceDecor(Data.BunkBed, FreeSpot(), 0);
+            Check(G.HousingSlots == beds0 + 2, $"each Bunk Bed is one more bed ({beds0} -> {G.HousingSlots})");
+            for (int i = 0; i < 4; i++) G.world.PlaceDecor(Data.BunkBed, FreeSpot(), 0);
+
+            // recruiting out in the world, and the perks
+            G.S.items[(int)Item.RawMeat] = 3;
+            Check(Sv("nell").TryRecruit() && G.S.items[(int)Item.RawMeat] == 0, "Nell joins for 3 Raw Meat");
+            G.S.items[(int)Item.Stew] = 1; G.S.buffGather = 0;
+            G.player.Eat(Item.Stew);
+            Check(Mathf.Abs(G.S.buffGather - 450f) < 1f, $"with Nell, food buffs last 50% longer ({G.S.buffGather:0}s)");
+            G.S.items[(int)Item.Arrow] = 10; Check(Sv("kai").TryRecruit(), "Kai joins for 10 Arrows");
+            G.S.items[(int)Item.Bandage] = 3; Check(Sv("priya").TryRecruit(), "Priya joins for 3 Bandages");
+            G.player.Teleport(World.BaseCenter + new Vector3(0, 0, -3)); Frames(5);
+            G.player.health = 30; Frames(120);
+            Check(G.player.health > 31.5f, $"with Priya, you heal slowly in camp ({G.player.health:0.0})");
+            Check(Mathf.Approximately(G.DefenseMult, 1f), "no defense bonus before Dana");
+
+            // camp mood
+            G.S.fedNight = -99; G.S.fedTime = 0;
+            int moodHungry = G.Mood;
+            G.S.items[(int)Item.Berries] = 20;
+            G.FeedWorkers(Item.Berries);
+            Check(G.MoodFood == 30 && G.Mood == moodHungry + 30, $"a shared meal lifts the camp mood ({moodHungry} -> {G.Mood})");
+            Check(G.MoodComfort == 20, "upgraded houses make camp comfier");
+            G.S.nights += 3;
+            Check(G.MoodFood == 0, "a few nights later they're hungry for company again");
+            G.S.fedNight = G.S.nights;
+            float wm = G.WorkerMult;
+            Check(G.Mood >= 70 ? wm > 1.1f : true, $"a happy camp gathers faster (mood {G.Mood}, x{G.MoodMult})");
+
+            // the Expedition Table and trips
+            DevTools.Build("scout");
+            Check(G.world.Spot("scout") != World.BaseCenter && World.InBase(G.world.Spot("scout")), "the Expedition Table stands in camp");
+            var farm = Data.Expedition("farmhouse");
+            var team = G.expeditions.Available().Where(x => x.id == "mara" || x.id == "nell").ToList();
+            if (team.Count < 2) { DevTools.Recruit("mara"); team = G.expeditions.Available().Where(x => x.id == "mara" || x.id == "nell").ToList(); }
+            float kaiMin = G.expeditions.Minutes(farm);
+            Check(Mathf.Approximately(kaiMin, farm.minutes * 0.75f), $"with Kai, trips are 25% shorter ({kaiMin:0} min)");
+            int wood0 = G.S.stored[(int)Res.Wood];
+            Check(G.expeditions.Send(farm, team), "send a team of two to the Old Farmhouse");
+            Check(team.All(x => x.Away && !x.IsWorker), "they're away and don't gather");
+            Frames(3);
+            Check(team.All(x => !x.Available), "and you can't talk to them while they're gone");
+            Check(!G.expeditions.Send(farm, G.expeditions.Available().Take(1).ToList()), "only one team at a time at level 1");
+            var trip = G.S.trips[0];
+            trip.endTicks = DateTime.UtcNow.AddMinutes(-1).Ticks;
+            Frames(90);
+            Check(G.S.trips.Count == 0 && team.All(x => !x.Away), "they come back when the time is up");
+            Check(G.S.stored[(int)Res.Wood] > wood0 && G.S.tripLog.Count > 0, "with loot, and a line in the log: " + (G.S.tripLog.Count > 0 ? G.S.tripLog[0] : ""));
+            // someone at the farm: a few trips and Jonah comes home with them
+            for (int i = 0; i < 4 && !Sv("jonah").Met; i++)
+            {
+                G.expeditions.Send(farm, G.expeditions.Available().Take(1).ToList());
+                G.S.trips[0].endTicks = 0; Frames(70);
+            }
+            Check(Sv("jonah").Met && World.InBase(Sv("jonah").transform.position, 2f), "after a few trips Jonah comes back with the team");
+            Check(Sv("jonah").TaskDone && Sv("jonah").TryRecruit(), "and joins without a task");
+            G.S.Set(G.S.levels, "scout", 2);
+            Check(G.expeditions.MaxTrips == 2, "an upgraded table sends two teams at once");
+
+            // going yourself
+            var cp = Data.Expedition("checkpoint");
+            G.S.zonesUnlocked = Math.Max(G.S.zonesUnlocked, 3);
+            var area = Expeditions.AreaFor(cp);
+            Check(area != null && area.lit, "the Military Checkpoint is a place you can go");
+            G.player.Teleport(G.world.Spot("scout")); Frames(5);
+            G.expeditions.GoYourself(cp); Frames(60);
+            Check(area.Contains(G.player.transform.position) && World.Instanced(G.player.transform.position) && !World.InCave(G.player.transform.position), "Go yourself takes you there (daylight, not a cave)");
+            Frames(90);
+            var sunE = GameObject.Everything.Select(g => g.GetComponent<Light>()).First(l => l != null && l.type == LightType.Directional);
+            Check(sunE.intensity > 0.3f, "and it's not dark");
+            Check(ResourceNode.All.Count(n => area.Contains(n.transform.position)) >= 8 && GameObject.Everything.Count(g => g.GetComponent<Cache>() != null && area.Contains(g.transform.position)) >= 2 && area.pop.Count > 0, "there's loot, gathering and trouble there");
+            G.S.items[(int)Item.Bullet] = 20;
+            Check(Sv("dana").TryRecruit(), "Dana joins you at the checkpoint for 20 Bullets");
+            Check(Mathf.Approximately(G.DefenseMult, 1.25f), "and turrets and guards hit 25% harder");
+            var truck = GameObject.Everything.Select(g => g.GetComponent<CaveDoor>()).First(dd => dd != null && dd.area == area && dd.home);
+            Check(truck.Prompt.Contains("camp"), "the truck takes you home");
+            truck.Interact(G.player); Frames(60);
+            Check(Vector3.Distance(G.player.transform.position, G.world.Spot("scout")) < 2f, "back at the Expedition Table");
+            foreach (var d in Data.Expeditions) Check(Expeditions.AreaFor(d) != null && ResourceNode.All.Count(n => Expeditions.AreaFor(d).Contains(n.transform.position)) >= 6, $"{d.name} is built");
+            Check(!ResourceNode.All.Any(n => World.Instanced(n.transform.position) && ResourceNode.Nearest(World.BaseCenter, n.res, 4) == n), "workers never walk off to an expedition place");
+
+            // side areas count as found when you walk in
+            var orchard = World.Areas.First(x => x.id == "orchard");
+            G.player.Teleport(orchard.Center); Frames(60 * 4);
+            Check(G.HasFlag("area_orchard"), "walking into a side area marks it found (for Kai's quest)");
+            G.player.Teleport(World.BaseCenter + new Vector3(0, 0, -3)); Frames(5);
         }
 
         // snapshots for the 3D preview (real generated world, fade state from the simulation)
@@ -1199,12 +1323,13 @@ public static class Program
             if (!tw1.IsBuilt) { G.S.built.Add(tw1.Id); tw1.Refresh(); }
             G.player.Teleport(tw1.Arrive); Frames(5);
             DumpNear(G.world.Root, G.player.transform, tw1.transform.position, 10f, System.IO.Path.Combine(dumpDir, "w_tower.json"));
-            foreach (var (aid, nm) in new[] { ("oldmine", "w_cave"), ("orchard", "w_side"), ("crystalmine", "w_cave2"), ("railyard", "w_side2") })
+            foreach (var (aid, nm) in new[] { ("oldmine", "w_cave"), ("orchard", "w_side"), ("crystalmine", "w_cave2"), ("railyard", "w_side2"), ("exp_farmhouse", "w_exp"), ("exp_checkpoint", "w_exp2"), ("exp_mall", "w_exp3") })
             {
                 var ar = World.Areas.First(x => x.id == aid);
                 var c = ar.Center;
-                G.player.Teleport(ar.cave ? ar.inside : c); Frames(5);
-                DumpNear(G.world.Root, G.player.transform, ar.cave ? ar.inside + new Vector3(0, 0, 8) : c, 26f, System.IO.Path.Combine(dumpDir, nm + ".json"));
+                bool dark = ar.cave && !ar.lit;
+                G.player.Teleport(dark ? ar.inside : c); Frames(5);
+                DumpNear(G.world.Root, G.player.transform, dark ? ar.inside + new Vector3(0, 0, 8) : c, 30f, System.IO.Path.Combine(dumpDir, nm + ".json"));
             }
             G.player.Teleport(new Vector3(0, 0, 60)); Frames(5);
             DumpNear(G.world.Root, G.player.transform, new Vector3(0, 0, 60), 70f, System.IO.Path.Combine(dumpDir, "w_edge.json"));

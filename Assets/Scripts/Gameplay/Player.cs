@@ -287,10 +287,10 @@ public class Player : MonoBehaviour
         var S = G.S;
         switch (it)
         {
-            case Item.BerryJuice: S.buffSprint = 180f; break;
-            case Item.BerryPie: regen = 20f; break;
-            case Item.MeatSkewer: S.buffDmg = 180f; break;
-            case Item.Stew: S.buffGather = 300f; break;
+            case Item.BerryJuice: S.buffSprint = 180f * G.FoodBuffMult; break;
+            case Item.BerryPie: regen = 20f * G.FoodBuffMult; break;
+            case Item.MeatSkewer: S.buffDmg = 180f * G.FoodBuffMult; break;
+            case Item.Stew: S.buffGather = 300f * G.FoodBuffMult; break;
         }
         Sfx.Play(Sfx.Heal);
         Fx.Burst(transform.position + Vector3.up, new Color(0.5f, 1f, 0.6f), 8, 2f);
@@ -308,6 +308,7 @@ public class Player : MonoBehaviour
         S.buffGather = Mathf.Max(0, S.buffGather - dt);
         S.fedTime = Mathf.Max(0, S.fedTime - dt);
         if (regen > 0) { regen -= dt; Heal(2f * dt); }
+        if (health < maxHealth && !dead && World.InBase(transform.position, 2f) && G.HasPerk("priya")) Heal(1.5f * dt); // Priya patches you up at camp
     }
 
     public void Swing() { swing = 1f; }

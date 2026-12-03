@@ -140,7 +140,96 @@ public class SideQuests : MonoBehaviour
             ready = () => ExploreSite.All.TrueForAll(x => x.Found), progress = () => $"{ExploreSite.All.FindAll(x => x.Found).Count}/{Mathf.Max(5, ExploreSite.All.Count)} places",
             rewardText = "3 Hearty Stews, +10 gold", reward = () => { S.items[(int)Item.Stew] += 3; S.coins += 10; }
         });
+
+        // v0.12 survivors -----------------------------------------------------------
+        Add(new SideQuest
+        {
+            id = "nell_pies", giver = "nell", title = "Diner Special",
+            offer = "My diner's famous pie needs berries and something hearty on the side. 6 Berries and 2 Cooked Meat?",
+            thanks = "Smell that? That's what home smells like. Here, these are yours.",
+            ready = () => S.items[(int)Item.Berries] >= 6 && S.items[(int)Item.CookedMeat] >= 2,
+            progress = () => $"{Mathf.Min(6, S.items[(int)Item.Berries])}/6 Berries, {Mathf.Min(2, S.items[(int)Item.CookedMeat])}/2 Cooked Meat",
+            consume = () => { S.items[(int)Item.Berries] -= 6; S.items[(int)Item.CookedMeat] -= 2; },
+            rewardText = "3 Berry Pies, +10 gold", reward = () => { S.items[(int)Item.BerryPie] += 3; S.coins += 10; }
+        });
+        Add(new SideQuest
+        {
+            id = "nell_table", giver = "nell", title = "Family Dinner", requires = "nell_pies",
+            offer = "People should eat together. Set up a Picnic Table in camp (Build menu) and I'll cook for everyone.",
+            thanks = "Look at everyone at one table. This is what we're fighting for.",
+            ready = () => CountPlaced(8) > 0, progress = () => CountPlaced(8) > 0 ? "set up!" : "build a Picnic Table in camp",
+            rewardText = "2 Meat Skewers, +15 gold", reward = () => { S.items[(int)Item.MeatSkewer] += 2; S.coins += 15; }
+        });
+        Add(new SideQuest
+        {
+            id = "kai_map", giver = "kai", title = "Off the Road",
+            offer = "Everyone sticks to the road. I want to know what's beside it. Walk into all four side areas for me?",
+            thanks = "Orchard, woods, rail yard, glacier... my map finally has edges.",
+            ready = () => SideAreasSeen() >= 4, progress = () => $"{SideAreasSeen()}/4 side areas",
+            rewardText = "25 Arrows, +15 gold", reward = () => { S.items[(int)Item.Arrow] += 25; S.coins += 15; }
+        });
+        Add(new SideQuest
+        {
+            id = "kai_trips", giver = "kai", title = "Further Out", requires = "kai_map",
+            offer = "There's more out there than this road. Send teams out from the Expedition Table - three trips should tell us plenty.",
+            thanks = "Farms, malls, a radio on a hill... we're not alone out here. Good to know.",
+            statKey = "expeditions", statNeed = 3, rewardText = "2 Spare Parts, +20 gold",
+            reward = () => { S.items[(int)Item.SpareParts] += 2; S.coins += 20; }
+        });
+        Add(new SideQuest
+        {
+            id = "priya_meds", giver = "priya", title = "Proper Medicine",
+            offer = "Bandages only go so far. If you can make 2 Medkits, I'll show you something better.",
+            thanks = "Perfect. Now, this tonic - my own recipe. Don't ask what's in it.",
+            ready = () => S.items[(int)Item.Medkit] >= 2, progress = () => $"{Mathf.Min(2, S.items[(int)Item.Medkit])}/2 Medkits",
+            consume = () => S.items[(int)Item.Medkit] -= 2, rewardText = "2 Tonics, +15 gold",
+            reward = () => { S.items[(int)Item.Tonic] += 2; S.coins += 15; }
+        });
+        Add(new SideQuest
+        {
+            id = "priya_beds", giver = "priya", title = "Bed Rest", requires = "priya_meds",
+            offer = "Half this camp sleeps on the floor. Two Bunk Beds, please - doctor's orders.",
+            thanks = "Real beds. You'd be amazed what sleep does for people.",
+            ready = () => CountPlaced(Data.BunkBed) >= 2, progress = () => $"{Mathf.Min(2, CountPlaced(Data.BunkBed))}/2 Bunk Beds",
+            rewardText = "3 Bandages, +20 gold", reward = () => { S.items[(int)Item.Bandage] += 3; S.coins += 20; }
+        });
+        Add(new SideQuest
+        {
+            id = "jonah_seeds", giver = "jonah", title = "Seed Bank",
+            offer = "Those farm plots of yours need seed stock. 15 Fiber and 10 Berries, and I'll sort out what grows.",
+            thanks = "Good seed, this. Come spring we'll have more food than we can eat.",
+            ready = () => G.Total(Res.Fiber) >= 15 && S.items[(int)Item.Berries] >= 10,
+            progress = () => $"{Mathf.Min(15, G.Total(Res.Fiber))}/15 Fiber, {Mathf.Min(10, S.items[(int)Item.Berries])}/10 Berries",
+            consume = () => { G.Pay(Data.C(fiber: 15)); S.items[(int)Item.Berries] -= 10; },
+            rewardText = "2 Hearty Stews, +20 gold", reward = () => { S.items[(int)Item.Stew] += 2; S.coins += 20; }
+        });
+        Add(new SideQuest
+        {
+            id = "jonah_well", giver = "jonah", title = "Water for the Fields", requires = "jonah_seeds",
+            offer = "Can't farm without water. Dig us a Water Well in camp.",
+            thanks = "Cold and clean. The plots will love it.",
+            ready = () => CountPlaced(10) > 0, progress = () => CountPlaced(10) > 0 ? "dug!" : "build a Water Well in camp",
+            rewardText = "+25 gold", reward = () => { S.coins += 25; }
+        });
+        Add(new SideQuest
+        {
+            id = "dana_raid", giver = "dana", title = "Hold the Line",
+            offer = "I want to see this camp hold. Get through the next raid and we'll talk.",
+            thanks = "Not bad. Not bad at all. You might make soldiers yet.",
+            statKey = "raids", statNeed = 1, rewardText = "30 Bullets", reward = () => { S.items[(int)Item.Bullet] += 30; }
+        });
+        Add(new SideQuest
+        {
+            id = "dana_turrets", giver = "dana", title = "Overlapping Fire", requires = "dana_raid",
+            offer = "One turret is a decoration. Two is a defense. Put up a second one.",
+            thanks = "Now nobody walks in here uninvited.",
+            ready = () => CountPlaced(7) >= 2, progress = () => $"{Mathf.Min(2, CountPlaced(7))}/2 Turrets",
+            rewardText = "2 Spare Parts, +20 gold", reward = () => { S.items[(int)Item.SpareParts] += 2; S.coins += 20; }
+        });
     }
+
+    static int CountPlaced(int type) { int n = 0; foreach (var p in Placed.All) if (p.Type == type) n++; return n; }
+    int SideAreasSeen() { int n = 0; foreach (var a in World.Areas) if (!a.cave && G.HasFlag("area_" + a.id)) n++; return n; }
 
     void Add(SideQuest q) { all.Add(q); }
 

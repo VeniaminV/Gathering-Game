@@ -23,7 +23,12 @@ public class Survivor : Interactable
     public SurvivorSave Save => G.GetSurvivor(id);
     public bool Recruited => Save.state >= 1;
     public int Role => robot ? Save.role : 0;
-    public bool IsWorker => !special && Recruited && Role == 0;
+    public bool IsWorker => !special && Recruited && Role == 0 && !Away;
+    public bool Away => !robot && G.expeditions != null && G.expeditions.Away(id); // out on an expedition
+    public bool Met => G.HasFlag("met_" + id);                                     // came home with a team: no task needed
+    public string TaskText => Met ? "Welcome them to camp" : taskText;
+    public bool TaskDone => Met || taskMet();
+    public string Perk => Data.Perks.TryGetValue(id ?? "", out var p) ? p : null;
     public bool Bonus => G.HasFlag("bonus_" + id);
 
     public override string Prompt
@@ -41,7 +46,7 @@ public class Survivor : Interactable
 
     public override void Interact(Player p) { if (Broken) FixHauler(); else G.hud.OpenSurvivor(this); }
     // robots are managed from Ruvim's Workshop, so they never steal the E prompt from crates. A broken hauler you fix on the spot.
-    public override bool Available => !robot || Broken;
+    public override bool Available => (!robot || Broken) && !Away;
 
     public void BuildModel(Models.Rig r) { rig = r; range = 2.6f; }
 
@@ -63,6 +68,7 @@ public class Survivor : Interactable
         if (special && s.state == 1 && G.Built(stationId)) s.state = 2;
         if (special && s.state == 2) transform.position = G.world.Spot(stationId);
         else if (!special && s.state >= 1) transform.position = HomeSpot;
+        else if (Met) transform.position = G.world.Spot("scout") + new Vector3(1.8f, 0, -1.2f); // waiting by the expedition table
         else transform.position = foundPos;
     }
 
@@ -89,13 +95,13 @@ public class Survivor : Interactable
     // called from the survivor window once the task is done
     public bool TryRecruit()
     {
-        if (!taskMet()) { G.Toast("You don't have that yet"); return false; }
+        if (!TaskDone) { G.Toast("You don't have that yet"); return false; }
         if (!special && !robot && G.UsedHousing >= G.HousingSlots)
         {
             G.Toast("No room at camp! Rebuild or upgrade a House first.");
             return false;
         }
-        taskPay();
+        if (!Met) taskPay();
         Save.state = 1;
         G.S.AddStat("recruited");
         G.Toast($"{displayName} joined your camp!");
@@ -130,6 +136,9 @@ public class Survivor : Interactable
     void Update()
     {
         if (rig == null || G.player == null) return;
+        bool away = Away;
+        if (rig.root.gameObject.activeSelf == away) rig.root.gameObject.SetActive(!away);
+        if (away) return;
         var s = Save;
         float dt = G.Blocked ? 0 : Time.deltaTime;
         animT += dt;
@@ -361,7 +370,7 @@ public class Survivor : Interactable
             if (actionCd <= 0)
             {
                 actionCd = 1.1f;
-                Projectile.Spawn(transform.position + Vector3.up * 1.05f + d.normalized * 0.6f, d.normalized, 30f, 14f, 16f, Art.Hex("#FF5A3C"));
+                Projectile.Spawn(transform.position + Vector3.up * 1.05f + d.normalized * 0.6f, d.normalized, 30f, 14f * G.DefenseMult, 16f, Art.Hex("#FF5A3C"));
                 Sfx.Play(Sfx.Shoot, 0.3f);
             }
             return d.magnitude > 7f ? d.normalized * 3f : Vector3.zero;

@@ -413,7 +413,7 @@ public partial class World : MonoBehaviour
 
         // a little greenery
         Models.Flowers(Root, new Vector3(-3.2f, 0, 21.5f), 0);
-        Models.Flowers(Root, new Vector3(3.4f, 0, 21.2f), 1);
+        Models.Flowers(Root, new Vector3(6.2f, 0, 18.2f), 1);
         Models.Flowers(Root, new Vector3(-3.6f, 0, 7.2f), 2);
         Models.Flowers(Root, new Vector3(13.6f, 0, 26f), 3);
         Models.Stump(Root, new Vector3(-14.5f, 0, 27.5f));
@@ -444,6 +444,10 @@ public partial class World : MonoBehaviour
         Ruin("house2", "House", new Vector3(11.8f, 0, 8.8f), -90, Data.C(wood: 25, stone: 15, scrap: 8), 4.2f, 3.6f,
             t => Houses.CampHouse(t, Art.Hex("#4F81BD"), "camp_house2"), false, StationType.Workbench, null, () => G.Built("house1"), "Rebuild the first house first",
             () => G.Toast("Room for 2 more survivors!"), t => { Models.Porch(t); Houses.Cot(t); }, null);
+        // the expedition table, just north-east of the plaza (v0.12)
+        Ruin("scout", "Expedition Table", new Vector3(4.6f, 0, 20.8f), 180, Data.C(wood: 15, stone: 5, fiber: 5), 2.6f, 1.8f,
+            t => Models.MapTable(t), false, StationType.Workbench, null, () => G.UsedHousing >= 1, "Recruit a worker first",
+            () => G.Toast("Expedition Table ready! Send your workers out on trips, or go yourself."), null, null);
         // north row: tech
         Ruin("radio", "Radio Mast", new Vector3(5.8f, 0, 28.4f), 180, Data.C(wood: 10, stone: 5, scrap: 15), 0, 0,
             null, false, StationType.Workbench, null, () => G.S.zonesUnlocked >= 2, "Explore further first",
@@ -1194,6 +1198,7 @@ public partial class World : MonoBehaviour
             case 9: Models.VeggieGarden(box, p, rot); break;
             case 10: Models.Well(box, p, rot); break;
             case 11: Models.Scarecrow(box, p, rot); break;
+            case 12: Models.BunkBed(box, p, rot); break;
         }
         if (t != null && live)
         {

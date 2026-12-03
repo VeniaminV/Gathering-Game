@@ -56,6 +56,18 @@ public class BuildingDef
     public StationType? station;
 }
 
+// a place you can send survivors to (a timed trip) or go to yourself
+public class ExpeditionDef
+{
+    public string id, name, desc, recruit;
+    public int zone;           // needs zonesUnlocked > zone
+    public int minutes;        // real-time trip length
+    public int[] lo, hi;       // resources a team of one brings back
+    public Item[] items; public int[] itemMax;
+    public string[] events;    // a line about how the trip went
+    public Color ground;
+}
+
 public class EnemyInfo
 {
     public string name, desc;
@@ -280,20 +292,58 @@ public static class Data
     }
 
     // decor / defenses you place freely inside camp ------------------------
-    public static readonly string[] DecorNames = { "Campfire", "Fence", "Lamp Post", "Flower Planter", "Bench", "Wooden Wall", "Spike Trap", "Turret", "Picnic Table", "Veggie Garden", "Water Well", "Scarecrow" };
-    public static readonly string[] DecorNotes = { "heals you nearby", "slows raiders a bit", "lights up at night", "pretty!", "a place to sit", "blocks raiders until broken", "hurts and slows enemies", "shoots enemies near camp", "lunch for everyone", "carrots and cabbages", "every camp needs one", "keeps the crows away (mostly)" };
+    public static readonly string[] DecorNames = { "Campfire", "Fence", "Lamp Post", "Flower Planter", "Bench", "Wooden Wall", "Spike Trap", "Turret", "Picnic Table", "Veggie Garden", "Water Well", "Scarecrow", "Bunk Bed" };
+    public static readonly string[] DecorNotes = { "heals you nearby", "slows raiders a bit", "lights up at night", "pretty!", "a place to sit", "blocks raiders until broken", "hurts and slows enemies", "shoots enemies near camp", "lunch for everyone", "carrots and cabbages", "every camp needs one", "keeps the crows away (mostly)", "+1 bed for a survivor" };
     public static readonly int[][] DecorCosts =
     {
         C(wood: 5, stone: 3), C(wood: 3), C(wood: 1, scrap: 4), C(stone: 4, fiber: 2), C(wood: 6),
         C(wood: 8, stone: 4), C(wood: 4, scrap: 6), C(stone: 10, scrap: 25, crystal: 2),
-        C(wood: 8), C(wood: 4, fiber: 6), C(wood: 4, stone: 12), C(wood: 3, fiber: 5)
+        C(wood: 8), C(wood: 4, fiber: 6), C(wood: 4, stone: 12), C(wood: 3, fiber: 5), C(wood: 14, fiber: 8)
     };
     // building + level needed to unlock each decor (null = always)
-    public static readonly string[] DecorNeedsBuilding = { null, null, null, null, null, "workbench", "workbench", "workshop", null, null, null, null };
-    public static readonly int[] DecorNeedsLevel = { 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0 };
+    public static readonly string[] DecorNeedsBuilding = { null, null, null, null, null, "workbench", "workbench", "workshop", null, null, null, null, "house1" };
+    public static readonly int[] DecorNeedsLevel = { 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0, 1 };
+    public const int BunkBed = 12;
+    public static bool IsDefense(int type) => type >= 5 && type <= 7;
     public static Item DecorPart(int type) => type == 7 ? Item.SpareParts : Item.None; // turrets need a spare part
-    public static readonly float[] DecorHp = { 80, 60, 40, 40, 40, 180, 90, 120, 50, 50, 80, 30 };          // raiders can break these
-    public static readonly float[] DecorRadius = { 1.1f, 1.1f, 0.4f, 0.6f, 0.9f, 1.1f, 0.9f, 0.8f, 1.2f, 1.2f, 0.9f, 0.5f }; // footprint for placing
+    public static readonly float[] DecorHp = { 80, 60, 40, 40, 40, 180, 90, 120, 50, 50, 80, 30, 60 };          // raiders can break these
+    public static readonly float[] DecorRadius = { 1.1f, 1.1f, 0.4f, 0.6f, 0.9f, 1.1f, 0.9f, 0.8f, 1.2f, 1.2f, 0.9f, 0.5f, 1.1f }; // footprint for placing
+
+    // survivors you meet from v0.12 on: each gives the whole camp a small perk while they live there
+    public static readonly Dictionary<string, string> Perks = new Dictionary<string, string>
+    {
+        { "nell", "Food buffs last 50% longer" },
+        { "kai", "Expeditions take 25% less time" },
+        { "priya", "You heal slowly while you're in camp" },
+        { "jonah", "Feeding the workers lasts twice as long" },
+        { "dana", "Turrets and guard robots hit 25% harder" },
+    };
+
+    // expeditions ------------------------------------------------------------
+    public static readonly List<ExpeditionDef> Expeditions = new List<ExpeditionDef>
+    {
+        new ExpeditionDef { id = "farmhouse", name = "Old Farmhouse", zone = 0, minutes = 20, recruit = "jonah", ground = Art.Hex("#8DB255"),
+            desc = "A farm past the suburb. Fields gone wild, a barn, and someone who still keeps the chickens.",
+            lo = C(wood: 6, fiber: 6), hi = C(wood: 14, fiber: 14), items = new[] { Item.Berries, Item.RawMeat }, itemMax = new[] { 6, 3 },
+            events = new[] { "They found the old apple shed still half full.", "A boar chased them round the barn twice. Nobody got hurt.", "They came back muddy and laughing." } },
+        new ExpeditionDef { id = "campground", name = "Lakeside Campground", zone = 1, minutes = 30, ground = Art.Hex("#5E9A48"),
+            desc = "Cabins and tents by a lake in the forest. Campers left in a hurry.",
+            lo = C(wood: 8, stone: 6, fiber: 4), hi = C(wood: 16, stone: 12, fiber: 10), items = new[] { Item.CannedFood, Item.Arrow }, itemMax = new[] { 3, 15 },
+            events = new[] { "They spent the night in a cabin. First real roof in a while.", "Wolves howled across the lake all night.", "Someone fell in the lake. They brought back the story." } },
+        new ExpeditionDef { id = "mall", name = "Abandoned Mall", zone = 2, minutes = 45, ground = Art.Hex("#9A9D96"),
+            desc = "A shopping mall on the edge of the city. Raiders like it too.",
+            lo = C(scrap: 10, fiber: 6, copper: 2), hi = C(scrap: 22, fiber: 12, copper: 6), items = new[] { Item.Bandage, Item.CannedFood }, itemMax = new[] { 3, 3 },
+            events = new[] { "They found a pharmacy the raiders missed.", "They hid in a changing room while a raider gang walked past.", "The escalator still works. Sort of." } },
+        new ExpeditionDef { id = "checkpoint", name = "Military Checkpoint", zone = 2, minutes = 60, recruit = "dana", ground = Art.Hex("#8F8A70"),
+            desc = "An army roadblock from the first days. Sandbags, crates, and someone guarding it alone.",
+            lo = C(scrap: 8, iron: 4, copper: 2), hi = C(scrap: 16, iron: 10, copper: 6), items = new[] { Item.Bullet, Item.Medkit }, itemMax = new[] { 25, 1 },
+            events = new[] { "They found ammo crates under a tarp.", "A voice on the loudspeaker told them to turn back. They didn't.", "They brought back a soldier's helmet as a souvenir." } },
+        new ExpeditionDef { id = "radio", name = "Hilltop Radio Station", zone = 3, minutes = 90, ground = Art.Hex("#DDE6EA"),
+            desc = "A radio station on a snowy hill, full of copper wire. The crystal grows in the rocks up there.",
+            lo = C(copper: 6, coal: 4, crystal: 2, gold: 1), hi = C(copper: 12, coal: 10, crystal: 6, gold: 3), items = new[] { Item.SpareParts }, itemMax = new[] { 2 },
+            events = new[] { "The radio still crackles. They swear they heard music.", "A blizzard kept them inside for a day.", "They watched the crystal glow under the snow." } },
+    };
+    public static ExpeditionDef Expedition(string id) => Expeditions.Find(x => x.id == id);
 
     // base buildings + upgrades ---------------------------------------------
     public static readonly Dictionary<string, BuildingDef> Buildings = new Dictionary<string, BuildingDef>
@@ -320,6 +370,9 @@ public static class Data
             upCost = new int[0][], effects = new[] { "Crystal tech: lantern, rifle, tonic" } } },
         { "radio", new BuildingDef { id = "radio", title = "Radio Mast", maxLevel = 1,
             upCost = new int[0][], effects = new[] { "Fast travel between zones" } } },
+        { "scout", new BuildingDef { id = "scout", title = "Expedition Table", maxLevel = 2,
+            upCost = new[] { C(wood: 30, stone: 15, scrap: 15, fiber: 10) },
+            effects = new[] { "One team out at a time", "Two teams out at a time" } } },
     };
 
     public static string StationBuilding(StationType st)
@@ -368,6 +421,11 @@ public static class Data
         { "ada", "Engineering student who stayed to study the crystals. Thinks they're trying to communicate." },
         { "lena", "Lost her shelter to raiders. Organized, stubborn, and keeps a list of everything." },
         { "ilse", "Crystal researcher from the northern station. Wrote the logs you've been finding. Knows how this ends." },
+        { "nell", "Ran the diner on Maple Street for twenty years. Hid in the orchard and kept cooking for whoever wandered by. Her food lasts longer in you." },
+        { "kai", "A mapmaker who's been walking the edges of everything since the meteor. Knows shortcuts nobody else does." },
+        { "priya", "A nurse from the city hospital who hid in the metro tunnels. Calm in a crisis. Terrifying when you skip a bandage." },
+        { "jonah", "Third-generation farmer who refused to leave his animals. Slow to talk, quick to help, knows exactly what grows where." },
+        { "dana", "An army corporal who held a roadblock alone for months, waiting for orders that never came. Now she gives them." },
     };
 
     // recipes ---------------------------------------------------------------

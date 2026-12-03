@@ -89,7 +89,7 @@ public class ResourceNode : MonoBehaviour
         foreach (var n in All)
         {
             if (n.res != r || n.berries || !n.Active || n.zone > maxZone) continue;
-            if (World.InCave(n.transform.position)) continue; // workers don't go caving
+            if (World.Instanced(n.transform.position)) continue; // workers don't go caving or on trips by themselves
             float d = (n.transform.position - p).sqrMagnitude;
             if (d < bd) { bd = d; best = n; }
         }

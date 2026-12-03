@@ -892,6 +892,7 @@ public class Spawner : MonoBehaviour
     static void TopUpAreas(GameManager g)
     {
         var here = World.AreaAt(g.player.transform.position);
+        if (here != null && !here.cave && !g.HasFlag("area_" + here.id)) { g.SetFlag("area_" + here.id); g.Toast("Found the " + here.name + "!"); g.S.AddStat("areas"); }
         foreach (var a in World.Areas)
         {
             if (a.pop.Count == 0 || a == here || g.S.zonesUnlocked <= a.zone || Time.time < a.refillAt) continue;

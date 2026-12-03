@@ -6,7 +6,7 @@ using UnityEngine;
 public class GameManager : MonoBehaviour
 {
     public static GameManager I;
-    public const string Version = "0.11 (Dec 3 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
+    public const string Version = "0.12 (Dec 3 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
 
     public SaveData S;
     public Player player;
@@ -24,6 +24,7 @@ public class GameManager : MonoBehaviour
     public Tasks tasks;
     public Achievements achievements;
     public SideQuests sideQuests;
+    public Expeditions expeditions;
     public Music music;
     public Weather weather;
     public Store store;
@@ -69,6 +70,7 @@ public class GameManager : MonoBehaviour
         tasks = gameObject.AddComponent<Tasks>();
         achievements = gameObject.AddComponent<Achievements>();
         sideQuests = gameObject.AddComponent<SideQuests>();
+        expeditions = gameObject.AddComponent<Expeditions>();
         music = gameObject.AddComponent<Music>();
         weather = gameObject.AddComponent<Weather>();
         store = gameObject.AddComponent<Store>();
@@ -357,7 +359,23 @@ public class GameManager : MonoBehaviour
         return n;
     }
 
-    public int HousingSlots => 1 + (Built("house1") ? BLevel("house1") + 1 : 0) + (Built("house2") ? BLevel("house2") + 1 : 0);
+    public int HousingSlots => 1 + (Built("house1") ? BLevel("house1") + 1 : 0) + (Built("house2") ? BLevel("house2") + 1 : 0) + Bunks;
+    public int Bunks { get { int n = 0; foreach (var p in Placed.All) if (p.Type == Data.BunkBed) n++; return n; } }
+
+    // camp mood (0-100): a shared meal lately, comfy homes, a pretty camp, nothing wrecked.
+    // happy workers gather a bit faster, gloomy ones slower. nobody ever leaves.
+    public int MoodFood => S.nights - S.fedNight <= 1 ? 30 : 0;
+    public int MoodComfort => Mathf.Min(20, 10 * ((Built("house1") ? BLevel("house1") : 0) + (Built("house2") ? BLevel("house2") : 0)));
+    public int MoodDecor { get { int n = 0; foreach (var p in Placed.All) if (!Data.IsDefense(p.Type)) n++; return Mathf.Min(25, n * 3); } }
+    public int MoodSafe { get { foreach (var b in RaidableBuildings) if (Wrecked(b)) return 0; return 15; } }
+    public int Mood => 10 + MoodFood + MoodComfort + MoodDecor + MoodSafe;
+    public string MoodName => Mood >= 70 ? "Happy" : Mood >= 40 ? "Okay" : "Gloomy";
+    public float MoodMult => Mood >= 70 ? 1.15f : Mood >= 40 ? 1f : 0.8f;
+
+    // perks from the survivors who joined from v0.12 on (see Data.Perks)
+    public bool HasPerk(string id) { var s = world != null ? world.SurvivorById(id) : null; return s != null && s.Recruited; }
+    public float DefenseMult => HasPerk("dana") ? 1.25f : 1f;
+    public float FoodBuffMult => HasPerk("nell") ? 1.5f : 1f;
 
     public int UsedHousing
     {
@@ -370,7 +388,7 @@ public class GameManager : MonoBehaviour
     }
 
     public bool Boosted => DateTime.UtcNow.Ticks < S.boostEndTicks;
-    public float WorkerMult => (1f + 0.25f * (S.workerLevel - 1)) * (Boosted ? 2f : 1f) * (S.fedTime > 0 ? 1.4f : 1f);
+    public float WorkerMult => (1f + 0.25f * (S.workerLevel - 1)) * (Boosted ? 2f : 1f) * (S.fedTime > 0 ? 1.4f : 1f) * MoodMult;
     public float OfflineCapSeconds => 7200f + 3600f * (BLevel("stash") - 1); // 2h, up to 4h with a level 3 stash
 
     public void Boost(float minutes)
@@ -414,7 +432,7 @@ public class GameManager : MonoBehaviour
         foreach (var sv in survivors)
         {
             var save = sv.Save;
-            if (sv.special || save.state < 1 || save.assigned < 0 || (sv.robot && save.role != 0)) continue;
+            if (sv.special || save.state < 1 || save.assigned < 0 || (sv.robot && save.role != 0) || sv.Away) continue;
             float bonus = HasFlag("bonus_" + sv.id) ? 1.5f : 1f;
             // away = 30% of the live rate (they slack off without you), and the stash only holds so much
             int amt = Mathf.FloorToInt(Data.WorkerRate[save.assigned] / 60f * s * 0.3f * bonus * (1f + 0.25f * (S.workerLevel - 1)) * (sv.robot ? 1.5f : 1f));
@@ -465,15 +483,17 @@ public class GameManager : MonoBehaviour
     // share a meal with the camp: workers gather 40% faster for a while
     public bool FeedWorkers(Item it)
     {
-        int secs = Data.FeedSeconds(it), n = Data.FeedCount(it);
+        int secs = Data.FeedSeconds(it) * (HasPerk("jonah") ? 2 : 1), n = Data.FeedCount(it);
+        float cap = HasPerk("jonah") ? 7200f : 3600f;
         if (secs <= 0) return false;
         bool any = false;
         foreach (var sv in survivors) if (sv.IsWorker) any = true;
         if (!any) { Toast("No workers at camp to feed yet"); return false; }
         if (S.items[(int)it] < n) { Toast($"Need {n} {Data.Name(it)}"); return false; }
-        if (S.fedTime >= 3600f) { Toast("Your workers are stuffed! (max 1 hour)"); return false; }
+        if (S.fedTime >= cap) { Toast($"Your workers are stuffed! (max {cap / 3600f:0} hour{(cap > 3600f ? "s" : "")})"); return false; }
         S.items[(int)it] -= n;
-        S.fedTime = Mathf.Min(3600f, S.fedTime + secs);
+        S.fedTime = Mathf.Min(cap, S.fedTime + secs);
+        S.fedNight = S.nights; // a shared meal keeps the camp mood up for a day or so
         S.AddStat("fed");
         Sfx.Play(Sfx.Heal, 0.6f);
         Toast($"Workers are well fed: +40% gathering for {Mathf.CeilToInt(S.fedTime / 60f)} min");
