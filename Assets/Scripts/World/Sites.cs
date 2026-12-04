@@ -144,24 +144,34 @@ public class TravelTower : Interactable
     }
 }
 
-// junk blocking the way into an area: fallen logs, rubble, a wreck, ice, crystal. Needs the right tool,
+// junk round an area: fallen logs, rubble, scrap heaps, a wreck, ice, crystal. Needs the right tool,
 // takes a few seconds (press E and stay close), gives some materials back. Stays cleared (saved).
+// Piles come in rings (sites and hidden stashes): clear any one and you're in.
 public class Debris : Interactable
 {
-    public enum Kind { Logs, Rubble, Wreck, Ice, Crystal }
+    public enum Kind { Logs, Rubble, Wreck, Ice, Crystal, Junk }
     public static Debris Active;
     public const float ClearTime = 3.5f;
-    public string id;
+    public string id, ring;
     public Kind kind;
     public GameObject blocker;
     public float progress;
     bool clearing;
 
     public bool Cleared => G.HasFlag("cleared_" + id);
+
+    // is there a way into this ring yet? (any pile cleared)
+    public static bool RingOpen(string ring)
+    {
+        var fl = GameManager.I.S.flags;
+        string a = "cleared_" + ring, b = a + "_";
+        foreach (var f in fl) if (f == a || f.StartsWith(b)) return true;
+        return false;
+    }
     public bool Clearing => clearing;
     public override bool Available => !Cleared;
 
-    public static string KindName(Kind k) => k == Kind.Logs ? "fallen logs" : k == Kind.Rubble ? "rubble" : k == Kind.Wreck ? "a scrap heap" : k == Kind.Ice ? "an ice wall" : "crystal growth";
+    public static string KindName(Kind k) => k == Kind.Logs ? "fallen logs" : k == Kind.Rubble ? "rubble" : k == Kind.Wreck ? "a scrap heap" : k == Kind.Ice ? "an ice drift" : k == Kind.Junk ? "a junk pile" : "crystal growth";
 
     // which tool it takes
     public bool HasTool(out string need)
@@ -171,6 +181,7 @@ public class Debris : Interactable
         {
             case Kind.Logs: need = "an axe"; return G.AxeTier >= 1;
             case Kind.Rubble: need = "a pickaxe"; return G.PickTier >= 1;
+            case Kind.Junk: need = "an axe or a pickaxe"; return G.PickTier >= 1 || G.AxeTier >= 1;
             case Kind.Wreck: need = "a Metal Pickaxe"; return G.PickTier >= 2;
             case Kind.Ice: need = "a Metal Pickaxe"; return G.PickTier >= 2;
             default: need = "a Metal Pickaxe and the Crystal Lantern"; return G.PickTier >= 2 && G.Has(Item.CrystalLantern);
@@ -222,14 +233,22 @@ public class Debris : Interactable
         if (progress >= 1f) Finish();
     }
 
-    Color Tint() => kind == Kind.Logs ? Models.Wood : kind == Kind.Ice ? Models.Ice : kind == Kind.Crystal ? Models.Crystal : new Color(0.6f, 0.58f, 0.55f);
+    static bool RingOpenExcept(string ring, string id)
+    {
+        string a = "cleared_" + ring, b = a + "_", me = "cleared_" + id;
+        foreach (var f in GameManager.I.S.flags) if (f != me && (f == a || f.StartsWith(b))) return true;
+        return false;
+    }
+
+    Color Tint() => kind == Kind.Logs ? Models.Wood : kind == Kind.Junk ? Models.Rust : kind == Kind.Ice ? Models.Ice : kind == Kind.Crystal ? Models.Crystal : new Color(0.6f, 0.58f, 0.55f);
 
     void Finish()
     {
         clearing = false;
         if (Active == this) Active = null;
+        bool first = ring == null || !RingOpenExcept(ring, id);
         G.SetFlag("cleared_" + id);
-        G.S.AddStat("cleared");
+        if (first) G.S.AddStat("cleared"); // a whole ring counts once
         blocker.SetActive(false);
         G.cam.Shake(0.25f);
         Fx.Burst(transform.position + Vector3.up * 0.6f, Tint(), 24, 4.5f);
@@ -240,8 +259,9 @@ public class Debris : Interactable
             case Kind.Logs: G.AddCarried(Res.Wood, 6, false); break;
             case Kind.Rubble: G.AddCarried(Res.Stone, 5, false); G.AddCarried(Res.Scrap, 2, false); break;
             case Kind.Wreck: G.AddCarried(Res.Scrap, 8, false); break;
+            case Kind.Junk: G.AddCarried(Res.Scrap, 4, false); G.AddCarried(Res.Wood, 1, false); break;
             case Kind.Crystal: G.AddCarried(Res.Crystal, 2, false); break;
         }
-        G.Toast($"Cleared {KindName(kind)} - the way is open!");
+        G.Toast(first ? $"Cleared {KindName(kind)} - the way is open!" : $"Cleared {KindName(kind)}.");
     }
 }

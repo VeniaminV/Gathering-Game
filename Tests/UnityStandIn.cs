@@ -227,7 +227,7 @@ namespace UnityEngine
     public class CharacterController : Collider
     {
         public float height, radius, stepOffset; public Vector3 center; public bool isGrounded;
-        public CollisionFlags Move(Vector3 m) { var p = transform.position + m; isGrounded = p.y <= 0.05f; if (isGrounded) p.y = 0.05f; transform.position = p; return 0; }
+        public CollisionFlags Move(Vector3 m) { var p = transform.position + m; isGrounded = p.y <= 0.05f && p.y > -1f; if (isGrounded) p.y = 0.05f; transform.position = p; return 0; } // well below the ground = fell through
     }
     public enum CollisionFlags { None }
 

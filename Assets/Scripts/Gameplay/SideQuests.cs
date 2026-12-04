@@ -102,7 +102,7 @@ public class SideQuests : MonoBehaviour
         Add(new SideQuest
         {
             id = "tobi_path", giver = "tobi", title = "Clear the Path", requires = "tobi_wolves",
-            offer = "There are walled-off spots all over, blocked by logs and rubble. Clear three of them - who knows what's inside.",
+            offer = "There are spots all over ringed with logs, rubble and junk. Clear your way into three of them - who knows what's inside.",
             thanks = "Ha! Now we can get in there. Take these, you earned them.",
             statKey = "cleared", statNeed = 3, rewardText = "20 Arrows, 2 Spare Parts",
             reward = () => { S.items[(int)Item.Arrow] += 20; S.items[(int)Item.SpareParts] += 2; }
@@ -110,7 +110,7 @@ public class SideQuests : MonoBehaviour
         Add(new SideQuest
         {
             id = "lena_hidden", giver = "lena", title = "Hidden Stashes", requires = "lena_stash",
-            offer = "People hid supplies all over before they ran. Find three hidden stashes - they're always walled in.",
+            offer = "People hid supplies all over before they ran. Find three hidden stashes - they're always piled round with junk.",
             thanks = "You're a better scavenger than me now. Here's something for the road.",
             statKey = "stashes", statNeed = 3, rewardText = "2 Berry Pies, 2 Medkits",
             reward = () => { S.items[(int)Item.BerryPie] += 2; S.items[(int)Item.Medkit] += 2; }
@@ -127,9 +127,9 @@ public class SideQuests : MonoBehaviour
         Add(new SideQuest
         {
             id = "rook_junkyard", giver = "rook", title = "Junkyard Run", requires = "rook_parts",
-            offer = "There's a junkyard in the city, all walled in with scrap. Get inside and I'll pay you in lead.",
+            offer = "There's a junkyard in the city, all piled round with scrap. Get inside and I'll pay you in lead.",
             thanks = "Good haul in there, I bet. Here - for your pistol.",
-            ready = () => G.HasFlag("cleared_site_junkyard"), progress = () => G.HasFlag("cleared_site_junkyard") ? "done!" : "clear the way into the Junkyard",
+            ready = () => Debris.RingOpen("site_junkyard"), progress = () => Debris.RingOpen("site_junkyard") ? "done!" : "clear the way into the Junkyard",
             rewardText = "40 Bullets", reward = () => { S.items[(int)Item.Bullet] += 40; }
         });
         Add(new SideQuest

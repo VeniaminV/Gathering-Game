@@ -540,6 +540,8 @@ public static class Program
             if (m.Success) Sweep.Explain(new Vector3(float.Parse(m.Groups[1].Value), 0, float.Parse(m.Groups[2].Value)));
         }
         Check(r.problems.Count == 0, $"everything can be reached and used ({when}): {r.problems.Count} problems");
+        Check(r.unsupported == 0, $"solid ground under every walkable spot ({r.unsupported} holes)");
+        Check(new[] { -4f, 0f, 2f, 4.2f, 8f }.All(x => Sweep.Supported(new Vector3(x, 0, -2.5f))), "solid ground by the Wayfarer caravan and the envoy (you used to fall through there)");
         // every door between places drops you somewhere you can stand (and inside the place it says)
         foreach (var a in World.Areas.Where(a => a.cave))
         {
@@ -687,7 +689,7 @@ public static class Program
             GameInput.touchMove = new Vector2(1, 0); Frames(50); last = pt.position; Frames(10); walk = (pt.position - last).magnitude * 6f;
             Input.held.Add(KeyCode.LeftShift);
             Frames(20); last = pt.position; Frames(10); sprint = (pt.position - last).magnitude * 6f;
-            Check(G.player.Sprinting && sprint > walk * 1.4f, $"Shift sprints ({walk:0.0} -> {sprint:0.0} m/s)");
+            Check(G.player.Sprinting && sprint > walk * 1.25f, $"Shift sprints ({walk:0.0} -> {sprint:0.0} m/s)");
             Frames(60 * 4);
             last = pt.position; Frames(10); later = (pt.position - last).magnitude * 6f;
             Check(!G.player.Sprinting && G.player.stamina < 0.2f && later < walk * 1.15f, $"sprint runs out after a few seconds (stamina {G.player.stamina:0.00}, {later:0.0} m/s)");
@@ -1197,6 +1199,40 @@ public static class Program
             Check(sd.Cleared && sc != null && sc.hidden && sc.Ready, "a cleared pocket has a hidden stash");
             sc.Interact(G.player);
             Check(G.S.Stat("stashes") == st0 + 1 && !sc.Ready, "searching it counts as a found stash");
+
+            // v0.23: no fences, a closed ring of junk piles, and any pile is a way in
+            {
+                var gas = ExploreSite.All.First(x => x.id == "gas");
+                var gc = gas.transform.position;
+                var piles = gas.GetComponentsInChildren<Debris>(true);
+                Check(gas.GetComponentsInChildren<Transform>(true).All(t => t.name != "Wall"), "the Old Gas Station has no fence round it");
+                Check(piles.Length >= 10 && piles.All(d => d.ring == "site_gas") && piles.Any(d => d.kind == Debris.Kind.Junk) && piles.Any(d => d.kind == Debris.Kind.Rubble),
+                    $"it's ringed with scrap and rubble piles ({piles.Length})");
+                foreach (var d in piles) { G.S.flags.Remove("cleared_" + d.id); d.blocker.SetActive(true); }
+                Frames(2);
+                float ringR = (piles[0].transform.position - gc).magnitude;
+                int closed = 0;
+                for (int k = 0; k < 24; k++)
+                {
+                    var outP = gc + new Vector3(Mathf.Sin(k * 15f * Mathf.Deg2Rad), 0, Mathf.Cos(k * 15f * Mathf.Deg2Rad)) * (ringR + 1.6f);
+                    if (Obstacles.Blocked(outP, gc)) closed++;
+                }
+                Check(closed == 24, $"the ring is closed all the way round ({closed}/24)");
+                Check(!Debris.RingOpen("site_gas") && G.quests.SitesCleared() < World.SiteIds.Length, "not open yet");
+                var sidePile = piles.First(d => d.id != "site_gas" && d.kind == Debris.Kind.Junk);
+                int cl0 = G.S.Stat("cleared"), scrap0 = G.S.carried[(int)Res.Scrap] + G.S.stored[(int)Res.Scrap];
+                var spOut = sidePile.transform.position + (sidePile.transform.position - gc).normalized * 1.4f;
+                G.player.Teleport(spOut); Frames(3);
+                sidePile.Interact(G.player); Frames(60 * 4);
+                Check(sidePile.Cleared && !sidePile.blocker.activeSelf && Debris.RingOpen("site_gas"), "clearing a junk pile on the side opens a way in");
+                Check(G.S.carried[(int)Res.Scrap] + G.S.stored[(int)Res.Scrap] > scrap0, "and gives you scrap");
+                Check(!Obstacles.Blocked(spOut, gc) && !piles.First(d => d.id == "site_gas").Cleared, "you can get in there, and the front pile is still up");
+                var another = piles.First(d => d.id != "site_gas" && d != sidePile);
+                G.player.Teleport(another.transform.position + (another.transform.position - gc).normalized * 1.4f); Frames(3);
+                another.Interact(G.player); Frames(60 * 4);
+                Check(another.Cleared && G.S.Stat("cleared") == cl0 + 1, "a ring counts once for the 'clear the way' tasks, however many piles you clear");
+                G.player.Teleport(World.BaseCenter + new Vector3(0, 0, 6)); Frames(3);
+            }
 
             // act 6
             var aft = G.quests.steps.FindIndex(q => q.title.StartsWith("Aftermath"));
@@ -2307,6 +2343,34 @@ public static class Program
             if (!t1) G.S.built.Remove("tower1"); if (!radio) G.S.built.Remove("radio"); if (!qf) G.S.flags.Remove("site_quarry");
             G.S.zonesUnlocked = zu; if (heart) G.SetFlag("boss_Heart");
             G.player.Teleport(World.BaseCenter + new Vector3(2, 0, -3)); Frames(30);
+        }
+
+        // v0.23: playtest fixes (trader fall, sprint, hand gathering)
+        {
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            Frames(2);
+            Check(Player.SprintMult <= 1.4f && Player.SprintMult >= 1.25f, $"sprinting is a bit slower ({Player.SprintMult}x)");
+            var gs = typeof(Player).GetMethod("GatherSpeed", BindingFlags.Instance | BindingFlags.NonPublic);
+            int ax = G.S.items[(int)Item.StoneAxe], ax2 = G.S.items[(int)Item.MetalAxe], pk = G.S.items[(int)Item.StonePickaxe], pk2 = G.S.items[(int)Item.MetalPickaxe];
+            int ax3 = G.S.items[(int)Item.IronAxe], pk3 = G.S.items[(int)Item.IronPickaxe];
+            G.S.items[(int)Item.StoneAxe] = G.S.items[(int)Item.MetalAxe] = G.S.items[(int)Item.StonePickaxe] = G.S.items[(int)Item.MetalPickaxe] = G.S.items[(int)Item.IronAxe] = G.S.items[(int)Item.IronPickaxe] = 0;
+            float Speed(System.Func<ResourceNode, bool> f) { var n = ResourceNode.All.First(f); return (float)gs.Invoke(G.player, new object[] { n }) / (1f + 0.04f * (G.Level(n.res) - 1)) / (G.S.buffGather > 0 ? 1.3f : 1f); }
+            float wood = Speed(n => n.res == Res.Wood && !n.berries), stone = Speed(n => n.res == Res.Stone), fiber = Speed(n => n.res == Res.Fiber), berry = Speed(n => n.berries);
+            Check(G.AxeTier == 0 && G.PickTier == 0, "bare hands");
+            Check(wood >= 0.8f && wood < 0.9f && stone >= 0.63f && stone < 0.7f, $"wood and stone by hand are a tiny bit faster ({wood:0.00}, {stone:0.00} hits/s)");
+            Check(fiber >= 1.35f && berry >= 1.55f, $"fiber and berries by hand are a good bit faster ({fiber:0.00}, {berry:0.00})");
+            G.S.items[(int)Item.StoneAxe] = 1;
+            Check(Speed(n => n.res == Res.Wood && !n.berries) > wood * 1.4f, "an axe is still clearly better than fists");
+            G.S.items[(int)Item.StoneAxe] = ax; G.S.items[(int)Item.MetalAxe] = ax2; G.S.items[(int)Item.StonePickaxe] = pk; G.S.items[(int)Item.MetalPickaxe] = pk2; G.S.items[(int)Item.IronAxe] = ax3; G.S.items[(int)Item.IronPickaxe] = pk3;
+            // the caravan spot has solid ground under it now
+            var ground = GameObject.Everything.FirstOrDefault(o => o.name == "Ground behind camp");
+            Check(ground != null && ground.GetComponent<Collider>() != null, "the ground behind camp (where the caravan parks) is solid");
+            // and if you ever do slip through, you pop back up
+            var stood = new Vector3(4.2f, 0, -3.2f);
+            G.player.Teleport(stood); Frames(5);
+            G.player.transform.position = stood + new Vector3(1.5f, -12f, 0); Frames(2);
+            Check(G.player.transform.position.y > -1f && Vector3.Distance(G.player.transform.position, stood) < 1f, "falling through the ground puts you back where you were standing");
+            G.player.Teleport(World.BaseCenter + new Vector3(0, 0, 6)); Frames(5);
         }
 
         // snapshots for the 3D preview (real generated world, fade state from the simulation)

@@ -66,7 +66,7 @@ public class Cutscene : MonoBehaviour
         new[] { "The city didn't fall. It just... stopped.", "Raiders own the streets now. And in the middle of it all, something glows." },
         new[] { "Snow in the middle of summer. The crystal drinks the warmth out of everything.", "The research station is still standing. Someone in there kept notes." },
         new[] { "The air hums. The ground glows. Every step feels watched.", "At the center of it all, the Heart is waiting." },
-        new[] { "The land is quiet now. Quiet, and buried in rubble.", "Walled-off ruins, hidden stashes, places nobody has seen in years.", "Time to take it back - one cleared road at a time." },
+        new[] { "The land is quiet now. Quiet, and buried in rubble.", "Ruins buried in junk, hidden stashes, places nobody has seen in years.", "Time to take it back - one cleared road at a time." },
     };
 
     // a one-off story scene (title card + lines) for acts that came later

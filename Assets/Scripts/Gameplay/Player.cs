@@ -20,9 +20,10 @@ public class Player : MonoBehaviour
     readonly Gait gait = new Gait();
 
     // sprint: Shift on PC, push the joystick past its ring on phones. Stamina runs out, then recovers.
-    public const float SprintMult = 1.6f, SprintTime = 3.5f, RecoverTime = 4.5f;
+    public const float SprintMult = 1.35f, SprintTime = 3.5f, RecoverTime = 4.5f;
     public float stamina = 1f;
     public bool Sprinting { get; private set; }
+    Vector3 safeSpot = World.BaseCenter;
     float staminaDelay;
     bool winded;
 
@@ -109,6 +110,9 @@ public class Player : MonoBehaviour
         vel = Vector3.MoveTowards(vel, want, accel * dt);
         vy = cc.isGrounded ? -1f : vy - 20f * dt;
         cc.Move((vel + Vector3.up * vy) * dt);
+        // safety net: if you ever slip through the ground, pop back to the last solid spot
+        if (cc.isGrounded && transform.position.y > -0.5f) safeSpot = transform.position;
+        if (transform.position.y < -4f) { Teleport(safeSpot); vy = 0; vel = Vector3.zero; Debug.LogWarning("fell through the ground, put back at " + safeSpot); }
         gait.Tick(transform.position, dt, speed);
         // camera leans a little ahead of where you're going
         lead = Vector3.Lerp(lead, vel * 0.28f, 1f - Mathf.Exp(-3f * dt));
@@ -213,13 +217,13 @@ public class Player : MonoBehaviour
     float GatherSpeed(ResourceNode n)
     {
         // hits per second-ish: by hand is slow, tools help but don't make it instant
-        float tool = 1.2f;
+        float tool = 1.6f; // berries: quick picking
         if (!n.berries)
         {
-            if (n.res == Res.Wood) tool = new[] { 0.7f, 1.25f, 1.75f, 2.2f }[G.AxeTier];
+            if (n.res == Res.Wood) tool = new[] { 0.82f, 1.25f, 1.75f, 2.2f }[G.AxeTier];
             else if (n.res == Res.Crystal) tool = G.PickTier >= 3 ? 1.1f : 0.8f;
-            else if (n.res != Res.Fiber) tool = new[] { 0.55f, 1.15f, 1.65f, 2.1f }[G.PickTier] * (Data.IsOre(n.res) ? 0.75f : 1f); // ore is tougher than stone
-            else tool = 1.0f;
+            else if (n.res != Res.Fiber) tool = new[] { 0.65f, 1.15f, 1.65f, 2.1f }[G.PickTier] * (Data.IsOre(n.res) ? 0.75f : 1f); // ore is tougher than stone
+            else tool = 1.4f; // fiber pulls up fast by hand
         }
         return tool * (1f + 0.04f * (G.Level(n.res) - 1)) * (G.S.buffGather > 0 ? 1.3f : 1f);
     }
@@ -511,6 +515,7 @@ public class Player : MonoBehaviour
         cc.enabled = false;
         transform.position = p + Vector3.up * 0.05f;
         cc.enabled = true;
+        safeSpot = p;
         vel = Vector3.zero;
         lead = Vector3.zero;
         if (G.cam != null) G.cam.lead = Vector3.zero;

@@ -225,6 +225,7 @@ public class Dog : Interactable
             float a = Random.Range(0f, Mathf.PI * 2f), r = Random.Range(4f, 9f);
             Vector3 c = pp + new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * r;
             c = area != null ? area.Clamp(c, 2f) : World.ClampToZone(c, World.ZoneAt(pp.z));
+            if (area != null && area.id == "coast" && c.z > World.CoastShore - 2f) continue; // not out in the sea
             if ((Obstacles.Resolve(c, 0.8f) - c).sqrMagnitude > 0.001f || World.InsideBuilding(c, 1f) || World.InBase(c, 2f)) continue;
             if (Obstacles.Blocked(pp, c) || Obstacles.Blocked(pp + Vector3.right * 0.4f, c) || Obstacles.Blocked(pp - Vector3.right * 0.4f, c)) continue; // somewhere you can walk straight to, not behind a wall
             dig = DigSpot.Make(c);

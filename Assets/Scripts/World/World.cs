@@ -163,11 +163,14 @@ public partial class World : MonoBehaviour
             var gr = Art.P(PrimitiveType.Cube, Root, new Vector3(0, -0.5f, i * ZoneLen + ZoneLen / 2), new Vector3(HalfW * 2 + 140, 1, ZoneLen), g[i], true);
             gr.name = "Ground " + ZoneNames[i];
         }
-        Art.P(PrimitiveType.Cube, Root, new Vector3(0, -0.5f, -15), new Vector3(HalfW * 2 + 140, 1, 30), g[0]);
+        // the strip behind camp's south fence (where the caravan and the envoy stand) needs solid ground too:
+        // it had none, so walking up to the trader dropped you through the world (v0.23)
+        Art.P(PrimitiveType.Cube, Root, new Vector3(0, -0.5f, -15), new Vector3(HalfW * 2 + 140, 1, 30), g[0], true).name = "Ground behind camp";
 
         float len = WorldEnd + 2;
-        Wall(new Vector3(0, 2, -6), new Vector3(HalfW * 2, 4, 1)); // behind camp (the camp reaches a little past z=0)
-        Wall(new Vector3(0, 2, WorldEnd + 1), new Vector3(HalfW * 2, 4, 1));
+        // the ends of the world: as wide as the ground, so you can't walk round them from a side area (v0.23)
+        Wall(new Vector3(0, 2, -6), new Vector3(HalfW * 2 + 140, 4, 1)); // behind camp (the camp reaches a little past z=0)
+        Wall(new Vector3(0, 2, WorldEnd + 1), new Vector3(HalfW * 2 + 140, 4, 1));
 
         // roads
         Color asphalt = Art.Hex("#5B5E63");
@@ -758,11 +761,11 @@ public partial class World : MonoBehaviour
                 cache.main = z == 3 ? Res.Scrap : rich;
                 cache.lid = t.GetChild(2);
             }
-            // walled in: you have to clear the way in first
-            Enclose(site, Mathf.Max(4.3f, clear - 0.2f), z, "site_" + SiteIds[z], SiteDebris[z]);
+            // ringed with junk: clear a pile to get in
+            Enclose(site, Mathf.Max(4.3f, clear - 0.2f), z, "site_" + SiteIds[z], SiteDebris[z, 0], SiteDebris[z, 1]);
         }
 
-        // hidden stashes: two small walled pockets per zone, each with a cache behind some debris
+        // hidden stashes: two small pockets per zone, each with a cache inside a ring of junk
         for (int z = 0; z < ZoneCount; z++)
             for (int k = 0; k < 2; k++)
             {
@@ -777,94 +780,90 @@ public partial class World : MonoBehaviour
                 cache.id = $"stash{z}_{k}"; cache.label = "hidden stash"; cache.hidden = true;
                 cache.main = z == 1 ? Res.Stone : z == 4 ? Res.Crystal : Res.Scrap;
                 cache.lid = t.GetChild(2);
-                Enclose(pocket, 2.3f, z, $"stash{z}_{k}", PocketDebris[z, k]);
+                Enclose(pocket, 2.3f, z, $"stash{z}_{k}", PocketDebris[z, k], PocketDebris[z, 1 - k]);
             }
     }
 
-    static readonly Debris.Kind[] SiteDebris = { Debris.Kind.Rubble, Debris.Kind.Logs, Debris.Kind.Wreck, Debris.Kind.Ice, Debris.Kind.Crystal };
+    // each ring is junk piles of two kinds: the one at the front, and the one round the rest
+    static readonly Debris.Kind[,] SiteDebris =
+    {
+        { Debris.Kind.Rubble, Debris.Kind.Junk }, { Debris.Kind.Logs, Debris.Kind.Rubble }, { Debris.Kind.Wreck, Debris.Kind.Junk },
+        { Debris.Kind.Ice, Debris.Kind.Wreck }, { Debris.Kind.Crystal, Debris.Kind.Crystal },
+    };
     static readonly Debris.Kind[,] PocketDebris =
     {
         { Debris.Kind.Logs, Debris.Kind.Rubble }, { Debris.Kind.Logs, Debris.Kind.Rubble }, { Debris.Kind.Rubble, Debris.Kind.Wreck },
         { Debris.Kind.Ice, Debris.Kind.Rubble }, { Debris.Kind.Crystal, Debris.Kind.Rubble },
     };
 
-    // a ring of low wall around an area, with one gap at the front (local -z) that's blocked by debris
-    void Enclose(Transform area, float radius, int zone, string id, Debris.Kind kind)
+    // a closed ring of junk piles round an area (v0.23, no more fences). Every pile can be cleared, and any one
+    // you clear is a way in. The front pile (local -z) keeps the ring's own id so older saves stay open.
+    void Enclose(Transform area, float radius, int zone, string id, Debris.Kind front, Debris.Kind rest)
     {
-        int n = Mathf.Max(8, Mathf.RoundToInt(2 * Mathf.PI * radius / 1.5f));
-        if (n % 2 == 1) n++;
-        float step = 360f / n, len = 2 * Mathf.PI * radius / n + 0.25f;
-        for (int i = 0; i < n; i++)
+        int n = Mathf.Max(8, Mathf.RoundToInt(2 * Mathf.PI * radius / 2.1f));
+        float step = 360f / n, w = 2 * Mathf.PI * radius / n + 0.35f;
+        int seed = 0; foreach (char ch in id) seed = seed * 31 + ch;
+        for (int k = 0; k < n; k++)
         {
-            float a = (i + 0.5f) * step;
-            if (Mathf.Abs(Mathf.DeltaAngle(a, 180f)) < step) continue; // the way in
-            var seg = Art.Node("Wall", area, new Vector3(Mathf.Sin(a * Mathf.Deg2Rad), 0, Mathf.Cos(a * Mathf.Deg2Rad)) * radius);
-            seg.localRotation = Quaternion.Euler(0, a, 0);
-            WallPiece(seg, zone, len, i);
-            Obstacles.Add(seg, new Vector3(0, 0, 0), len / 2f, 0.4f);
-        }
-        float gap = 2 * Mathf.PI * radius / n * 2f;
-        var dn = Art.Node("Debris", area, new Vector3(0, 0, -radius));
-        var blocker = Art.Node("blocker", dn, Vector3.zero);
-        DebrisModel(blocker, kind, gap);
-        Obstacles.Add(blocker, Vector3.zero, gap / 2f + 0.2f, 0.6f);
-        var d = dn.gameObject.AddComponent<Debris>();
-        d.id = id; d.kind = kind; d.blocker = blocker.gameObject; d.range = 2.4f;
-    }
-
-    // one stretch of the wall, themed per zone. local x runs along the wall.
-    void WallPiece(Transform t, int zone, float len, int i)
-    {
-        switch (zone)
-        {
-            case 0: // patched plank fence
-                for (int b = 0; b < 4; b++) Art.P(PrimitiveType.Cube, t, new Vector3(-len / 2 + (b + 0.5f) * len / 4, 0.55f, 0), new Vector3(len / 4 - 0.04f, 1.1f + (b % 2) * 0.12f, 0.08f), b % 3 == 0 ? Models.DarkWood : Models.Wood, true);
-                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.8f, 0.06f), new Vector3(len, 0.1f, 0.05f), Models.DarkWood);
-                break;
-            case 1: // stacked logs
-                for (int k = 0; k < 3; k++) Art.P(PrimitiveType.Cylinder, t, new Vector3(0, 0.22f + k * 0.38f, 0), new Vector3(0.4f, len / 2f, 0.4f), new Vector3(0, 0, 90), k == 1 ? Models.DarkWood : Models.Wood, true);
-                break;
-            case 2: // broken concrete with rebar
-                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.5f, 0), new Vector3(len, 1f, 0.45f), new Vector3(0, 0, (i % 3 - 1) * 4f), Art.Hex("#A8A49C"), true);
-                Art.P(PrimitiveType.Cube, t, new Vector3(len * 0.2f, 1.1f, 0), new Vector3(0.05f, 0.4f, 0.05f), new Vector3(0, 0, 20), Models.Rust);
-                break;
-            case 3: // snow drift and ice blocks
-                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.45f, 0), new Vector3(len, 0.9f, 0.6f), Models.Snow, true);
-                Art.P(PrimitiveType.Cube, t, new Vector3(len * 0.15f, 1f, 0), new Vector3(len * 0.45f, 0.4f, 0.45f), new Vector3(0, 0, 8), Models.Ice);
-                break;
-            default: // dark rock with crystal shards
-                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.5f, 0), new Vector3(len, 1f, 0.5f), Art.Hex("#4A4058"), true);
-                if (i % 2 == 0) Art.P(PrimitiveType.Cube, t, new Vector3(0, 1.2f, 0), new Vector3(0.25f, 0.6f, 0.25f), new Vector3(10, 30, 15), Models.Crystal, false, 1f);
-                break;
+            float a = 180f + k * step; // the front first
+            var kind = k == 0 ? front : (k % 3 == 0 ? front : rest);
+            var dn = Art.Node("Debris", area, new Vector3(Mathf.Sin(a * Mathf.Deg2Rad), 0, Mathf.Cos(a * Mathf.Deg2Rad)) * radius);
+            dn.localRotation = Quaternion.Euler(0, a, 0);
+            var blocker = Art.Node("blocker", dn, Vector3.zero);
+            JunkPile(blocker, kind, w, seed + k * 7919);
+            Obstacles.Add(blocker, Vector3.zero, w / 2f, 0.55f);
+            var d = dn.gameObject.AddComponent<Debris>();
+            d.id = k == 0 ? id : id + "_" + k; d.ring = id; d.kind = kind; d.blocker = blocker.gameObject; d.range = 2.4f;
         }
     }
 
-    // the pile that blocks the way in
-    static void DebrisModel(Transform t, Debris.Kind kind, float w)
+    // one pile in the ring, w wide along local x. Made with its own random numbers so the world's don't shift.
+    static void JunkPile(Transform t, Debris.Kind kind, float w, int seed)
     {
+        var rng = new System.Random(seed);
+        float Rn(float a, float b) => a + (float)rng.NextDouble() * (b - a);
+        Vector3 Tilt(float max) => new Vector3(Rn(-max, max), Rn(0, 360), Rn(-max, max));
+        Color stoneA = Art.Hex("#A8A49C"), stoneB = Art.Hex("#8E8A82"), dirt = Art.Hex("#7A6A55");
         switch (kind)
         {
-            case Debris.Kind.Logs:
+            case Debris.Kind.Rubble: // a mound of broken concrete with bent rebar
+                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.3f, 0), new Vector3(w, 0.6f, 1.1f), new Vector3(0, Rn(-4, 4), 0), dirt, true);
+                for (int k = 0; k < 5; k++)
+                {
+                    float x = -w / 2 + 0.35f + k * (w - 0.7f) / 4f + Rn(-0.15f, 0.15f);
+                    float sz = Rn(0.45f, 0.8f);
+                    Art.P(PrimitiveType.Cube, t, new Vector3(x, 0.55f + Rn(0, 0.25f), Rn(-0.25f, 0.25f)), new Vector3(sz, sz * Rn(0.6f, 1f), sz * Rn(0.7f, 1.1f)), Tilt(25), k % 2 == 0 ? stoneA : stoneB);
+                }
+                for (int k = 0; k < 2; k++) Art.P(PrimitiveType.Cube, t, new Vector3(Rn(-w / 3, w / 3), 0.95f, Rn(-0.2f, 0.2f)), new Vector3(0.05f, Rn(0.5f, 0.8f), 0.05f), new Vector3(Rn(-35, 35), 0, Rn(-35, 35)), Models.Rust);
+                break;
+            case Debris.Kind.Junk: // a scrap heap: rusty sheets, a tire, a barrel, old planks
+                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.3f, 0), new Vector3(w, 0.6f, 1.1f), new Vector3(0, Rn(-4, 4), 0), Art.Hex("#6E6558"), true);
                 for (int k = 0; k < 3; k++)
-                    Art.P(PrimitiveType.Cylinder, t, new Vector3(0, 0.25f + k * 0.35f, (k - 1) * 0.15f), new Vector3(0.45f, w / 2f + 0.3f, 0.45f), new Vector3(0, k * 12f - 12f, 90), k == 1 ? Models.DarkWood : Models.Wood, true);
-                Art.P(PrimitiveType.Cube, t, new Vector3(w * 0.3f, 1.05f, 0), new Vector3(0.6f, 0.35f, 0.5f), Models.Leaf);
+                    Art.P(PrimitiveType.Cube, t, new Vector3(Rn(-w / 2 + 0.4f, w / 2 - 0.4f), 0.7f + Rn(0, 0.2f), Rn(-0.25f, 0.25f)), new Vector3(Rn(0.6f, 1f), 0.05f, Rn(0.5f, 0.8f)), new Vector3(Rn(-30, 30), Rn(0, 360), Rn(-30, 30)),
+                        k == 1 ? Art.Hex("#5A6A7A") : Models.Rust);
+                Art.P(PrimitiveType.Cylinder, t, new Vector3(Rn(-w / 3, w / 3), 0.75f, Rn(-0.2f, 0.2f)), new Vector3(0.65f, 0.12f, 0.65f), new Vector3(Rn(60, 90), Rn(0, 180), 0), Art.Hex("#222222"));
+                if (rng.NextDouble() < 0.6) Models.Barrel(t, new Vector3(Rn(-w / 2 + 0.4f, w / 2 - 0.4f), 0.55f, Rn(-0.2f, 0.2f)), rng.NextDouble() < 0.5 ? Art.Hex("#4F7CAC") : Art.Hex("#B03A2E"));
+                Art.P(PrimitiveType.Cube, t, new Vector3(Rn(-w / 3, w / 3), 0.9f, 0), new Vector3(Rn(0.9f, 1.3f), 0.08f, 0.18f), new Vector3(0, Rn(-40, 40), Rn(-20, 20)), Models.Wood);
                 break;
-            case Debris.Kind.Rubble:
-                for (int k = 0; k < 6; k++)
-                    Art.P(PrimitiveType.Cube, t, new Vector3(-w / 2 + 0.4f + k * (w - 0.8f) / 5f, 0.3f + (k % 2) * 0.3f, (k % 3 - 1) * 0.2f), new Vector3(0.8f, 0.6f, 0.7f), new Vector3(k * 23, k * 41, k * 17), k % 2 == 0 ? Art.Hex("#A8A49C") : Art.Hex("#8E8A82"), true);
+            case Debris.Kind.Logs: // fallen logs and branches
+                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.15f, 0), new Vector3(w, 0.3f, 1f), dirt, true);
+                for (int k = 0; k < 3; k++)
+                    Art.P(PrimitiveType.Cylinder, t, new Vector3(Rn(-0.2f, 0.2f), 0.3f + k * 0.32f, (k - 1) * 0.2f), new Vector3(0.42f, w / 2f + Rn(0, 0.3f), 0.42f), new Vector3(0, Rn(-14, 14), 90), k == 1 ? Models.DarkWood : Models.Wood, k == 0);
+                Art.P(PrimitiveType.Cube, t, new Vector3(Rn(-w / 3, w / 3), 1f, 0), new Vector3(0.6f, 0.35f, 0.5f), Tilt(15), Models.Leaf);
                 break;
-            case Debris.Kind.Wreck:
-                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.55f, 0), new Vector3(w, 1.1f, 0.9f), new Vector3(0, 0, 6), Models.Rust, true);
-                Art.P(PrimitiveType.Cube, t, new Vector3(-w * 0.2f, 1.25f, 0), new Vector3(w * 0.5f, 0.4f, 0.8f), new Vector3(0, 10, -8), Art.Hex("#5A6A7A"));
-                Art.P(PrimitiveType.Cylinder, t, new Vector3(w * 0.3f, 0.35f, -0.5f), new Vector3(0.7f, 0.12f, 0.7f), new Vector3(90, 0, 0), Art.Hex("#222222"));
+            case Debris.Kind.Wreck: // a crushed car body or plane panels
+                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.5f, 0), new Vector3(w, 1f, 1f), new Vector3(0, Rn(-6, 6), Rn(-5, 5)), Models.Rust, true);
+                Art.P(PrimitiveType.Cube, t, new Vector3(Rn(-w / 4, w / 4), 1.15f, 0), new Vector3(w * 0.45f, 0.35f, 0.8f), new Vector3(0, Rn(-12, 12), Rn(-10, 10)), Art.Hex("#5A6A7A"));
+                Art.P(PrimitiveType.Cylinder, t, new Vector3(Rn(-w / 3, w / 3), 0.35f, -0.55f), new Vector3(0.7f, 0.12f, 0.7f), new Vector3(90, 0, 0), Art.Hex("#222222"));
                 break;
-            case Debris.Kind.Ice:
-                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.7f, 0), new Vector3(w, 1.4f, 0.8f), Models.Ice, true, 0.2f);
-                Art.P(PrimitiveType.Cube, t, new Vector3(w * 0.2f, 1.5f, 0), new Vector3(w * 0.5f, 0.5f, 0.6f), new Vector3(0, 0, 10), Models.Snow);
+            case Debris.Kind.Ice: // a snow drift with ice blocks frozen into it
+                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.4f, 0), new Vector3(w, 0.8f, 1.1f), new Vector3(0, Rn(-4, 4), 0), Models.Snow, true);
+                for (int k = 0; k < 3; k++) Art.P(PrimitiveType.Cube, t, new Vector3(-w / 3 + k * w / 3 + Rn(-0.2f, 0.2f), 0.9f, Rn(-0.2f, 0.2f)), new Vector3(Rn(0.4f, 0.7f), Rn(0.4f, 0.8f), 0.5f), Tilt(15), Models.Ice, false, 0.2f);
                 break;
-            default:
+            default: // crystal growth out of dark rock
+                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.35f, 0), new Vector3(w, 0.7f, 1f), new Vector3(0, Rn(-4, 4), 0), Art.Hex("#4A4058"), true);
                 for (int k = 0; k < 4; k++)
-                    Art.P(PrimitiveType.Cube, t, new Vector3(-w / 2 + 0.4f + k * (w - 0.8f) / 3f, 0.7f, 0), new Vector3(0.45f, 1.4f + (k % 2) * 0.4f, 0.45f), new Vector3(k * 9 - 12, k * 30, k * 7 - 10), Models.Crystal, true, 1.2f);
+                    Art.P(PrimitiveType.Cube, t, new Vector3(-w / 2 + 0.4f + k * (w - 0.8f) / 3f, 0.9f, Rn(-0.2f, 0.2f)), new Vector3(0.4f, Rn(1f, 1.6f), 0.4f), new Vector3(Rn(-15, 15), Rn(0, 90), Rn(-15, 15)), Models.Crystal, false, 1.2f);
                 break;
         }
     }

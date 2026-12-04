@@ -108,9 +108,9 @@ public class QuestManager : MonoBehaviour
             () => TravelTower.All.Exists(t => t.IsBuilt), () => NearestTower()).Skip(() => { DevTools.Build("radio"); var t = TravelTower.InZone(1); if (t != null && !t.IsBuilt) { G.S.built.Add(t.Id); t.Refresh(); } });
         Add("Find all five explore sites", "The gas station, the quarry, the junkyard, the crashed plane and the grotto. Check the map for the ones you found.",
             () => ExploreSite.All.Count > 0 && ExploreSite.All.TrueForAll(x => x.Found), () => NextSite()).Skip(() => { foreach (var x in ExploreSite.All) G.SetFlag("site_" + x.id); });
-        Add("Clear the way into every site", "Each site is walled in. Bring the right tool: logs need an axe, rubble a pickaxe, wrecks, ice and crystal a Metal Pickaxe.",
+        Add("Clear the way into every site", "Each site is ringed with junk. Clear any pile to get in: junk needs an axe or pickaxe, logs an axe, rubble a pickaxe, wrecks, ice and crystal a Metal Pickaxe.",
             () => SitesCleared() >= World.SiteIds.Length, () => NextBlockedSite(), true).Skip(() => { foreach (var id in World.SiteIds) G.SetFlag("cleared_site_" + id); });
-        Add("Find 5 hidden stashes", "Small walled pockets, two in every zone. Clear the debris and search the crate inside.",
+        Add("Find 5 hidden stashes", "Small rings of junk, two in every zone. Clear a pile and search the crate inside.",
             () => G.S.Stat("stashes") >= 5, null).Skip(() => { if (G.S.Stat("stashes") < 5) G.S.AddStat("stashes", 5 - G.S.Stat("stashes")); });
         Add("Forge the Crystal Sword", "Take your bat all the way: every upgrade needs a special part. The Bag tells you where to find the next one.",
             () => G.S.batTier >= Data.BatTiers.Length - 1, at("workbench"), true).Skip(() => { DevTools.Give(Item.Bat); G.S.batTier = Data.BatTiers.Length - 1; });
@@ -140,16 +140,16 @@ public class QuestManager : MonoBehaviour
         return null;
     }
 
-    int SitesCleared()
+    public int SitesCleared()
     {
         int n = 0;
-        foreach (var id in World.SiteIds) if (G.HasFlag("cleared_site_" + id)) n++;
+        foreach (var id in World.SiteIds) if (Debris.RingOpen("site_" + id)) n++;
         return n;
     }
 
     Vector3? NextBlockedSite()
     {
-        foreach (var x in ExploreSite.All) if (!G.HasFlag("cleared_site_" + x.id)) return x.transform.position + x.transform.forward * -4.5f;
+        foreach (var x in ExploreSite.All) if (!Debris.RingOpen("site_" + x.id)) return x.transform.position + x.transform.forward * -4.5f;
         return null;
     }
 

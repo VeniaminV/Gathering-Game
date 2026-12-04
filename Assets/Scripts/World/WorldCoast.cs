@@ -6,6 +6,7 @@ using UnityEngine;
 public partial class World
 {
     public const float CoastX = 1000f, DungeonX = 1300f;
+    public static float CoastShore => 4 * ZoneLen + 66f; // where the sand meets the sea
     public static Vector3 CoastRoad => new Vector3(5f, 0, WorldEnd - 5f);
     public static Vector3 TidePlatform;
 

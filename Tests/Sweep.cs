@@ -11,7 +11,7 @@ public static class Sweep
     const float Cell = 0.5f, PlayerR = 0.32f;
 
     struct Col { public Transform t; public int kind; public Vector3 size, center; } // kind 0 box, 1 sphere, 2 capsule
-    static List<Col> cols;
+    static List<Col> cols, floors;
     static Dictionary<(int, int), List<int>> grid;
     const float GridCell = 4f;
 
@@ -19,7 +19,7 @@ public static class Sweep
 
     static void Index()
     {
-        cols = new List<Col>();
+        cols = new List<Col>(); floors = new List<Col>();
         grid = new Dictionary<(int, int), List<int>>();
         foreach (var go in GameObject.Everything)
         {
@@ -46,7 +46,7 @@ public static class Sweep
                 if (col.kind == 0)
                 {
                     float top = p.y + (b2(c).center.y + b2(c).size.y * 0.5f) * Mathf.Abs(ls.y);
-                    if (top < 0.35f && Mathf.Abs(go.transform.eulerAngles.x) < 1 && Mathf.Abs(go.transform.eulerAngles.z) < 1) continue;
+                    if (top < 0.35f && Mathf.Abs(go.transform.eulerAngles.x) < 1 && Mathf.Abs(go.transform.eulerAngles.z) < 1) { floors.Add(col); continue; }
                 }
                 int idx = cols.Count;
                 cols.Add(col);
@@ -100,7 +100,18 @@ public static class Sweep
         return true;
     }
 
-    public class Result { public int cells; public List<string> problems = new List<string>(); public int interactables, nodes; }
+    public class Result { public int cells, unsupported; public List<string> problems = new List<string>(); public int interactables, nodes; }
+
+    // is there solid ground under this spot? (a collider just below the surface)
+    public static bool Supported(Vector3 p)
+    {
+        foreach (var y in new[] { 0.08f, -0.03f, -0.15f })
+        {
+            var w = new Vector3(p.x, y, p.z);
+            foreach (var f in floors) if (Inside(f, w)) return true;
+        }
+        return false;
+    }
 
     static HashSet<(int, int)> reach;
     public static bool CanReach(Vector3 at, float range)
@@ -164,6 +175,13 @@ public static class Sweep
             }
         }
         res.cells = reach.Count;
+        // ground under every walkable spot (a missing ground collider = you fall through the world)
+        var holes = new List<Vector3>();
+        int every = 0;
+        foreach (var c in reach) { if (every++ % 3 != 0) continue; var pc = P(c); if (!Supported(pc)) holes.Add(pc); }
+        res.unsupported = holes.Count;
+        if (Environment.GetEnvironmentVariable("HOLES") != null) System.IO.File.WriteAllLines("/tmp/holes.txt", holes.Select(h => $"{h.x} {h.z}"));
+        foreach (var h in holes.Take(6)) res.problems.Add($"no ground under ({h.x:0.0}, {h.z:0.0}){Where(h)}");
 
         bool CanUse(Vector3 at, float range, Func<Vector3, bool> wins)
         {

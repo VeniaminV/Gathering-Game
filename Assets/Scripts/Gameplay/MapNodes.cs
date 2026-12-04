@@ -36,7 +36,7 @@ public static class MapNodes
         Add("camp", "Maple Street Camp", 0, 0.238f, 0.095f, PinKind.Camp, "Home. The Stash, the stations, the people.", null, () => G.world.Spot("radio") + new Vector3(0, 0, -2.5f), () => true, null, Res.Wood, Res.Stone);
         Add("maple", "Maple Street houses", 0, 0.375f, 0.155f, PinKind.Place, "Seven houses to search. Ellie's diary pages are in here somewhere.", null, () => WalkInDoor("maple0"), () => true, null, Res.Wood, Res.Scrap);
         Add("oldmine", "Old Mine", 0, 0.110f, 0.170f, PinKind.Cave, "A dark mine west of camp. Iron and coal inside.", "Red keycard vault", () => CaveDoor("oldmine"), () => Cave("oldmine"), null, Res.Iron, Res.Coal, Res.Stone);
-        Add("gas", "Old Gas Station", 0, 0.547f, 0.145f, PinKind.Site, "Walled in, with crates inside. The way in is blocked by debris.", null, () => SiteDoor("gas"), () => Site("gas"), () => Site("gas"), Res.Scrap, Res.Wood);
+        Add("gas", "Old Gas Station", 0, 0.547f, 0.145f, PinKind.Site, "Ringed with scrap and rubble, crates inside. Clear a pile to get in.", null, () => SiteDoor("gas"), () => Site("gas"), () => Site("gas"), Res.Scrap, Res.Wood);
         Add("orchard", "Old Orchard", 0, 0.647f, 0.090f, PinKind.Side, "Fruit trees and bushes off the east side of the road.", "Nell the cook", () => AreaSpot("orchard"), () => SideArea("orchard"), null, Res.Wood, Res.Fiber);
         // ---- Zone 2: the Whispering Forest
         Gate(1, 0.502f, 0.288f, "Fallen logs across the river bridge");
@@ -49,7 +49,7 @@ public static class MapNodes
         Add("store", "Corner Store & Pharmacy", 2, 0.506f, 0.355f, PinKind.Place, "Two shops still worth searching.", null, () => WalkInDoor("store"), () => Visited("store") || Visited("pharmacy"), null, Res.Scrap);
         Add("crater", "Meteor Crater", 2, 0.560f, 0.470f, PinKind.Place, "Where it landed. The crystal is still alive in there.", null, () => World.CraterCenter + new Vector3(0, 0, -12.5f), () => G.S.zonesUnlocked > 2, null, Res.Crystal);
         Add("railyard", "Rail Yard", 2, 0.655f, 0.400f, PinKind.Side, "Rusting trains and freight crates.", null, () => AreaSpot("railyard"), () => SideArea("railyard"), null, Res.Scrap, Res.Copper, Res.Iron);
-        Add("junkyard", "Junkyard", 2, 0.733f, 0.452f, PinKind.Site, "Mountains of scrap behind a fence.", null, () => SiteDoor("junkyard"), () => Site("junkyard"), () => Site("junkyard"), Res.Scrap, Res.Copper);
+        Add("junkyard", "Junkyard", 2, 0.733f, 0.452f, PinKind.Site, "Mountains of scrap, ringed with wrecks and junk.", null, () => SiteDoor("junkyard"), () => Site("junkyard"), () => Site("junkyard"), Res.Scrap, Res.Copper);
         Add("metro", "Metro Tunnels", 2, 0.703f, 0.525f, PinKind.Cave, "Dark tunnels under the city.", "Green keycard vault · Priya the nurse", () => CaveDoor("metro"), () => Cave("metro"), null, Res.Copper, Res.Scrap);
         // ---- Zone 4: the Frozen Research Station
         Gate(3, 0.536f, 0.560f, "A wall of living crystal on the north road");
