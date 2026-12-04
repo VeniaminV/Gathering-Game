@@ -286,6 +286,7 @@ namespace UnityEngine
     public enum FilterMode { Point, Bilinear }
     public static class RenderSettings { public static Color ambientLight, fogColor, ambientSkyColor, ambientEquatorColor, ambientGroundColor; public static Rendering.AmbientMode ambientMode; public static bool fog; public static FogMode fogMode; public static float fogStartDistance, fogEndDistance; }
     public enum FogMode { Linear, Exponential }
+    public static class StaticBatchingUtility { public static void Combine(GameObject[] gos, GameObject root) { } public static void Combine(GameObject root) { } }
     public static class QualitySettings { public static float shadowDistance; public static int antiAliasing; public static void SetQualityLevel(int i, bool b) { } }
     public static class PlayerPrefs
     {

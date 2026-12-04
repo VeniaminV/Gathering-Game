@@ -58,6 +58,14 @@ public partial class HUD
                 : $"It opens again in {World.DiveNextIn} day{(World.DiveNextIn == 1 ? "" : "s")}. Best depth so far: {G.S.Stat("dive_best")}", new GUIStyle(small) { wordWrap = true }, Muted);
             if (openNow && Button(new Rect(r.xMax - 124, r.y + 16, 112, 38), "Go down", Bad)) { G.world.EnterDive(); return; }
         }
+        {
+            // supply drops (v0.20)
+            var r = Row(58);
+            bool dropNow = SupplyDrops.Open, looted = G.HasFlag("drop_" + G.S.nights);
+            Txt(new Rect(r.x + 16, r.y + 8, 420, 22), "Supply drop" + (dropNow && !looted ? "  <color=#ff9a8a><size=12>today!</size></color>" : ""), h2, dropNow && !looted ? Cream : Muted);
+            Txt(new Rect(r.x + 16, r.y + 32, r.width - 32, 22), dropNow ? (looted ? "You got today's drop. The next one comes in 4 days." : $"A crate came down in the {(G.drops.Where.HasValue ? World.ZoneNames[World.ZoneAt(G.drops.Where.Value.z)] : "wild")} - it's on your map. Guards are on their way to it.")
+                : $"The next one comes down in {SupplyDrops.NextIn} day{(SupplyDrops.NextIn == 1 ? "" : "s")}.", small, Muted);
+        }
         Header($"Where to (teams out: {G.S.trips.Count}/{ex.MaxTrips})");
         var free = ex.Available();
         foreach (var d in Data.Expeditions)

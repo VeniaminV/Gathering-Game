@@ -24,7 +24,7 @@ public class CameraRig : MonoBehaviour
     }
 
     // the camera offset, swung around and pulled in a little during cutscenes
-    Vector3 View => Quaternion.Euler(0, orbit * cine, 0) * (offset * Mathf.Lerp(1f, 0.78f, cine));
+    Vector3 View => Quaternion.Euler(0, orbit * cine, 0) * (offset * Settings.CamScale * Mathf.Lerp(1f, 0.78f, cine));
 
     public void Snap()
     {

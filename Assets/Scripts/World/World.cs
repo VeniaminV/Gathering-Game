@@ -1257,6 +1257,24 @@ public partial class World : MonoBehaviour
         }
     }
 
+    // v0.20 performance: everything that never moves (no script anywhere above it) gets merged into static batches,
+    // so the GPU draws the world in far fewer pieces. Things with a script (trees you chop, doors, enemies, decor) stay separate.
+    public int Batched { get; private set; }
+    public void BatchStatic()
+    {
+        if (!Settings.MergeScenery) return;
+        var list = new List<GameObject>();
+        foreach (var r in Root.GetComponentsInChildren<Renderer>(true))
+        {
+            bool moves = false;
+            for (var t = r.transform; t != null && t != Root; t = t.parent)
+                if (t.GetComponent<MonoBehaviour>() != null) { moves = true; break; }
+            if (!moves) list.Add(r.gameObject);
+        }
+        Batched = list.Count;
+        if (list.Count > 0) StaticBatchingUtility.Combine(list.ToArray(), Root.gameObject);
+    }
+
     public Enemy SpawnBoss(EnemyKind k, Vector3 pos)
     {
         return Enemy.Spawn(k, pos, ZoneAt(pos.z), false);

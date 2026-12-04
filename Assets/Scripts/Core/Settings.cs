@@ -7,6 +7,10 @@ public static class Settings
     public static int Quality = 2;          // 0 low, 1 medium, 2 high
     public static bool Shake = true, Minimap = true;
     public static int UiScaleIndex = 1;     // 0 small, 1 normal, 2 big
+    public static int CamIndex = 1;         // camera distance: 0 near, 1 normal, 2 far (v0.20)
+    public static readonly float[] CamScales = { 0.82f, 1f, 1.2f };
+    public static float CamScale => CamScales[Mathf.Clamp(CamIndex, 0, 2)];
+    public static bool DamageNumbers = true, MergeScenery = true;
     public static readonly float[] UiScales = { 0.85f, 1f, 1.15f };
     public static readonly string[] QualityNames = { "Low", "Medium", "High" };
     public static float UiScale => UiScales[Mathf.Clamp(UiScaleIndex, 0, 2)];
@@ -20,6 +24,9 @@ public static class Settings
         Shake = PlayerPrefs.GetInt("sc_shake", 1) == 1;
         Minimap = PlayerPrefs.GetInt("sc_minimap", 1) == 1;
         UiScaleIndex = PlayerPrefs.GetInt("sc_ui", 1);
+        CamIndex = PlayerPrefs.GetInt("sc_cam", 1);
+        DamageNumbers = PlayerPrefs.GetInt("sc_dmgnum", 1) == 1;
+        MergeScenery = PlayerPrefs.GetInt("sc_merge", 1) == 1;
     }
 
     public static void SaveAndApply()
@@ -30,6 +37,9 @@ public static class Settings
         PlayerPrefs.SetInt("sc_shake", Shake ? 1 : 0);
         PlayerPrefs.SetInt("sc_minimap", Minimap ? 1 : 0);
         PlayerPrefs.SetInt("sc_ui", UiScaleIndex);
+        PlayerPrefs.SetInt("sc_cam", CamIndex);
+        PlayerPrefs.SetInt("sc_dmgnum", DamageNumbers ? 1 : 0);
+        PlayerPrefs.SetInt("sc_merge", MergeScenery ? 1 : 0);
         PlayerPrefs.Save();
         Apply();
     }

@@ -913,6 +913,15 @@ public partial class HUD : MonoBehaviour
             v.y = Mathf.Clamp(v.y, inner.y + 6, inner.yMax - 6);
             Dot(v, 4.5f, Blue);
         }
+        var drop = G.drops != null ? G.drops.Where : null;
+        if (drop.HasValue && !World.Instanced(pp))
+        {
+            var v = map(drop.Value);
+            v.x = Mathf.Clamp(v.x, inner.x + 6, inner.xMax - 6);
+            v.y = Mathf.Clamp(v.y, inner.y + 6, inner.yMax - 6);
+            RR(new Rect(v.x - 5, v.y - 5, 10, 10), new Color(0.3f, 0.45f, 0.25f), 2);
+            Dot(v, 2.5f, Bad);
+        }
         var q = G.quests.Current;
         var tgt = q != null && q.target != null ? q.target() : null;
         if (tgt.HasValue)
@@ -1541,7 +1550,7 @@ public partial class HUD : MonoBehaviour
         // side areas show as tabs on the edge of their zone, caves as a dark mark at the entrance
         foreach (var ar in World.Areas)
         {
-            if (G.S.zonesUnlocked <= ar.zone || ar.lit) continue;
+            if (G.S.zonesUnlocked <= ar.zone || ar.lit || ar.id.StartsWith("vault_") || ar.id.StartsWith("dun_") || ar.id == "dive") continue;
             bool east = ar.x0 >= 0;
             var a0 = MapPt(new Vector3(0, 0, ar.z1)); var a1 = MapPt(new Vector3(0, 0, ar.z0));
             if (!ar.cave)
@@ -1557,6 +1566,13 @@ public partial class HUD : MonoBehaviour
                 RR(new Rect(cp.x - 7, cp.y - 6, 14, 12), new Color(0.12f, 0.1f, 0.1f), 6);
                 Txt(new Rect(east ? cp.x - 160 : cp.x + 10, cp.y - 9, 150, 18), seen ? ar.name : "a cave?", new GUIStyle(tiny) { alignment = east ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft }, Color.white, true);
             }
+        }
+        if (G.drops != null && G.drops.Where.HasValue)
+        {
+            var dp = MapPt(G.drops.Where.Value);
+            RR(new Rect(dp.x - 6, dp.y - 6, 12, 12), new Color(0.3f, 0.45f, 0.25f), 2);
+            Dot(dp, 3, Bad);
+            Txt(new Rect(dp.x + 9, dp.y - 9, 160, 18), "Supply drop!", tiny, new Color(1f, 0.6f, 0.5f), true);
         }
         foreach (var site in ExploreSite.All)
         {
@@ -1912,6 +1928,14 @@ public partial class HUD : MonoBehaviour
         int ui = Choice("UI size", Settings.UiScaleIndex, new[] { "Small", "Normal", "Big" });
         int sh = Choice("Screen shake", Settings.Shake ? 1 : 0, new[] { "Off", "On" });
         int mm = Choice("Minimap", Settings.Minimap ? 1 : 0, new[] { "Off", "On" });
+        int cd = Choice("Camera", Settings.CamIndex, new[] { "Near", "Normal", "Far" });
+        int dn = Choice("Damage numbers", Settings.DamageNumbers ? 1 : 0, new[] { "Off", "On" });
+        int mg = Choice("Merge scenery", Settings.MergeScenery ? 1 : 0, new[] { "Off", "On" });
+        if (cd != Settings.CamIndex || (dn == 1) != Settings.DamageNumbers || (mg == 1) != Settings.MergeScenery)
+        {
+            if ((mg == 1) != Settings.MergeScenery) Toast("Merging scenery (faster on phones) takes effect next time the game starts");
+            Settings.CamIndex = cd; Settings.DamageNumbers = dn == 1; Settings.MergeScenery = mg == 1; Settings.SaveAndApply();
+        }
         int tc = Choice("Touch controls", GameInput.UsingTouch ? 1 : 0, new[] { "Off", "On" });
         Choice("Language", 0, new[] { "English" });
         Line1("More languages are planned.", tiny);

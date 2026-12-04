@@ -690,7 +690,7 @@ public class Enemy : MonoBehaviour
         }
         Sfx.Play(Sfx.Hit, 0.55f);
         Fx.Burst(transform.position + Vector3.up * 0.8f * scale, IsMutant ? Models.Crystal : new Color(0.85f, 0.25f, 0.2f), boss ? 8 : 5, 3f);
-        G.hud.Popup(transform.position + Vector3.up * (scale - 1f), Mathf.RoundToInt(d).ToString(), melee && meleeRes < 1f && !crystal ? new Color(0.7f, 0.7f, 0.7f) : Color.white);
+        if (Settings.DamageNumbers) G.hud.Popup(transform.position + Vector3.up * (scale - 1f), Mathf.RoundToInt(d).ToString(), melee && meleeRes < 1f && !crystal ? new Color(0.7f, 0.7f, 0.7f) : Color.white);
         if (melee && meleeRes < 1f && !crystal) G.hud.ToastOnce("Melee barely hurts mutants - try a bow, gun or crystal weapon!");
         if (hp <= 0) Die();
     }
@@ -704,7 +704,7 @@ public class Enemy : MonoBehaviour
         punch = 0.5f;
         angry = true;
         Fx.Burst(transform.position + Vector3.up * 0.6f * scale, IsMutant ? Models.Crystal : new Color(0.85f, 0.25f, 0.2f), 3, 2f);
-        G.hud.Popup(transform.position + Vector3.up * (scale - 1f), Mathf.RoundToInt(d).ToString(), new Color(1f, 0.85f, 0.55f));
+        if (Settings.DamageNumbers) G.hud.Popup(transform.position + Vector3.up * (scale - 1f), Mathf.RoundToInt(d).ToString(), new Color(1f, 0.85f, 0.55f));
         if (hp <= 0) Die();
     }
 

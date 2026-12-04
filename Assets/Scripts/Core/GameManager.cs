@@ -6,7 +6,7 @@ using UnityEngine;
 public class GameManager : MonoBehaviour
 {
     public static GameManager I;
-    public const string Version = "0.19 (Dec 3 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
+    public const string Version = "0.20 (Dec 3 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
 
     public SaveData S;
     public Player player;
@@ -36,6 +36,7 @@ public class GameManager : MonoBehaviour
     public Arena arena;
     public Dog dog;
     public Tutorial tutorial;
+    public SupplyDrops drops;
     public readonly List<Survivor> survivors = new List<Survivor>();
 
     float saveTimer;
@@ -65,6 +66,8 @@ public class GameManager : MonoBehaviour
         world = gameObject.AddComponent<World>();
         try { world.Build(); }
         catch (Exception e) { Debug.LogException(e); } // keep going so one bad prop can't stop the whole game
+        try { world.BatchStatic(); }
+        catch (Exception e) { Debug.LogWarning("Couldn't merge scenery: " + e.Message); } // v0.20: fewer draw calls on phones
         player = new GameObject("Player").AddComponent<Player>();
         SetupCamera();
         zones = gameObject.AddComponent<ZoneManager>();
@@ -89,6 +92,7 @@ public class GameManager : MonoBehaviour
         arena = gameObject.AddComponent<Arena>();
         tutorial = gameObject.AddComponent<Tutorial>();
         gameObject.AddComponent<Ambience>();
+        drops = gameObject.AddComponent<SupplyDrops>();
         dog = new GameObject(Dog.Name).AddComponent<Dog>();
         dog.transform.SetParent(world.Root);
         dog.Place();

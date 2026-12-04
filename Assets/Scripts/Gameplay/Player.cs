@@ -459,7 +459,7 @@ public class Player : MonoBehaviour
         G.cam.Shake(Settings.Shake ? 0.15f : 0f);
         G.hud.Hurt();
         Sfx.Play(Sfx.Hurt, 0.5f);
-        G.hud.Popup(transform.position, "-" + Mathf.RoundToInt(dmg), new Color(1f, 0.3f, 0.3f));
+        if (Settings.DamageNumbers) G.hud.Popup(transform.position, "-" + Mathf.RoundToInt(dmg), new Color(1f, 0.3f, 0.3f));
         if (health <= 0) Die();
     }
 

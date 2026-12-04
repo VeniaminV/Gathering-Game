@@ -73,6 +73,12 @@ With a controller, menus get a gold outline: move it with the D-pad or left stic
 - **Dungeons (Last Day on Earth style bunkers):** every level is a 3x3 grid of dark rooms with a winding way through, a key for the stairs down, supply crates, and a guardian with a hoard at the bottom. Most levels also have a **vault** behind a keycard door (red in the Lighthouse Cellar, blue in the Flooded Lab, green in the Mall Basement): keycards turn up in crates and on enemies down there, get used up, and the vault lockers hold double loot. Crates refill and vaults lock again every 3 nights; enemies come back while you're away.
 - **Mall Basement:** service stairs in the Abandoned Mall (expedition place) lead down three levels of raiders and mutants to a huge Raider Brute guarding its hoard.
 - **The Sinkhole (event):** one day in five a sinkhole opens near camp; go down from the Expedition Table. A fresh random layout every time, each level darker, busier and richer than the last (elites every third level, gold for every third level reached), with your best depth remembered. Climb out whenever you like.
+- **Extras (v0.20):**
+  - **Cave vaults:** the Old Mine (red), the Metro Tunnels (green) and the Crystal Mine (blue) each have a steel vault door in the far wall. Keycards turn up in the cave's crates and on the creatures down there; a card (used up) opens the door until the next 3-night reset, and the little room behind it has two lockers of double loot.
+  - **Supply drops** (event, like LDoE airdrops): one day in four a crate on a parachute comes down somewhere up the road you've opened. It's marked on the map and minimap (and the Expedition Table says when the next one comes), a few guards turn up for it, and it holds resources, ammo, a medkit, a bit of gold, often spare parts, sometimes a keycard, a weapon part or a relic.
+  - **Faster on phones:** everything in the world that never moves gets merged into static batches when the game starts (Settings → Merge scenery, on by default).
+  - **Settings:** camera distance (near / normal / far) and damage numbers on/off.
+  - **Release checklist** in `docs/RELEASE.md`: playtesting, phone performance, store pages and art sizes for Google Play, the App Store and Steam.
 - **Polish (v0.19):**
   - **Guided start:** one small tip at a time (walking, gathering, the stash, crafting, fighting, healing, building, night, the map, the journal), only when it's useful and gone as soon as you've done it. Tips match keyboard, touch or controller. Turn them off or show them again in Settings.
   - **Controller support** (any pad, Xbox layout) for playing and for every menu, see Controls.
@@ -162,6 +168,7 @@ These run as **test versions** right now so the whole game is playable. Going li
 | `World/WorldAreas.cs` | side areas, caves (and the cave doors), expedition places, edge walls with openings, scenery past the edges |
 | `World/WorldCoast.cs` | the Coast, the Coast Road, the dungeon level builder (maze, keys, vaults, stairs, guardians), the Sinkhole |
 | `Gameplay/Arena.cs`, `World/WorldArena.cs` | the Crystal Storm: kits, waves, falling shards, putting your real stuff aside and back; the arena itself |
+| `World/WorldVaults.cs`, `World/SupplyDrop.cs` | cave vault rooms + their doors, the supply drop event (crate, guards, loot) |
 | `Gameplay/Tutorial.cs`, `UI/HUD.Polish.cs`, `UI/HUD.Pad.cs`, `Core/Ambience.cs` | tip system, save slots + controls pages, controller navigation in menus, ambient sounds |
 | `Gameplay/Dog.cs`, `Gameplay/Collections.cs`, `UI/HUD.Replay.cs` | Scout and his dig spots; trophies, relics and Trophy Shelves; the Storm / Collection / New Game+ windows |
 | `Gameplay/Factions.cs`, `UI/HUD.Trade.cs` | the caravan (stock, selling, jobs), the raider envoy, reputation, raid spacing and Wayfarer allies |

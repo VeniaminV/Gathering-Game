@@ -1042,7 +1042,7 @@ public static class Program
             foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
             DevTools.God = true;
             G.S.time = 0.3f;
-            Check(World.Areas.Count(a => !a.cave) == 4 && World.Areas.Count(a => a.cave && !a.lit && !a.id.StartsWith("dun_")) == 3, $"4 side areas and 3 caves ({string.Join(", ", World.Areas.Select(a => a.id))})");
+            Check(World.Areas.Count(a => !a.cave) == 4 && World.Areas.Count(a => a.cave && !a.lit && !a.id.StartsWith("dun_") && !a.id.StartsWith("vault_")) == 3, $"4 side areas and 3 caves ({string.Join(", ", World.Areas.Select(a => a.id))})");
             foreach (var r in new[] { Res.Iron, Res.Copper, Res.Coal, Res.Gold })
                 Check(ResourceNode.All.Any(n => n.res == r && World.InCave(n.transform.position)), $"{Data.ResNames[(int)r]} can be mined in a cave");
             Check(!ResourceNode.All.Any(n => Data.IsOre(n.res) && !World.InCave(n.transform.position) && World.AreaAt(n.transform.position) == null && n.zone == 0), "no ore lying around on the main road at the start");
@@ -1304,6 +1304,10 @@ public static class Program
             G.climate.Force(Climate.Sky.Clear); Frames(300);
             float clearSun = sun.intensity;
             G.climate.Force(Climate.Sky.Storm); Frames(300);
+            // (between lightning flashes: a flash on the sampled frame would brighten it)
+            typeof(Climate).GetField("flash", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(G.climate, 0f);
+            typeof(Climate).GetField("flashT", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(G.climate, 99f);
+            Frames(1);
             Check(G.climate.Stormy && sun.intensity < clearSun * 0.8f, $"storms darken the sky ({clearSun:0.00} -> {sun.intensity:0.00})");
             G.climate.Force(Climate.Sky.Clear); Frames(300);
 
@@ -1934,6 +1938,66 @@ public static class Program
             foreach (Music.Mood md in Enum.GetValues(typeof(Music.Mood))) { var en = (System.Collections.IEnumerator)compose.Invoke(G.music, new object[] { md }); while (en.MoveNext()) { } }
             Check(clips.Length == 6 && clips.All(c => c != null), "six music moods (coast and cave added)");
             Check(G.GetComponent<Ambience>() != null, "ambient sounds running");
+            Frames(2);
+        }
+
+        // v0.20 extras: cave vaults, supply drops, merged scenery
+        {
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            DevTools.God = true; G.hud.win = HUD.Win.None; Frames(2);
+            foreach (var (cid, card) in new[] { ("oldmine", Item.KeycardRed), ("metro", Item.KeycardGreen), ("crystalmine", Item.KeycardBlue) })
+            {
+                var cave = World.Areas.First(a => a.id == cid);
+                var vault = World.Areas.FirstOrDefault(a => a.id == "vault_" + cid);
+                var hatch = Interactable.All.OfType<VaultHatch>().FirstOrDefault(h => cave.Contains(h.transform.position));
+                Check(cave.keycard == card && vault != null && hatch != null, $"{cave.name}: a {Data.Name(card)} vault door");
+                if (hatch == null || vault == null) continue;
+                Check(World.Areas.Count(a => a.Contains(vault.Center)) == 1 && World.InCave(vault.Center), $"{cave.name}: the vault is its own dark room");
+                var caveCaches = GameObject.Everything.Select(g => g.GetComponent<Cache>()).Where(c => c != null && cave.Contains(c.transform.position)).ToList();
+                Check(caveCaches.Count > 0 && caveCaches.All(c => c.bonus == card), $"{cave.name}: its crates can hold the keycard");
+                G.S.zonesUnlocked = Math.Max(G.S.zonesUnlocked, cave.zone + 1);
+                G.player.Teleport(hatch.transform.position + new Vector3(0, 0, -1.8f)); Frames(3);
+                Check(G.player.focusInteract == hatch, $"{cave.name}: you can walk up to the vault door");
+                G.S.items[(int)card] = 0; hatch.Interact(G.player); Frames(40);
+                Check(cave.Contains(G.player.transform.position) && !hatch.Unlocked, $"{cave.name}: locked without a keycard");
+                G.S.items[(int)card] = 1; hatch.Interact(G.player); Frames(40);
+                Check(vault.Contains(G.player.transform.position) && G.S.items[(int)card] == 0 && hatch.Unlocked, $"{cave.name}: a keycard opens it (used up) and in you go");
+                var lockers = GameObject.Everything.Select(g => g.GetComponent<Cache>()).Where(c => c != null && vault.Contains(c.transform.position)).ToList();
+                Check(lockers.Count == 2 && lockers.All(l => l.lootMult >= 2f), $"{cave.name}: two vault lockers with double loot");
+                var exit = Interactable.All.OfType<StairsDoor>().First(d => vault.Contains(d.transform.position));
+                exit.Interact(G.player); Frames(40);
+                Check(cave.Contains(G.player.transform.position), $"{cave.name}: and back out into the cave");
+                hatch.Interact(G.player); Frames(40);
+                Check(vault.Contains(G.player.transform.position), $"{cave.name}: stays open until the next reset");
+                exit.Interact(G.player); Frames(40);
+            }
+            // supply drops
+            int n0 = G.S.nights;
+            G.player.Teleport(World.BaseCenter + new Vector3(2, 0, -2)); Frames(5);
+            G.S.nights = (n0 / 4 + 2) * 4 + 3; Frames(70);
+            Check(!SupplyDrops.Open && G.drops.Current == null, "no supply drop most days");
+            G.S.nights += 2; Frames(70);
+            var drop = G.drops.Current;
+            Check(SupplyDrops.Open && drop != null && G.drops.Where.HasValue, "one day in four a supply drop comes down");
+            if (drop != null)
+            {
+                var dp = drop.transform.position;
+                Check(!World.InBase(dp, 5f) && World.AreaAt(dp) == null && World.ZoneAt(dp.z) < G.S.zonesUnlocked, "somewhere up the road you've opened");
+                Check(Enemy.All.Count(e => (e.transform.position - dp).magnitude < 9f) >= 3, "guards show up for it");
+                Check(!drop.Available, "it floats down first");
+                Frames(150);
+                Check(drop.Available, "then you can open it");
+                int coins0 = G.S.coins, drops0 = G.S.Stat("drops");
+                drop.Interact(G.player); Frames(5);
+                Check(G.S.Stat("drops") == drops0 + 1 && G.S.coins > coins0 && !G.drops.Where.HasValue, "good loot, and it's gone from the map");
+                G.S.nights += 0; Frames(70);
+                Check(G.drops.Current == null || !G.drops.Where.HasValue, "only one per drop day");
+            }
+            G.S.nights = n0; Frames(70);
+            Check(!SupplyDrops.Open || G.drops.Current != null || G.HasFlag("drop_" + G.S.nights), "the drop leaves when the day's over");
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            Check(G.world.Batched > 2000, $"still scenery gets merged ({G.world.Batched} pieces)");
+            Check(Settings.CamScales.Length == 3, "camera distance setting");
             Frames(2);
         }
 

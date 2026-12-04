@@ -116,6 +116,7 @@ public partial class World
             }
         }
 
+        CaveVaults(); // v0.20 (no rng: nothing else moves)
         EdgeWalls();
         EdgeScenery();
         rng = new System.Random(888);
