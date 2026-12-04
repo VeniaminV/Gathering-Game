@@ -2,7 +2,11 @@ using System.Collections.Generic;
 using UnityEngine;
 #if ENABLE_INPUT_SYSTEM && HAS_INPUT_SYSTEM
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 #endif
+
+// controller buttons, named after an Xbox pad (A = bottom face button on any pad)
+public enum PadBtn { A, B, X, Y, LB, RB, LT, RT, Start, Back, Up, Down, Left, Right, LS }
 
 public struct TouchPt
 {
@@ -25,7 +29,7 @@ public static class GameInput
     {
         get
         {
-            Vector2 v = touchMove;
+            Vector2 v = touchMove + Dead(PadLeft);
             if (Held(KeyCode.W) || Held(KeyCode.UpArrow)) v.y += 1;
             if (Held(KeyCode.S) || Held(KeyCode.DownArrow)) v.y -= 1;
             if (Held(KeyCode.D) || Held(KeyCode.RightArrow)) v.x += 1;
@@ -34,14 +38,88 @@ public static class GameInput
         }
     }
 
-    public static bool AttackHeld => touchAttack || (!UsingTouch && MouseHeld);
-    public static bool GatherHeld => touchGather || Held(KeyCode.Space);
-    public static bool InteractDown => touchInteract || Down(KeyCode.E);
-    public static bool WeaponNextDown => touchWeapon || Down(KeyCode.Q) || (!UsingTouch && Scroll != 0);
-    public static bool HealDown => touchHeal || Down(KeyCode.F);
+    public static bool AttackHeld => touchAttack || (!UsingTouch && MouseHeld) || PadHeld(PadBtn.RT);
+    public static bool GatherHeld => touchGather || Held(KeyCode.Space) || PadHeld(PadBtn.X);
+    public static bool InteractDown => touchInteract || Down(KeyCode.E) || PadDown(PadBtn.A);
+    public static bool WeaponNextDown => touchWeapon || Down(KeyCode.Q) || (!UsingTouch && Scroll != 0) || PadDown(PadBtn.Y);
+    public static bool AmmoDown => Down(KeyCode.X) || PadDown(PadBtn.LB);
+    public static bool HealDown => touchHeal || Down(KeyCode.F) || PadDown(PadBtn.B);
     public static bool touchSprint;
-    public static bool SprintHeld => touchSprint || Held(KeyCode.LeftShift) || Held(KeyCode.RightShift);
-    public static bool SkipDown => Down(KeyCode.Space) || Down(KeyCode.Return) || MouseDown || AnyTouchBegan;
+    public static bool SprintHeld => touchSprint || Held(KeyCode.LeftShift) || Held(KeyCode.RightShift) || PadHeld(PadBtn.RB) || PadHeld(PadBtn.LS);
+    public static bool SkipDown => Down(KeyCode.Space) || Down(KeyCode.Return) || MouseDown || AnyTouchBegan || PadDown(PadBtn.A);
+
+    // controller (v0.19) ----------------------------------------------------------------
+    // PadActive = you've been using a controller lately (and not the mouse): aim follows the right stick, menus get a highlight
+    static float padUsed = -99f;
+    static int consumed = -1;
+    public static void ConsumePad() => consumed = Time.frameCount; // a menu used this press: nothing else reacts to it this frame
+    static Vector2 lastMouse;
+    static int polled = -1;
+    public static bool PadActive { get { Poll(); return Time.unscaledTime - padUsed < 30f; } }
+    public static Vector2 PadAim => Dead(PadRight);
+    static Vector2 Dead(Vector2 v) => v.magnitude < 0.2f ? Vector2.zero : v;
+    static void Poll()
+    {
+        if (polled == Time.frameCount) return;
+        polled = Time.frameCount;
+        bool any = PadLeft.magnitude > 0.3f || PadRight.magnitude > 0.3f;
+        for (int b = 0; b <= (int)PadBtn.LS && !any; b++) any = PadHeld((PadBtn)b);
+        if (any) padUsed = Time.unscaledTime;
+        var m = MousePos;
+        if ((m - lastMouse).sqrMagnitude > 64f || MouseDown) { if (lastMouse != Vector2.zero) padUsed = -99f; lastMouse = m; }
+    }
+#if ENABLE_INPUT_SYSTEM && HAS_INPUT_SYSTEM
+    static ButtonControl Ctl(PadBtn b)
+    {
+        var p = Gamepad.current;
+        if (p == null) return null;
+        switch (b)
+        {
+            case PadBtn.A: return p.buttonSouth;
+            case PadBtn.B: return p.buttonEast;
+            case PadBtn.X: return p.buttonWest;
+            case PadBtn.Y: return p.buttonNorth;
+            case PadBtn.LB: return p.leftShoulder;
+            case PadBtn.RB: return p.rightShoulder;
+            case PadBtn.LT: return p.leftTrigger;
+            case PadBtn.RT: return p.rightTrigger;
+            case PadBtn.Start: return p.startButton;
+            case PadBtn.Back: return p.selectButton;
+            case PadBtn.Up: return p.dpad?.up;
+            case PadBtn.Down: return p.dpad?.down;
+            case PadBtn.Left: return p.dpad?.left;
+            case PadBtn.Right: return p.dpad?.right;
+            case PadBtn.LS: return p.leftStickButton;
+        }
+        return null;
+    }
+    public static bool PadHeld(PadBtn b) { var c = Ctl(b); return c != null && c.isPressed; }
+    public static bool PadDown(PadBtn b) { var c = Ctl(b); return c != null && c.wasPressedThisFrame && consumed != Time.frameCount; }
+    public static Vector2 PadLeft => Gamepad.current?.leftStick != null ? Gamepad.current.leftStick.ReadValue() : Vector2.zero;
+    public static Vector2 PadRight => Gamepad.current?.rightStick != null ? Gamepad.current.rightStick.ReadValue() : Vector2.zero;
+#else
+    // old Input Manager: buttons only (the sticks need axes set up in the Input Manager, so they're left out)
+    static KeyCode Joy(PadBtn b)
+    {
+        switch (b)
+        {
+            case PadBtn.A: return KeyCode.JoystickButton0;
+            case PadBtn.B: return KeyCode.JoystickButton1;
+            case PadBtn.X: return KeyCode.JoystickButton2;
+            case PadBtn.Y: return KeyCode.JoystickButton3;
+            case PadBtn.LB: return KeyCode.JoystickButton4;
+            case PadBtn.RB: return KeyCode.JoystickButton5;
+            case PadBtn.Back: return KeyCode.JoystickButton6;
+            case PadBtn.Start: return KeyCode.JoystickButton7;
+            case PadBtn.LS: return KeyCode.JoystickButton8;
+        }
+        return KeyCode.None;
+    }
+    public static bool PadHeld(PadBtn b) { var k = Joy(b); return k != KeyCode.None && Input.GetKey(k); }
+    public static bool PadDown(PadBtn b) { var k = Joy(b); return k != KeyCode.None && Input.GetKeyDown(k) && consumed != Time.frameCount; }
+    public static Vector2 PadLeft => Vector2.zero;
+    public static Vector2 PadRight => Vector2.zero;
+#endif
 
 #if ENABLE_INPUT_SYSTEM && HAS_INPUT_SYSTEM
     static Key Map(KeyCode k)

@@ -488,7 +488,7 @@ public class Enemy : MonoBehaviour
             case EnemyKind.AlphaWolf:
                 if (specialCount % 2 == 1 && CountAdds() < 3)
                 {
-                    Sfx.Play(Sfx.Hurt, 0.6f);
+                    Sfx.Play(Sfx.Howl, 0.7f);
                     G.Toast("The Alpha howls for its pack!");
                     for (int i = 0; i < 2; i++)
                     {
@@ -782,6 +782,7 @@ public class Enemy : MonoBehaviour
         {
             if (!string.IsNullOrEmpty(bossFlag)) G.SetFlag(bossFlag);
             G.SetFlag("boss_" + kind);
+            if (kind == EnemyKind.Heart && G.S.difficulty == 2) G.SetFlag("hard_heart");
             G.S.coins += 15 + 5 * G.S.ngLoop;
             G.AddStored(Res.Crystal, kind == EnemyKind.AlphaWolf ? 2 : 5);
             if (kind == EnemyKind.AlphaWolf) G.GivePart(Item.Sinew, 1f, transform.position);

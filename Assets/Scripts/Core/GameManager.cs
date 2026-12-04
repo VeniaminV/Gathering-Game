@@ -6,7 +6,7 @@ using UnityEngine;
 public class GameManager : MonoBehaviour
 {
     public static GameManager I;
-    public const string Version = "0.18 (Dec 3 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
+    public const string Version = "0.19 (Dec 3 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
 
     public SaveData S;
     public Player player;
@@ -35,6 +35,7 @@ public class GameManager : MonoBehaviour
     public Collections collections;
     public Arena arena;
     public Dog dog;
+    public Tutorial tutorial;
     public readonly List<Survivor> survivors = new List<Survivor>();
 
     float saveTimer;
@@ -86,6 +87,8 @@ public class GameManager : MonoBehaviour
         cloud = gameObject.AddComponent<CloudSync>();
         collections = gameObject.AddComponent<Collections>();
         arena = gameObject.AddComponent<Arena>();
+        tutorial = gameObject.AddComponent<Tutorial>();
+        gameObject.AddComponent<Ambience>();
         dog = new GameObject(Dog.Name).AddComponent<Dog>();
         dog.transform.SetParent(world.Root);
         dog.Place();
@@ -203,6 +206,20 @@ public class GameManager : MonoBehaviour
     {
         resetting = true;
         SaveSystem.Delete();
+        Destroy(world.Root.gameObject);
+        Destroy(player.gameObject);
+        new GameObject("Rebooter").AddComponent<GameRebooter>();
+        Destroy(gameObject);
+    }
+
+    // switch to another save slot: save this one, then restart with that one (an empty slot starts a new game)
+    public void SwitchSlot(int slot)
+    {
+        if (slot == SaveSystem.Slot) return;
+        if (InArena) arena.Leave();
+        Save();
+        SaveSystem.Slot = slot;
+        resetting = true;
         Destroy(world.Root.gameObject);
         Destroy(player.gameObject);
         new GameObject("Rebooter").AddComponent<GameRebooter>();

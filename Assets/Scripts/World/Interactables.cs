@@ -357,6 +357,7 @@ public class ElectricFence : MonoBehaviour
             if (d.magnitude > 1.6f + e.radius) continue;
             e.Damage(6f * g.DefenseMult, false, true);
             Fx.Burst(e.transform.position + Vector3.up, new Color(0.6f, 0.85f, 1f), 6, 3f);
+            Sfx.Play(Sfx.Zap, 0.35f);
         }
     }
 }
@@ -380,6 +381,7 @@ public class FishingSpot : Interactable
         standAt = p.transform.position;
         bobber = Art.P(PrimitiveType.Sphere, transform, Vector3.up * 0.15f, Vector3.one * 0.16f, Art.Hex("#E8432F")).transform;
         Sfx.Play(Sfx.Swing, 0.4f);
+        Sfx.Play(Sfx.Splash, 0.3f);
     }
 
     void Update()
@@ -394,6 +396,7 @@ public class FishingSpot : Interactable
         Stop();
         cooldown = 8f;
         float r = UnityEngine.Random.value;
+        Sfx.Play(Sfx.Splash, 0.6f);
         if (r < 0.1f) { G.AddCarried(Res.Scrap, 2, false); G.Toast("Caught... an old boot full of scrap. +2 Scrap"); }
         else if (r < 0.3f) { G.S.items[(int)Item.BigFish]++; G.Toast("A Big Fish!"); }
         else { int n = G.HasPerk("marisol") ? 2 : 1; G.S.items[(int)Item.Fish] += n; G.Toast(n > 1 ? "Caught a Fish - and Marisol's trick hooks a second one!" : "Caught a Fish!"); }

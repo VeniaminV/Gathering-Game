@@ -91,7 +91,29 @@ public class SaveData
 
 public static class SaveSystem
 {
-    static string FilePath => Path.Combine(Application.persistentDataPath, "survivalcraft_save.json");
+    // save slots (v0.19): slot 1 keeps the old file name so existing saves just show up there
+    public const int Slots = 3;
+    public static int Slot
+    {
+        get => Mathf.Clamp(PlayerPrefs.GetInt("sc_slot", 0), 0, Slots - 1);
+        set { PlayerPrefs.SetInt("sc_slot", Mathf.Clamp(value, 0, Slots - 1)); PlayerPrefs.Save(); }
+    }
+    static string PathFor(int slot) => Path.Combine(Application.persistentDataPath, slot == 0 ? "survivalcraft_save.json" : $"survivalcraft_save_{slot + 1}.json");
+    static string FilePath => PathFor(Slot);
+
+    // a quick look at another slot (for the slot list); null = empty
+    public static SaveData Peek(int slot)
+    {
+        try
+        {
+            var p = PathFor(slot);
+            if (!File.Exists(p)) return null;
+            var d = JsonUtility.FromJson<SaveData>(File.ReadAllText(p));
+            if (d != null) Fix(d);
+            return d;
+        }
+        catch { return null; }
+    }
 
     public static SaveData Load()
     {

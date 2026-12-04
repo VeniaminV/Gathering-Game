@@ -5,11 +5,11 @@ using UnityEngine;
 // four moods: calm day, quiet night, danger (raids/bosses), eerie (crater/hollow). crossfades between them.
 public class Music : MonoBehaviour
 {
-    public enum Mood { Day, Night, Danger, Eerie }
+    public enum Mood { Day, Night, Danger, Eerie, Coast, Cave } // Coast + Cave added in v0.19
     const int Rate = 22050;
 
     AudioSource a, b;
-    AudioClip[] clips = new AudioClip[4];
+    AudioClip[] clips = new AudioClip[6];
     Mood current = (Mood)(-1);
     bool aActive = true;
     float fade = 1f;
@@ -31,11 +31,19 @@ public class Music : MonoBehaviour
         yield return Compose(Mood.Night);
         yield return Compose(Mood.Danger);
         yield return Compose(Mood.Eerie);
+        yield return Compose(Mood.Coast);
+        yield return Compose(Mood.Cave);
     }
 
     Mood Wanted()
     {
         if (G.InArena) return Mood.Danger; // the Crystal Storm
+        var here = World.AreaAt(G.player.transform.position);
+        if ((Enemy.ActiveBoss == null || Vector3.Distance(Enemy.ActiveBoss.transform.position, G.player.transform.position) > 40f) && (G.raids == null || !G.raids.Active))
+        {
+            if (here != null && here.id == "coast" && !G.dayNight.IsNight) return Mood.Coast;
+            if (World.InCave(G.player.transform.position)) return Mood.Cave;
+        }
         if ((Enemy.ActiveBoss != null && Vector3.Distance(Enemy.ActiveBoss.transform.position, G.player.transform.position) < 40f) || (G.raids != null && G.raids.Active)) return Mood.Danger;
         int z = G.zones.Current;
         if (z == 4 || (z == 2 && Vector3.Distance(G.player.transform.position, World.CraterCenter) < 25f)) return Mood.Eerie;
@@ -73,6 +81,8 @@ public class Music : MonoBehaviour
             case Mood.Night: bpm = 64; bars = 8; root = 57; chords = new[] { new[] { 0, 3, 7 }, new[] { -4, 0, 3 }, new[] { -9, -5, -2 }, new[] { -2, 2, 5 } }; break; // Am F C G
             case Mood.Danger: bpm = 124; bars = 8; root = 50; chords = new[] { new[] { 0, 3, 7 }, new[] { 0, 3, 7 }, new[] { -2, 1, 5 }, new[] { -4, 0, 3 } }; break; // Dm Dm C Bb
             case Mood.Eerie: bpm = 56; bars = 6; root = 52; chords = new[] { new[] { 0, 1, 7 }, new[] { -1, 3, 6 }, new[] { 0, 1, 7 } }; break;
+            case Mood.Coast: bpm = 96; bars = 8; root = 62; chords = new[] { new[] { 0, 4, 7 }, new[] { 5, 9, 12 }, new[] { 7, 11, 14 }, new[] { 0, 4, 7 } }; break; // D G A D
+            case Mood.Cave: bpm = 48; bars = 6; root = 45; chords = new[] { new[] { 0, 7, 12 }, new[] { 0, 5, 12 }, new[] { -2, 5, 10 } }; break;
             default: bpm = 88; bars = 8; root = 60; chords = new[] { new[] { 0, 4, 7 }, new[] { 7, 11, 14 }, new[] { 9, 12, 16 }, new[] { 5, 9, 12 } }; break; // C G Am F
         }
         float beat = 60f / bpm, bar = beat * 4;
@@ -118,6 +128,22 @@ public class Music : MonoBehaviour
                 Noise(buf, t0 + beat, 0.12f, 0.09f, rng);
                 Noise(buf, t0 + beat * 3, 0.12f, 0.09f, rng);
                 for (int k = 0; k < 8; k++) Note(buf, t0 + k * beat / 2, beat * 0.4f, Freq(root + 12 + ch[k % 3]), 0.05f, 0.003f, 0.15f, 5, 0);
+            }
+            else if (m == Mood.Coast)
+            {
+                // a lilting fiddle line, three notes to a beat-and-a-half, like a sea shanty
+                for (int k = 0; k < 6; k++)
+                {
+                    if (rng.NextDouble() < 0.15) continue;
+                    int deg = penta[(k * 2 + bi * 3 + rng.Next(2)) % penta.Length];
+                    Note(buf, t0 + k * bar / 6f, bar / 5f, Freq(root + 12 + deg), 0.06f, 0.02f, 0.3f, 1, 0.5f);
+                }
+                Noise(buf, t0, 0.4f, 0.02f, rng); // a wave-ish wash on the downbeat
+            }
+            else if (m == Mood.Cave)
+            {
+                // drips: high single plinks, far apart
+                for (int k = 0; k < 3; k++) if (rng.NextDouble() < 0.6) Note(buf, t0 + (float)rng.NextDouble() * bar, 0.05f, Freq(root + 36 + rng.Next(7)), 0.035f, 0.002f, 0.4f, 4, 0);
             }
             else
             {

@@ -5,7 +5,7 @@ using UnityEngine;
 // swap any of these for real clips later (just assign an AudioClip).
 public static class Sfx
 {
-    public static AudioClip Chop, Mine, Pick, Swing, Hit, Hurt, Shoot, Craft, Build, Coin, Click, Quest, Heal, Rummage, Creak, Bark, Thunder, Dig, Horn;
+    public static AudioClip Chop, Mine, Pick, Swing, Hit, Hurt, Shoot, Craft, Build, Coin, Click, Quest, Heal, Rummage, Creak, Bark, Thunder, Dig, Horn, Step, Splash, Howl, Zap, Crunch, Whoosh, Bird, Cricket, Wave, Wind;
     static AudioSource src;
     const int Rate = 44100;
 
@@ -54,6 +54,25 @@ public static class Sfx
         float rumble = 0;
         Thunder = Make("thunder", 1.4f, (t, d) => { rumble = rumble * 0.985f + noise() * 0.015f; return (rumble * 9f + noise() * 0.5f * Mathf.Exp(-t * 14f)) * Mathf.Exp(-t * 2.2f); });
         Dig = Make("dig", 0.3f, (t, d) => noise() * 0.5f * Mathf.Exp(-t * 12f) * (0.6f + 0.4f * Mathf.Sin(t * 2 * Mathf.PI * 30f)));
+        // v0.19: more variety - footsteps, water, a wolf howl, the electric fence, eating, menus
+        Step = Make("step", 0.07f, (t, d) => noise() * 0.35f * Mathf.Exp(-t * 60f) + Mathf.Sin(t * 2 * Mathf.PI * 90f) * 0.2f * Mathf.Exp(-t * 50f));
+        Splash = Make("splash", 0.5f, (t, d) => noise() * 0.5f * Mathf.Exp(-t * 7f) * (0.5f + 0.5f * Mathf.Sin(t * 2 * Mathf.PI * 7f)));
+        Howl = Make("howl", 1.3f, (t, d) => { float f = 420f + 260f * Mathf.Sin(Mathf.Min(1f, t / 0.5f) * Mathf.PI * 0.5f) - Mathf.Max(0, t - 0.8f) * 300f; return (Mathf.Sin(t * 2 * Mathf.PI * f) * 0.35f + Mathf.Sin(t * 4 * Mathf.PI * f) * 0.08f) * Mathf.Min(1f, t * 6f) * Mathf.Clamp01((d - t) * 2.5f); });
+        Zap = Make("zap", 0.25f, (t, d) => Square(t, 60f + noise() * 40f) * 0.25f * Mathf.Exp(-t * 12f) + noise() * 0.3f * Mathf.Exp(-t * 20f));
+        Crunch = Make("crunch", 0.18f, (t, d) => noise() * 0.5f * (Mathf.Sin(t * 2 * Mathf.PI * 22f) > 0 ? 1f : 0.3f) * Mathf.Exp(-t * 14f));
+        Whoosh = Make("whoosh", 0.16f, (t, d) => noise() * 0.25f * Mathf.Sin(t / d * Mathf.PI));
+        // ambience (see Ambience.cs)
+        Bird = Make("bird", 0.5f, (t, d) =>
+        {
+            float lt = t % 0.16f, k = Mathf.Floor(t / 0.16f);
+            if (k > 2) return 0f;
+            return Mathf.Sin(lt * 2 * Mathf.PI * (2600f + 1800f * lt / 0.16f + k * 300f)) * 0.25f * Mathf.Sin(Mathf.Clamp01(lt / 0.12f) * Mathf.PI);
+        });
+        Cricket = Make("cricket", 0.6f, (t, d) => Mathf.Sin(t * 2 * Mathf.PI * 4400f) * 0.12f * (Mathf.Repeat(t * 30f, 1f) < 0.45f ? 1f : 0f) * (t % 0.2f < 0.12f ? 1f : 0f));
+        float wv = 0;
+        Wave = Make("wave", 2.4f, (t, d) => { wv = wv * 0.9f + noise() * 0.1f; return wv * 1.6f * Mathf.Sin(t / d * Mathf.PI) * (0.6f + 0.4f * Mathf.Sin(t * 3f)); });
+        float wn = 0;
+        Wind = Make("wind", 3f, (t, d) => { wn = wn * 0.97f + noise() * 0.03f; return wn * 3.5f * Mathf.Sin(t / d * Mathf.PI); });
         Horn = Make("horn", 0.9f, (t, d) => (Mathf.Sin(t * 2 * Mathf.PI * 147f) * 0.5f + Mathf.Sin(t * 2 * Mathf.PI * 220f) * 0.3f + Square(t, 147f) * 0.08f) * Mathf.Min(1f, t * 8f) * Mathf.Clamp01((d - t) * 3f));
     }
 

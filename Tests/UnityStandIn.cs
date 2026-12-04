@@ -289,9 +289,10 @@ namespace UnityEngine
     public static class QualitySettings { public static float shadowDistance; public static int antiAliasing; public static void SetQualityLevel(int i, bool b) { } }
     public static class PlayerPrefs
     {
-        public static int GetInt(string k, int d) => d; public static void SetInt(string k, int v) { }
-        public static float GetFloat(string k, float d) => d; public static void SetFloat(string k, float v) { } public static void Save() { }
-        public static string GetString(string k, string d) => d; public static void SetString(string k, string v) { }
+        static readonly System.Collections.Generic.Dictionary<string, object> store = new System.Collections.Generic.Dictionary<string, object>();
+        public static int GetInt(string k, int d) => store.TryGetValue(k, out var v) && v is int i ? i : d; public static void SetInt(string k, int v) { store[k] = v; }
+        public static float GetFloat(string k, float d) => store.TryGetValue(k, out var v) && v is float f ? f : d; public static void SetFloat(string k, float v) { store[k] = v; } public static void Save() { }
+        public static string GetString(string k, string d) => store.TryGetValue(k, out var v) && v is string s2 ? s2 : d; public static void SetString(string k, string v) { store[k] = v; }
     }
     public class AudioClip : Object { public static AudioClip Create(string n, int len, int ch, int freq, bool stream) => new AudioClip(); public bool SetData(float[] d, int off) => true; }
     public class AudioSource : Behaviour
@@ -361,6 +362,9 @@ namespace UnityEngine
         public static Vector2 operator +(Vector2 a, Vector2 b) => new Vector2(a.x + b.x, a.y + b.y); public static Vector2 operator -(Vector2 a, Vector2 b) => new Vector2(a.x - b.x, a.y - b.y);
         public static Vector2 operator *(Vector2 a, float b) => new Vector2(a.x * b, a.y * b); public static Vector2 operator /(Vector2 a, float b) => new Vector2(a.x / b, a.y / b);
         public static implicit operator Vector2(Vector3 v) => new Vector2(v.x, v.y); public static implicit operator Vector3(Vector2 v) => new Vector3(v.x, v.y, 0);
+        public static bool operator ==(Vector2 a, Vector2 b) => (a - b).sqrMagnitude < 1e-10f; public static bool operator !=(Vector2 a, Vector2 b) => !(a == b);
+        public override bool Equals(object o) => o is Vector2 v && v == this; public override int GetHashCode() => x.GetHashCode() ^ y.GetHashCode();
+        public static float Dot(Vector2 a, Vector2 b) => a.x * b.x + a.y * b.y;
     }
     public struct Vector3
     {
@@ -559,7 +563,7 @@ namespace UnityEngine
             return true;
         }
     }
-    public enum KeyCode { None, Alpha0, Alpha7, Alpha8, Alpha9, LeftShift, RightShift, F9, J, T, Alpha6, C, R, H, Backspace, Tab, Return, Escape, Space, Alpha1, Alpha2, Alpha3, Alpha4, Alpha5, A, B, D, E, F, G, I, M, Q, S, W, UpArrow, DownArrow, RightArrow, LeftArrow, F1, X }
+    public enum KeyCode { None, Alpha0, Alpha7, Alpha8, Alpha9, LeftShift, RightShift, F9, J, T, Alpha6, C, R, H, Backspace, Tab, Return, Escape, Space, Alpha1, Alpha2, Alpha3, Alpha4, Alpha5, A, B, D, E, F, G, I, M, Q, S, W, UpArrow, DownArrow, RightArrow, LeftArrow, F1, X, JoystickButton0, JoystickButton1, JoystickButton2, JoystickButton3, JoystickButton4, JoystickButton5, JoystickButton6, JoystickButton7, JoystickButton8, JoystickButton9, K, L, P, Alpha }
     public enum TouchPhase { Began, Moved, Stationary, Ended, Canceled }
     public struct Touch { public int fingerId; public Vector2 position; public TouchPhase phase; }
     public static class Cursor { public static bool visible = true; }
@@ -575,7 +579,8 @@ namespace UnityEngine
     public class DefaultExecutionOrder : Attribute { public DefaultExecutionOrder(int o) { } }
     public class TextAreaAttribute : Attribute { }
     public static class Resources { public static T Load<T>(string p) where T : Object => default; }
-    public class GUIUtility { public static string systemCopyBuffer; public static void RotateAroundPivot(float angle, Vector2 pivot) { } }
+    public class GUIUtility { public static string systemCopyBuffer; public static void RotateAroundPivot(float angle, Vector2 pivot) { } public static void ExitGUI() { throw new ExitGUIException(); } public static Vector2 GUIToScreenPoint(Vector2 p) => p; }
+    public class ExitGUIException : Exception { }
 
     // IMGUI
     public enum EventType { Repaint, Layout, MouseDown, MouseDrag, MouseUp }
@@ -665,4 +670,14 @@ namespace UnityEngine.InputSystem
     public class IntegerControl { public int ReadValue() => 0; }
     public class TouchControl { public TouchPhaseControl phase; public IntegerControl touchId; public Vector2Control position; }
     public class Touchscreen { public static Touchscreen current; public IReadOnlyList<TouchControl> touches; }
+    public class DpadControl { public ButtonControl up, down, left, right; }
+    public class StickControl : Vector2Control { }
+    public class Gamepad
+    {
+        public static Gamepad current;
+        public ButtonControl buttonSouth, buttonEast, buttonWest, buttonNorth, leftShoulder, rightShoulder, leftTrigger, rightTrigger, startButton, selectButton, leftStickButton, rightStickButton;
+        public DpadControl dpad; public StickControl leftStick, rightStick;
+    }
 }
+
+namespace UnityEngine.InputSystem.Controls { internal class _ControlsNamespace { } }

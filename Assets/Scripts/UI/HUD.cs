@@ -73,7 +73,12 @@ public partial class HUD : MonoBehaviour
 
     public void Hurt() { hurt = 1f; }
 
-    public void Open(Win w) { win = w; scroll = Vector2.zero; confirmNew = false; tab = 0; talkReply = null; openedAt = Time.unscaledTime; Sfx.Play(Sfx.Click); }
+    public void Open(Win w)
+    {
+        win = w; scroll = Vector2.zero; confirmNew = false; tab = 0; talkReply = null; openedAt = Time.unscaledTime; Sfx.Play(Sfx.Whoosh, 0.35f);
+        if (w == Win.Map) G.SetFlag("tut_map_open");
+        if (w == Win.Journal) G.SetFlag("tut_journal_open");
+    }
     public void OpenCraft(StationType st, string t) { craftStation = st; craftTitle = t; Open(Win.Craft); }
     public void OpenSurvivor(Survivor sv) { survivor = sv; Open(Win.Survivor); }
     public void OpenNote(string t, string b) { noteTitle = t; noteBody = b; Open(Win.Note); }
@@ -101,6 +106,7 @@ public partial class HUD : MonoBehaviour
         }
         if (G.cutscene.Playing || G.ads.Showing) return;
         if (BuildMode && UpdateBuild()) return;
+        PadUpdate();
         if (GameInput.Down(KeyCode.F9) && (win == Win.None || win == Win.Pause)) { Open(Win.Dev); return; }
         if (win == Win.Dev) DevKeys();
         if (GameInput.Down(KeyCode.Escape)) { if (win != Win.None && win != Win.Offline) Close(); else if (win == Win.None) Open(Win.Pause); }
@@ -224,19 +230,21 @@ public partial class HUD : MonoBehaviour
     bool Button(Rect r, string label, Color c, bool enabled = true, GUIStyle st = null)
     {
         Reg(r);
+        bool pad = PadButton(r);
         bool hover = enabled && r.Contains(Event.current.mousePosition);
         Color fill = !enabled ? new Color(0.35f, 0.32f, 0.3f, 0.9f) : hover ? Color.Lerp(c, Color.white, 0.15f) : c;
         RR(new Rect(r.x, r.y + 3, r.width, r.height), new Color(c.r * 0.55f, c.g * 0.55f, c.b * 0.55f, (enabled ? 1f : 0.5f) * c.a), 10);
         RR(r, fill, 10);
         RR(new Rect(r.x + 4, r.y + 3, r.width - 8, r.height * 0.35f), new Color(1, 1, 1, enabled ? 0.15f : 0.05f), 8);
         Txt(r, label, st ?? centerS, enabled ? Color.white : new Color(1, 1, 1, 0.45f), enabled);
-        if (GUI.Button(r, GUIContent.none, GUIStyle.none) && enabled) { Sfx.Play(Sfx.Click); return true; }
+        if ((GUI.Button(r, GUIContent.none, GUIStyle.none) || pad) && enabled) { Sfx.Play(Sfx.Click); return true; }
         return false;
     }
 
     bool Hit(Rect r)
     {
         Reg(r);
+        if (PadButton(r)) { Sfx.Play(Sfx.Click); return true; }
         if (r.Contains(Event.current.mousePosition)) RR(r, new Color(1, 1, 1, 0.06f), 12);
         if (GUI.Button(r, GUIContent.none, GUIStyle.none)) { Sfx.Play(Sfx.Click); return true; }
         return false;
@@ -314,6 +322,7 @@ public partial class HUD : MonoBehaviour
         VW = Screen.width / s;
         VH = Screen.height / s;
         GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(s, s, 1));
+        PadBeginGui();
 
         if (G.cutscene.Playing) { DrawCutscene(); return; }
 
@@ -321,6 +330,7 @@ public partial class HUD : MonoBehaviour
         DrawWorldMarkers();
         DrawHUD();
         if (G.InArena) DrawArenaHud(); else DrawQuestMarker();
+        DrawTip();
         DrawBossBar();
         DrawToasts();
         DrawAchievement();
@@ -335,6 +345,7 @@ public partial class HUD : MonoBehaviour
         if (G.ads.Showing) DrawAd();
         DrawCrosshair();
         if (fadeA > 0) RR(new Rect(0, 0, VW, VH), new Color(0, 0, 0, fadeA), 0);
+        PadEndGui();
     }
 
     // mouse crosshair while playing (the normal arrow comes back in menus)
@@ -982,6 +993,7 @@ public partial class HUD : MonoBehaviour
         float pop = Mathf.Clamp01((Time.unscaledTime - openedAt) * 7f);
         var r = Center(w, h);
         r.y += (1f - pop) * 18f;
+        PadWindowStart(r);
         Reg(new Rect(0, 0, VW, VH));
         RR(new Rect(0, 0, VW, VH), new Color(0.05f, 0.03f, 0.02f, 0.5f * pop), 0);
         Card(r, 20);
@@ -1909,6 +1921,16 @@ public partial class HUD : MonoBehaviour
             Settings.SaveAndApply();
         }
         if (!Application.isMobilePlatform) GameInput.simulateTouch = tc == 1;
+
+        Header("Game");
+        int df = Choice("Difficulty", G.S.difficulty, GameManager.DifficultyNames);
+        if (df != G.S.difficulty) { G.S.difficulty = df; Toast($"Difficulty: {GameManager.DifficultyNames[df]} (new enemies from now on)"); }
+        Line1(G.S.difficulty == 0 ? "Cozy: enemies are weaker and hit softer, and getting knocked out costs you nothing." : G.S.difficulty == 2 ? "Hard: enemies have 35% more health and hit 30% harder." : "Normal: the game as it's meant to be played.", tiny);
+        int tips = Choice("Tips", Tutorial.Enabled ? 1 : 0, new[] { "Off", "On" });
+        if ((tips == 1) != Tutorial.Enabled) Tutorial.Enabled = tips == 1;
+        if (LBtn("Show all the tips again", Dim, true, 0, 32)) { G.tutorial.Replay(); Toast("Tips will show again as they come up"); }
+        ControlsHelp();
+        SaveSlots();
 
         Header("Move your save between devices");
         Line1("Copy a save code here, then load it on your other device (phone <-> PC).", small, Muted);

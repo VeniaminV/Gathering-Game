@@ -70,15 +70,15 @@ public partial class HUD
         else UpdatePick(point);
 
         bool overUI = !GameInput.UsingTouch && PointerOverUI(GameInput.MousePos);
-        if (GameInput.Down(KeyCode.Escape)) { StopBuilding(); return true; }
+        if (GameInput.Down(KeyCode.Escape) || GameInput.PadDown(PadBtn.B)) { StopBuilding(); GameInput.ConsumePad(); return true; }
         if (buildMode == 1)
         {
-            if (GameInput.Down(KeyCode.R)) RotateGhost();
-            if (GameInput.Down(KeyCode.Return) || (GameInput.MouseDown && !overUI && !GameInput.UsingTouch)) PlaceNow();
+            if (GameInput.Down(KeyCode.R) || GameInput.PadDown(PadBtn.Y)) RotateGhost();
+            if (GameInput.Down(KeyCode.Return) || GameInput.PadDown(PadBtn.A) || (GameInput.MouseDown && !overUI && !GameInput.UsingTouch && !GameInput.PadActive)) { PlaceNow(); GameInput.ConsumePad(); }
         }
         else
         {
-            if (GameInput.Down(KeyCode.Return)) DemolishNow();
+            if (GameInput.Down(KeyCode.Return) || GameInput.PadDown(PadBtn.A)) { DemolishNow(); GameInput.ConsumePad(); }
             if (GameInput.MouseDown && !overUI && !GameInput.UsingTouch) DemolishPickAt(point);
         }
         return GameInput.Down(KeyCode.Escape);
@@ -88,7 +88,7 @@ public partial class HUD
     Vector3 PointerGround()
     {
         var p = G.player;
-        if (GameInput.UsingTouch) return p.transform.position + p.aimDir * 2.5f;
+        if (GameInput.UsingTouch || GameInput.PadActive) return p.transform.position + p.aimDir * 2.5f; // phones and controllers: right in front of you
         if (PointerOverUI(GameInput.MousePos)) return lastPointer; // don't chase the mouse onto the buttons
         Ray r = G.cam.Cam.ScreenPointToRay(GameInput.MousePos);
         if (new Plane(Vector3.up, Vector3.zero).Raycast(r, out float d)) lastPointer = r.GetPoint(d);

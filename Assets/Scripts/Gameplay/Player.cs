@@ -124,11 +124,11 @@ public class Player : MonoBehaviour
         {
             if (GameInput.InteractDown && focusInteract != null) focusInteract.Interact(this);
             if (GameInput.WeaponNextDown) CycleWeapon();
-            if (GameInput.Down(KeyCode.X)) CycleAmmo();
+            if (GameInput.AmmoDown) CycleAmmo();
             if (GameInput.HealDown) UseHeal();
             for (int i = 0; i < Data.Weapons.Length; i++) if (GameInput.Down(KeyCode.Alpha1 + i)) SelectWeapon(Data.Weapons[i]);
 
-            bool overUI = !GameInput.UsingTouch && G.hud.PointerOverUI(GameInput.MousePos);
+            bool overUI = !GameInput.UsingTouch && !GameInput.PadActive && G.hud.PointerOverUI(GameInput.MousePos);
             bool attack = GameInput.AttackHeld && !overUI;
             // clicking near a tree with no enemy around = gather, so PC players can just click stuff
             if (attack && focusNode != null && !GameInput.UsingTouch && Enemy.NearestTo(transform.position, 6f) == null) Gather(dt);
@@ -160,6 +160,13 @@ public class Player : MonoBehaviour
         if (GameInput.UsingTouch)
         {
             var a = GameInput.touchAim;
+            if (a.sqrMagnitude > 0.04f) aim = new Vector3(a.x, 0, a.y);
+            else if (move.sqrMagnitude > 0.01f) aim = move;
+        }
+        else if (GameInput.PadActive)
+        {
+            // controller: right stick aims, otherwise face where you walk
+            var a = GameInput.PadAim;
             if (a.sqrMagnitude > 0.04f) aim = new Vector3(a.x, 0, a.y);
             else if (move.sqrMagnitude > 0.01f) aim = move;
         }
@@ -351,7 +358,8 @@ public class Player : MonoBehaviour
             case Item.PumpkinPie: S.buffGather = Mathf.Max(S.buffGather, 240f * G.FoodBuffMult); S.buffSprint = Mathf.Max(S.buffSprint, 240f * G.FoodBuffMult); break;
             case Item.HerbalTea: regen = 25f * G.FoodBuffMult; break;
         }
-        Sfx.Play(Sfx.Heal);
+        bool med = it == Item.Bandage || it == Item.Medkit || it == Item.Tonic;
+        Sfx.Play(med ? Sfx.Heal : Sfx.Crunch, med ? 0.6f : 0.5f);
         Fx.Burst(transform.position + Vector3.up, new Color(0.5f, 1f, 0.6f), 8, 2f);
         G.hud.Popup(transform.position, "+" + Data.Heal(it) + " HP", new Color(0.4f, 1f, 0.5f));
         var buff = Data.FoodBuff(it);
@@ -383,7 +391,7 @@ public class Player : MonoBehaviour
     public Vector3 AssistedAim(WeaponInfo w, out Enemy target)
     {
         target = null;
-        float cone = w.ranged ? (GameInput.UsingTouch ? 14f : 7f) : 50f;
+        float cone = w.ranged ? (GameInput.UsingTouch || GameInput.PadActive ? 14f : 7f) : 50f;
         float reach = w.ranged ? w.range : w.range * 1.3f + 0.6f;
         float best = cone;
         foreach (var e in Enemy.All)
@@ -413,7 +421,7 @@ public class Player : MonoBehaviour
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             aimLine.GetComponent<Renderer>().sharedMaterial = lineMat;
         }
-        bool aiming = GameInput.UsingTouch ? GameInput.touchAim.sqrMagnitude > 0.04f : mouseIdle < 2f || GameInput.AttackHeld;
+        bool aiming = GameInput.UsingTouch ? GameInput.touchAim.sqrMagnitude > 0.04f : GameInput.PadActive ? GameInput.PadAim.sqrMagnitude > 0.04f || GameInput.AttackHeld : mouseIdle < 2f || GameInput.AttackHeld;
         bool show = !blocked && !dead && !gathering && Weapon != Item.None && aiming && !G.hud.BuildMode;
         aimLine.gameObject.SetActive(show);
         aimDot.gameObject.SetActive(show);
@@ -463,6 +471,7 @@ public class Player : MonoBehaviour
         deathT = 0f;
         vel = Vector3.zero;
         if (G.InArena) { deadTimer = 99f; G.arena.PlayerDown(); G.Toast("Down! The storm wins this time."); return; } // the arena sends you home itself; nothing is lost
+        if (G.S.difficulty == 0) { G.Toast("You got knocked out! (Cozy: you keep everything you were carrying.)"); return; }
         int arrows = G.S.items[(int)Item.Arrow] / 2, bullets = G.S.items[(int)Item.Bullet] / 2;
         G.S.items[(int)Item.Arrow] -= arrows;
         G.S.items[(int)Item.Bullet] -= bullets;
@@ -524,7 +533,7 @@ public class Player : MonoBehaviour
         // which way to face: the mouse while you use it, otherwise the way you walk
         Vector2 mp = GameInput.MousePos;
         if ((mp - (Vector2)lastMouse).sqrMagnitude > 4f) { mouseIdle = 0f; lastMouse = mp; } else mouseIdle += dt;
-        bool useAim = gathering || swing > 0 || recoil > 0 || GameInput.AttackHeld || (!GameInput.UsingTouch && mouseIdle < 1.5f);
+        bool useAim = gathering || swing > 0 || recoil > 0 || GameInput.AttackHeld || (GameInput.PadActive ? GameInput.PadAim.sqrMagnitude > 0.04f : !GameInput.UsingTouch && mouseIdle < 1.5f);
         Vector3 face = useAim || vel.sqrMagnitude < 0.5f ? aimDir : vel;
         face.y = 0;
 
@@ -576,6 +585,8 @@ public class Player : MonoBehaviour
         rig.root.localScale = Vector3.one * (popT < 1f ? 1f + 2.70158f * pt * pt * pt + 1.70158f * pt * pt : 1f);
         rig.root.localPosition = new Vector3(0, gait.Bob * 0.08f, 0);
 
+        // footsteps: quiet, a little louder when running
+        if (gait.stepped && walk > 0.4f) Sfx.Play(Sfx.Step, Sprinting ? 0.16f : 0.09f);
         // soft dust puffs on footfalls when running
         if (gait.stepped && walk > 0.7f && (Sprinting || Random.value < 0.6f))
             Fx.Burst(transform.position + Vector3.up * 0.05f - fwd * 0.2f, new Color(0.78f, 0.7f, 0.56f), 2, 0.7f);

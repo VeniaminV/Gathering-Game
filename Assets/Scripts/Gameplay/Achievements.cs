@@ -67,6 +67,7 @@ public class Achievements : MonoBehaviour
         A("museum", "Museum Piece", "Find every old-world relic", 30, () => G.collections != null && G.collections.RelicCount >= Collections.Relics);
         A("again", "Once More, With Feeling", "Start a New Game+", 20, () => S.ngLoop >= 1);
         A("loop_3", "Groundhog Summer", "Reach loop 3 of New Game+", 30, () => S.ngLoop >= 2);
+        A("hard_heart", "Tough as Nails", "Destroy the Crystal Heart on Hard", 25, () => G.HasFlag("hard_heart"));
         A("picked_clean", "Picked Clean", "Search every building top to bottom", 25, () =>
         {
             int n = 0;

@@ -29,19 +29,21 @@ Reopen the project and check the version at the bottom of the pause menu (Esc). 
 
 ## Controls
 
-| Action | PC | Mobile |
-| --- | --- | --- |
-| Move | WASD / arrows | left joystick (anywhere on the left half) |
-| Sprint (a few seconds, then you need a breather) | hold Shift | push the joystick past the outer ring (the knob turns orange) |
-| Aim | mouse | right joystick |
-| Attack | left click | drag the right joystick |
-| Gather | hold Space, or click a tree/rock | hold the green Gather button |
-| Use / talk / rebuild / upgrade / search | E | blue Use button |
-| Close a menu | E or Esc | X button |
-| Build mode: rotate / place / leave | R / green button or click / Esc | Rotate / Place it / Done buttons |
-| Swap weapon | Q / mouse wheel / 1-6 | Swap button |
-| Heal (food, meds) | F | Heal button |
-| Bag, Build, Map, Journal, Tasks, Shop, Menu | I, B, M, J, T, G, Esc | buttons in the top right |
+| Action | PC | Mobile | Controller |
+| --- | --- | --- | --- |
+| Move | WASD / arrows | left joystick (anywhere on the left half) | left stick |
+| Sprint (a few seconds, then you need a breather) | hold Shift | push the joystick past the outer ring (the knob turns orange) | hold RB or click the left stick |
+| Aim | mouse | right joystick | right stick |
+| Attack | left click | drag the right joystick | RT |
+| Gather | hold Space, or click a tree/rock | hold the green Gather button | hold X |
+| Use / talk / rebuild / upgrade / search | E | blue Use button | A |
+| Close a menu | E or Esc | X button | B |
+| Build mode: rotate / place / leave | R / green button or click / Esc | Rotate / Place it / Done buttons | Y / A / B |
+| Swap weapon / ammo | Q / mouse wheel / 1-6, X | Swap button, tap the weapon again | Y, LB |
+| Heal (food, meds) | F | Heal button | B |
+| Bag, Build, Map, Journal, Tasks, Shop, Menu | I, B, M, J, T, G, Esc | buttons in the top right | D-pad up, down, View/Back, left, right; Start |
+
+With a controller, menus get a gold outline: move it with the D-pad or left stick, press A. Just pick up a pad and press a button; moving the mouse switches back.
 
 **F9** opens the password-locked developer menu (also the small "dev" button at the bottom of the pause menu). **F1** turns on touch controls in the editor so you can test the mobile layout with the mouse (touch mode also turns on the placeholder ads). **H** hides the controls hint.
 
@@ -71,6 +73,13 @@ Reopen the project and check the version at the bottom of the pause menu (Esc). 
 - **Dungeons (Last Day on Earth style bunkers):** every level is a 3x3 grid of dark rooms with a winding way through, a key for the stairs down, supply crates, and a guardian with a hoard at the bottom. Most levels also have a **vault** behind a keycard door (red in the Lighthouse Cellar, blue in the Flooded Lab, green in the Mall Basement): keycards turn up in crates and on enemies down there, get used up, and the vault lockers hold double loot. Crates refill and vaults lock again every 3 nights; enemies come back while you're away.
 - **Mall Basement:** service stairs in the Abandoned Mall (expedition place) lead down three levels of raiders and mutants to a huge Raider Brute guarding its hoard.
 - **The Sinkhole (event):** one day in five a sinkhole opens near camp; go down from the Expedition Table. A fresh random layout every time, each level darker, busier and richer than the last (elites every third level, gold for every third level reached), with your best depth remembered. Climb out whenever you like.
+- **Polish (v0.19):**
+  - **Guided start:** one small tip at a time (walking, gathering, the stash, crafting, fighting, healing, building, night, the map, the journal), only when it's useful and gone as soon as you've done it. Tips match keyboard, touch or controller. Turn them off or show them again in Settings.
+  - **Controller support** (any pad, Xbox layout) for playing and for every menu, see Controls.
+  - **Difficulty** (Settings, per save, change any time): **Cozy** (enemies 30% less health, 40% less damage, getting knocked out costs nothing), **Normal**, **Hard** (+35% health, +30% damage). Destroying the Heart on Hard has its own achievement.
+  - **Three save slots** (Settings): separate games side by side. Your old save is slot 1.
+  - **More sound:** footsteps, splashes when fishing, the Alpha's howl, the electric fence zap, crunchy food, a menu whoosh, ambient birds by day, crickets at night, waves on the Coast, wind up north and in storms, drips in caves, and two new music moods (a lilting one on the Coast by day, a low droning one in caves).
+  - **Steam:** the full achievement list with API names and setup steps is in `docs/STEAM.md`.
 - **Replay (v0.18):**
   - **New Game+:** once the story is done (after you tell Ilse about the twin), **Menu → New Game+** starts the story over as loop 2, 3... You keep your gold, every recipe and decor you unlocked (rebuild a station and everything you had on it is there again), your collection, Scout, achievements, your best Crystal Storm and Sinkhole runs and your looks. Everything else starts over. Each loop enemies have +40% health and +25% damage (stacking), crates hold 25% more and bosses pay 5 more gold.
   - **The Crystal Storm** (Menu → Crystal Storm, after the Crystal Heart): an endless-waves arena out in a purple storm. Pick a kit (**Brawler**: Crystal Sword + iron armor; **Ranger**: Compound Bow, fire/poison arrows, scope + grip, leather; **Gunner**: pistol + Crystal Rifle, crystal rounds). Enemies drop in through four rifts, every 5th wave a boss comes through, from wave 4 crystal shards fall out of the sky (step out of the red circles), and you get a heal and some supplies between waves. Your best wave is saved and milestones (waves 5-30) pay gold once. It never touches the story: your own backpack, gear and spot in the world are put aside and handed back, saving in there saves the story as it was, the world's clock stops, and nothing counts for quests or stats.
@@ -105,8 +114,8 @@ Reopen the project and check the version at the bottom of the pause menu (Esc). 
 - **Daily/weekly tasks + 7-day login calendar (T)** with gold rewards.
 - **Balance:** gathering by hand takes a few swings per resource. **Stone, scrap and crystal deposits take two nights (crystal: four) to come back once mined out**, so you have to go further out. Each zone has an **explore site** (Old Gas Station, Old Quarry, Junkyard, Crashed Cargo Plane, Crystal Grotto) with rich deposits and caches that refill every 3 nights; found sites show on the map. Workers bring in a few resources a minute by day, and gold is kept rare.
 - **Developer menu (F9, password-locked):** jump to any step of the story (everything before it gets built, recruited and unlocked), add any amount of resources, gold, ammo, food and gear, max out the bat/bow and buildings, god mode, change the time of day, start a raid, and teleport to any zone or the current quest marker. It locks again every time the game starts. The password lives in `Gameplay/DevTools.cs`.
-- **38 achievements**, with Steam hookup ready (see below).
-- **Settings:** music/sound volume, graphics quality, UI size, screen shake, minimap, touch controls, and a save-transfer code to move progress between phone and PC.
+- **39 achievements**, with Steam hookup ready (see below).
+- **Settings:** music/sound volume, graphics quality, UI size, screen shake, minimap, touch controls, difficulty, tips on/off (and show them again), the controls for whatever you're playing with, three save slots, and a save-transfer code to move progress between phone and PC.
 - **Story scenes:** letterbox bars, a chapter title card, text that types itself out while the camera slowly circles the scene (Space / tap finishes a line, again to move on). There's a prologue, a scene at the crater, the epilogue, and a short chapter scene the first time you reach each zone plus one for the Aftermath.
 - **Look:** three-tone ambient light so the sides of things are shaded, a warmer sun, darker worn dirt at camp. The UI has soft gradient panels, drawn icons on the menu buttons and the weapon hotbar, the current act on the quest card, and a crosshair.
 - **Music** composed in code with day, night, danger and eerie moods that crossfade, plus weather (snow up north, crystal motes in the Hollow, fireflies at night).
@@ -128,7 +137,7 @@ These run as **test versions** right now so the whole game is playable. Going li
 
 - **Ads** (`Core/Ads.cs`): placeholder ads with the real rules already in place (mobile only, zone-change cooldown, after big events, ad-free pass, rewarded ads). Next step: install the **Ads Mediation (LevelPlay)** package, make an app in the LevelPlay dashboard and swap in its App Key / ad unit IDs.
 - **In-app purchases** (`Core/Store.cs`): a test store with product IDs `coins_100`, `coins_550`, `coins_1200`, `starter_pack`, `ad_free`. Next step: install **Unity IAP 5**, create the same IDs in Google Play / App Store Connect, and set `TestMode = false`.
-- **Steam achievements** (`Gameplay/Achievements.cs`): install **Steamworks.NET** (`com.rlabrecque.steamworks.net`) and create achievements with the same IDs in Steamworks. The code turns on by itself once the package is there.
+- **Steam achievements** (`Gameplay/Achievements.cs`): install **Steamworks.NET** (`com.rlabrecque.steamworks.net`), add the `HAS_STEAMWORKS` define and create achievements with the same IDs in Steamworks. Step-by-step plus the full list of API names: `docs/STEAM.md`.
 - **Cloud save** (`Core/CloudSync.cs`): works today as a copy/paste save code. Unity Cloud Save can plug in later using the same save data.
 
 ## Code map (`Assets/Scripts`)
@@ -153,6 +162,7 @@ These run as **test versions** right now so the whole game is playable. Going li
 | `World/WorldAreas.cs` | side areas, caves (and the cave doors), expedition places, edge walls with openings, scenery past the edges |
 | `World/WorldCoast.cs` | the Coast, the Coast Road, the dungeon level builder (maze, keys, vaults, stairs, guardians), the Sinkhole |
 | `Gameplay/Arena.cs`, `World/WorldArena.cs` | the Crystal Storm: kits, waves, falling shards, putting your real stuff aside and back; the arena itself |
+| `Gameplay/Tutorial.cs`, `UI/HUD.Polish.cs`, `UI/HUD.Pad.cs`, `Core/Ambience.cs` | tip system, save slots + controls pages, controller navigation in menus, ambient sounds |
 | `Gameplay/Dog.cs`, `Gameplay/Collections.cs`, `UI/HUD.Replay.cs` | Scout and his dig spots; trophies, relics and Trophy Shelves; the Storm / Collection / New Game+ windows |
 | `Gameplay/Factions.cs`, `UI/HUD.Trade.cs` | the caravan (stock, selling, jobs), the raider envoy, reputation, raid spacing and Wayfarer allies |
 | `UI/HUD.Gear.cs` | armor slots and mods in the Bag (gear data in `Core/Data.cs`, generator / electric fence / fishing spots in `World/Interactables.cs`) |

@@ -1852,6 +1852,91 @@ public static class Program
             Frames(2);
         }
 
+        // v0.19 polish: controller, tutorial tips, difficulty, save slots, sounds
+        {
+            GUI.skin = new GUISkin { label = new GUIStyle(), box = new GUIStyle(), button = new GUIStyle() };
+            GUIStyle.none = new GUIStyle();
+            var onGui = typeof(HUD).GetMethod("OnGUI", BindingFlags.Instance | BindingFlags.NonPublic);
+            void Gui()
+            {
+                foreach (var et in new[] { EventType.Layout, EventType.Repaint })
+                {
+                    Event.current = new Event { type = et, mousePosition = new Vector2(-50, -50) };
+                    try { onGui.Invoke(G.hud, null); }
+                    catch (TargetInvocationException e) when (e.InnerException is ExitGUIException) { }
+                }
+                Event.current = null;
+            }
+            void Press(KeyCode k) { Input.pressed.Add(k); Frames(1); Input.pressed.Clear(); }
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            DevTools.God = false; G.hud.win = HUD.Win.None; Frames(2);
+            Press(KeyCode.JoystickButton7);
+            Check(GameInput.PadActive && G.hud.win == HUD.Win.Pause, "controller: Start opens the menu");
+            for (int k = 0; k < 3; k++) { Gui(); Frames(1); }
+            int focus = Priv<int>(G.hud, "padFocus");
+            Check(focus >= 0, $"a menu button is outlined ({focus})");
+            Press(KeyCode.JoystickButton0); Gui(); Frames(1);
+            Check(G.hud.win == HUD.Win.None, "A presses it (Resume)");
+            Press(KeyCode.JoystickButton7); Gui(); Frames(1); Gui();
+            Press(KeyCode.JoystickButton1);
+            Check(G.hud.win == HUD.Win.None, "B backs out of a menu");
+            Vector3 fp = G.player.transform.position;
+            Press(KeyCode.JoystickButton1); // B outside menus = heal; nothing to break
+            Check(G.hud.win == HUD.Win.None, "B outside menus doesn't open anything");
+
+            // tutorial
+            Tutorial.Enabled = true;
+            G.tutorial.Replay(); Frames(120);
+            Check(G.tutorial.Current != null && G.tutorial.Current.id == "move", $"tips come back from the start ({G.tutorial.Current?.id})");
+            Check(G.tutorial.Current.Text.Contains("stick"), "and they talk about the controller when you're on one");
+            G.player.Teleport(G.player.transform.position + new Vector3(8, 0, 0)); Frames(30);
+            Check(G.HasFlag("tut_move") && G.tutorial.Current?.id != "move", "do the thing and the tip goes away");
+            Frames(400);
+            if (G.tutorial.Current != null) { var id = G.tutorial.Current.id; G.tutorial.Dismiss(); Check(G.HasFlag("tut_" + id), "Got it dismisses a tip for good"); }
+            Tutorial.Enabled = false; Frames(10);
+            Check(G.tutorial.Current == null, "tips can be turned off");
+            Tutorial.Enabled = true;
+            G.hud.Open(HUD.Win.Map); G.hud.win = HUD.Win.None;
+            Check(G.HasFlag("tut_map_open"), "opening the map counts for its tip");
+
+            // difficulty
+            int d0 = G.S.difficulty;
+            G.S.difficulty = 0;
+            var soft = Enemy.Spawn(EnemyKind.Wolf, World.ZoneEntry(1) + new Vector3(6, 0, 20), 1, false);
+            Check(Mathf.Abs(soft.maxHp - 30f * 0.7f * (1f + 0.4f * G.S.ngLoop)) < 0.1f && Mathf.Abs(soft.dmg - 7f * 0.6f * (1f + 0.25f * G.S.ngLoop)) < 0.1f, $"Cozy: weaker enemies ({soft.maxHp}, {soft.dmg})");
+            UnityEngine.Object.Destroy(soft.gameObject);
+            G.player.Teleport(World.ZoneEntry(1) + new Vector3(0, 0, 10)); Frames(2);
+            G.S.carried[(int)Res.Wood] = 5; int bags = GameObject.Everything.Count(g => g.GetComponent<LootBag>() != null);
+            G.player.Damage(99999); Frames(2);
+            Check(G.player.dead && G.S.carried[(int)Res.Wood] == 5 && GameObject.Everything.Count(g => g.GetComponent<LootBag>() != null) == bags, "Cozy: getting knocked out costs nothing");
+            Frames(60 * 4);
+            Check(!G.player.dead, "and you wake up at camp as usual");
+            G.S.difficulty = 2;
+            var hard = Enemy.Spawn(EnemyKind.Wolf, World.ZoneEntry(1) + new Vector3(6, 0, 20), 1, false);
+            Check(hard.maxHp > 30f * 1.3f, "Hard: tougher enemies");
+            UnityEngine.Object.Destroy(hard.gameObject);
+            G.S.difficulty = d0;
+
+            // save slots
+            var fpProp = typeof(SaveSystem).GetProperty("FilePath", BindingFlags.Static | BindingFlags.NonPublic);
+            int slot0 = SaveSystem.Slot;
+            string p0 = (string)fpProp.GetValue(null);
+            SaveSystem.Slot = 2;
+            string p2 = (string)fpProp.GetValue(null);
+            Check(p0.EndsWith("survivalcraft_save.json") && p2.EndsWith("survivalcraft_save_3.json"), "three save slots (slot 1 keeps the old file)");
+            SaveSystem.Slot = slot0;
+            Check(SaveSystem.Peek(1) == null || SaveSystem.Peek(1).items != null, "peeking at a slot is safe");
+
+            // sounds and music
+            Check(new[] { Sfx.Bark, Sfx.Thunder, Sfx.Dig, Sfx.Horn, Sfx.Step, Sfx.Splash, Sfx.Howl, Sfx.Zap, Sfx.Crunch, Sfx.Whoosh, Sfx.Bird, Sfx.Cricket, Sfx.Wave, Sfx.Wind }.All(c => c != null), "new sound effects are all generated");
+            var clips = Priv<AudioClip[]>(G.music, "clips");
+            var compose = typeof(Music).GetMethod("Compose", BindingFlags.Instance | BindingFlags.NonPublic);
+            foreach (Music.Mood md in Enum.GetValues(typeof(Music.Mood))) { var en = (System.Collections.IEnumerator)compose.Invoke(G.music, new object[] { md }); while (en.MoveNext()) { } }
+            Check(clips.Length == 6 && clips.All(c => c != null), "six music moods (coast and cave added)");
+            Check(G.GetComponent<Ambience>() != null, "ambient sounds running");
+            Frames(2);
+        }
+
         // snapshots for the 3D preview (real generated world, fade state from the simulation)
         foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
         G.S.time = 0.4f;
