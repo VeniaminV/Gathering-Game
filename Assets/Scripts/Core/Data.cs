@@ -25,7 +25,7 @@ public enum Item
 
 public enum StationType { Workbench, Gunsmith, Workshop, Campfire, Lab, Forge, Tannery }
 
-public enum EnemyKind { Wolf, Boar, Raider, Mutant, MutantBoar, FrostWolf, Crawler, AlphaWolf, RaiderBoss, CrystalBrute, FrostStalker, Heart, RaiderBrute, Bomber, RaiderArcher, CaveBat }
+public enum EnemyKind { Wolf, Boar, Raider, Mutant, MutantBoar, FrostWolf, Crawler, AlphaWolf, RaiderBoss, CrystalBrute, FrostStalker, Heart, RaiderBrute, Bomber, RaiderArcher, CaveBat, Crab, SeaMutant, TideWarden, DrownedSentinel }
 
 public class Recipe
 {
@@ -416,6 +416,7 @@ public static class Data
         { "priya", "You heal slowly while you're in camp" },
         { "jonah", "Tends the farm plots (waters, harvests, replants); feeding the workers lasts twice as long" },
         { "dana", "Turrets and guard robots hit 25% harder" },
+        { "marisol", "Every fish you catch comes with a second one" },
     };
 
     // expeditions ------------------------------------------------------------
@@ -510,6 +511,10 @@ public static class Data
             case EnemyKind.RaiderBrute: return new EnemyInfo { name = "Raider Brute", desc = "Shows up on raids with a sledgehammer. Goes straight for your buildings and walls." };
             case EnemyKind.Bomber: return new EnemyInfo { name = "Crystal Bomber", desc = "A mutant swollen with unstable crystal. Runs at your stuff and blows up - shoot it from far away." };
             case EnemyKind.RaiderArcher: return new EnemyInfo { name = "Raider Archer", desc = "Keeps its distance and shoots. Close the gap or use cover." };
+            case EnemyKind.Crab: return new EnemyInfo { name = "Shore Crab", desc = "Scuttles sideways on the beaches of the Coast. Pinches hard, drops crab meat." };
+            case EnemyKind.SeaMutant: return new EnemyInfo { name = "Sea Mutant", desc = "Fishermen the crystal got to first. Melee barely hurts them." };
+            case EnemyKind.TideWarden: return new EnemyInfo { name = "Tide Warden", desc = "A giant crab grown through with sea-crystal. Guards the end of the pier.", boss = true };
+            case EnemyKind.DrownedSentinel: return new EnemyInfo { name = "Drowned Sentinel", desc = "A diver in a rusted suit, still guarding whatever was down there.", boss = true };
             case EnemyKind.CaveBat: return new EnemyInfo { name = "Cave Bat", desc = "Lives in the dark under the hills. Fast and twitchy, but goes down in a couple of hits." };
         }
         return new EnemyInfo { name = k.ToString(), desc = "" };
@@ -527,6 +532,7 @@ public static class Data
         { "kai", "A mapmaker who's been walking the edges of everything since the meteor. Knows shortcuts nobody else does." },
         { "priya", "A nurse from the city hospital who hid in the metro tunnels. Calm in a crisis. Terrifying when you skip a bandage." },
         { "jonah", "Third-generation farmer who refused to leave his animals. Slow to talk, quick to help, knows exactly what grows where." },
+        { "marisol", "Kept the harbor lighthouse burning every night since the meteor, for ships that never came. Knows every current on the Coast." },
         { "dana", "An army corporal who held a roadblock alone for months, waiting for orders that never came. Now she gives them." },
     };
 

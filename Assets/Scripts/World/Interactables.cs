@@ -396,7 +396,7 @@ public class FishingSpot : Interactable
         float r = UnityEngine.Random.value;
         if (r < 0.1f) { G.AddCarried(Res.Scrap, 2, false); G.Toast("Caught... an old boot full of scrap. +2 Scrap"); }
         else if (r < 0.3f) { G.S.items[(int)Item.BigFish]++; G.Toast("A Big Fish!"); }
-        else { G.S.items[(int)Item.Fish]++; G.Toast("Caught a Fish!"); }
+        else { int n = G.HasPerk("marisol") ? 2 : 1; G.S.items[(int)Item.Fish] += n; G.Toast(n > 1 ? "Caught a Fish - and Marisol's trick hooks a second one!" : "Caught a Fish!"); }
         G.S.AddStat("fish");
         Sfx.Play(Sfx.Quest, 0.5f);
         Fx.Burst(transform.position + Vector3.up * 0.3f, new Color(0.6f, 0.8f, 1f), 10, 2.5f);

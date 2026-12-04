@@ -10,6 +10,7 @@ public class QuestStep
     public bool major;
     public Action onDone;
     public string talkTo, talkButton, talkLine; // "go talk to X" steps
+    public string talkFlag;                     // flag the talk sets (default talk_<who>_heart)
     public Action skip; // dev menu: makes this step count as done without playing it
     public QuestStep Skip(Action a) { skip = a; return this; }
 }
@@ -18,9 +19,10 @@ public class QuestStep
 public class QuestManager : MonoBehaviour
 {
     public const int NorthPassStep = 26, HollowGateStep = 32, HeartStep = 35;
+    public const int CoastSteps = 8, TideStep = HeartStep + 7; // act VI (v0.16) sits right after the Heart; older saves past it get moved along
     public readonly List<QuestStep> steps = new List<QuestStep>();
     GameManager G => GameManager.I;
-    Enemy heart;
+    Enemy heart, tide;
 
     public QuestStep Current => G.S.quest < steps.Count ? steps[G.S.quest] : null;
 
@@ -80,6 +82,26 @@ public class QuestManager : MonoBehaviour
         Add("Read Ilse's final log", "Near the old hospital.", () => G.HasFlag("note5"), at("note5")).Skip(() => G.SetFlag("note5"));
         var boss = Add("Destroy the Crystal Heart", "The Heart sits in the middle of the Hollow. Crystal weapons do extra damage.", () => G.HasFlag("boss_Heart"), () => World.HeartCenter, true).Skip(() => { G.SetFlag("boss_Heart"); G.SetFlag("ending"); });
         boss.onDone = () => G.cutscene.Ending();
+
+        // act 6: the Coast (v0.16) - where the meteor came from
+        var sig = Add("A signal from the sea", "Ruvim's radio picked something up. Talk to him at the Workshop.", () => G.HasFlag("talk_ada_signal"), who("ada")).Skip(() => G.SetFlag("talk_ada_signal"));
+        sig.talkTo = "ada"; sig.talkButton = "Ask about the signal"; sig.talkFlag = "talk_ada_signal";
+        sig.talkLine = "It's a ship's beacon. Old, but someone set it to repeat... from the coast, past the Hollow. The Heart's gone quiet - the road north should be open now.";
+        Add("Take the Coast Road", "At the very north end of the Crystal Hollow.", () => G.HasFlag("area_coast"), at("coastroad")).Skip(() => G.SetFlag("area_coast"));
+        Add("Find the lighthouse keeper", "The light is still burning. Someone must be keeping it. (Bring grilled fish.)", () => w.SurvivorById("marisol").Recruited, who("marisol")).Skip(() => DevTools.Recruit("marisol"));
+        Add("Search the shipwreck", "A research ship ran aground on the beach.", () => G.HasFlag("note_ship"), at("note_ship"), true).Skip(() => G.SetFlag("note_ship"));
+        Add("Go down under the lighthouse", "Three dark levels. Find the key on each one. Something guards the bottom.", () => G.HasFlag("dboss_lighthouse"), at("lighthouse"), true).Skip(() => G.SetFlag("dboss_lighthouse"));
+        Add("Explore the flooded lab", "The hatch in the harbor opens now. The Albatross hid its samples down there.", () => G.HasFlag("dboss_lab"), at("labhatch"), true).Skip(() => G.SetFlag("dboss_lab"));
+        Add("Defeat the Tide Warden", "Walk out to the end of the pier.", () => G.HasFlag("boss_TideWarden"), at("tide"), true).Skip(() => G.SetFlag("boss_TideWarden"));
+        var ilse2 = Add("Tell Dr. Ilse about the twin", "Ilse is at her Lab in camp.", () => G.HasFlag("talk_ilse_twin"), who("ilse"), true).Skip(() => G.SetFlag("talk_ilse_twin"));
+        ilse2.talkTo = "ilse"; ilse2.talkButton = "Show Ilse the samples"; ilse2.talkFlag = "talk_ilse_twin";
+        ilse2.talkLine = "A twin. Asleep under the bay. If it wakes like the first one did... No. We have time now, and we know how. We'll be ready.";
+        ilse2.onDone = () => G.cutscene.Scene("ACT VI", "The Twin", new[] {
+            "The crystal that fell on the city was never alone.",
+            "Its twin sank into the bay, and slept, and listened.",
+            "The Heart is gone. The twin is still dreaming.",
+            "But the light on the coast is burning again - and this time, someone is watching the water." }, w.Spot("tide"));
+        ilse2.onDone += () => G.cutscene.Chapter(5); // then: Aftermath
 
         // act 6: aftermath (v0.8) - the land is quiet, now take it back
         Add("Aftermath: rebuild a travel tower", "Every outer zone has a ruined travel tower. Rebuild one so you can get home fast.",
@@ -163,7 +185,7 @@ public class QuestManager : MonoBehaviour
 
     public void CompleteTalk(QuestStep q)
     {
-        G.SetFlag("talk_" + q.talkTo + "_heart");
+        G.SetFlag(q.talkFlag ?? "talk_" + q.talkTo + "_heart");
     }
 
     void Update()
@@ -179,6 +201,16 @@ public class QuestManager : MonoBehaviour
             heart.bossFlag = "boss_Heart";
             G.cam.Shake(0.8f);
             G.Toast("The Crystal Heart awakens!");
+            Sfx.Play(Sfx.Hurt, 0.9f);
+        }
+
+        // the Tide Warden rises when you walk out onto the jetty
+        if (G.S.quest == TideStep && tide == null && !G.HasFlag("boss_TideWarden") && Vector3.Distance(G.player.transform.position, World.TidePlatform) < 9f)
+        {
+            tide = G.world.SpawnBoss(EnemyKind.TideWarden, World.TidePlatform + new Vector3(0, 0, 3f));
+            tide.bossFlag = "boss_TideWarden";
+            G.cam.Shake(0.7f);
+            G.Toast("The Tide Warden climbs out of the water!");
             Sfx.Play(Sfx.Hurt, 0.9f);
         }
 

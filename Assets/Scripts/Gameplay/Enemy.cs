@@ -16,7 +16,8 @@ public class Enemy : MonoBehaviour
 
     Models.Rig rig;
     Vector3 home, wanderTarget, knock, dashDir;
-    float attackCd, windup, wanderT, punch, animT, specialCd = 3f, dashT, pendingT, deathT, scale = 1f;
+    float attackCd, windup, wanderT, punch, animT, specialCd = 3f, dashT, pendingT, deathT;
+    public float scale = 1f;
     int pending, specialCount; // 0 none, 1 slam, 2 dash
     bool angry, dying;
     Telegraph tele;
@@ -24,7 +25,7 @@ public class Enemy : MonoBehaviour
     float retargetT, fuse, rageT;
 
     GameManager G => GameManager.I;
-    public bool IsMutant => kind == EnemyKind.Mutant || kind == EnemyKind.MutantBoar || kind == EnemyKind.Crawler || kind == EnemyKind.CrystalBrute || kind == EnemyKind.Heart;
+    public bool IsMutant => kind == EnemyKind.Mutant || kind == EnemyKind.SeaMutant || kind == EnemyKind.MutantBoar || kind == EnemyKind.Crawler || kind == EnemyKind.CrystalBrute || kind == EnemyKind.Heart;
     float Reach => 1.3f + radius;
 
     public static Enemy NearestTo(Vector3 p, float maxDist)
@@ -66,6 +67,20 @@ public class Enemy : MonoBehaviour
                 e.Stats(18, 6, 5.2f, 11, 0.5f); e.rig = Crawler(t); e.radius = 0.45f; break;
             case EnemyKind.CaveBat:
                 e.Stats(16, 5, 4.4f, 9, 1f); e.rig = Bat(t); e.radius = 0.45f; break;
+            case EnemyKind.Crab:
+                e.Stats(26, 7, 3.4f, 7, 0.8f); e.rig = Crab(t, Art.Hex("#E0663A"), false); e.radius = 0.55f; break;
+            case EnemyKind.SeaMutant:
+                e.Stats(55, 12, 3.3f, 10, 0.55f);
+                e.rig = Models.Character(t, Art.Hex("#7FB8A8"), Art.Hex("#2E4A50"), Art.Hex("#1E3036"), Art.Hex("#3E6A5A"), 1.05f, 1.6f); break;
+            case EnemyKind.TideWarden:
+                e.Stats(950, 26, 3.6f, 22, 0.7f); e.rig = Crab(t, Art.Hex("#D8604A"), true);
+                e.scale = 2.5f; e.radius = 1.6f; break;
+            case EnemyKind.DrownedSentinel:
+                e.Stats(460, 20, 3.4f, 16, 0.8f);
+                e.rig = Models.Character(t, Art.Hex("#8C99A6"), Art.Hex("#A0522D"), Art.Hex("#5A4636"), Art.Hex("#8C99A6"), 1f, 2f);
+                Art.P(PrimitiveType.Sphere, e.rig.root, new Vector3(0, 1.3f, 0), Vector3.one * 0.98f, Art.Hex("#B07A45")); // diving helmet
+                Art.P(PrimitiveType.Cylinder, e.rig.root, new Vector3(0, 1.32f, 0.42f), new Vector3(0.5f, 0.04f, 0.5f), new Vector3(90, 0, 0), Art.Hex("#6FE3D0"), false, 1.2f);
+                e.scale = 1.7f; e.radius = 1f; break;
             case EnemyKind.AlphaWolf:
                 e.Stats(350, 15, 4.6f, 18, 1f); e.rig = Models.Animal(t, Art.Hex("#4A4E55"), Art.Hex("#2A2D33"), false, 0);
                 e.scale = 1.8f; e.radius = 1.1f; break;
@@ -157,6 +172,29 @@ public class Enemy : MonoBehaviour
         }
         burnT = Mathf.Max(0, burnT - dt); poisonT = Mathf.Max(0, poisonT - dt);
         if (dotAcc >= 2f || (burnT <= 0 && poisonT <= 0 && dotAcc > 0)) { float d = dotAcc; dotAcc = 0; Damage(d, false, false); }
+    }
+
+    // a crab: a wide shell, eyes on stalks, two big claws (the "legs" so the walk animation snaps them)
+    static Models.Rig Crab(Transform t, Color c, bool crystal)
+    {
+        var rig = new Models.Rig();
+        rig.root = Art.Node("Model", t, Vector3.zero);
+        rig.body = Art.P(PrimitiveType.Sphere, rig.root, new Vector3(0, 0.38f, 0), new Vector3(0.95f, 0.42f, 0.75f), c).transform;
+        for (int s = -1; s <= 1; s += 2)
+        {
+            Art.P(PrimitiveType.Cube, rig.root, new Vector3(s * 0.15f, 0.62f, 0.3f), new Vector3(0.04f, 0.2f, 0.04f), c);
+            Art.P(PrimitiveType.Sphere, rig.root, new Vector3(s * 0.15f, 0.74f, 0.3f), Vector3.one * 0.09f, Color.black);
+            for (int l = 0; l < 3; l++) Art.P(PrimitiveType.Cube, rig.root, new Vector3(s * 0.5f, 0.18f, -0.25f + l * 0.22f), new Vector3(0.36f, 0.05f, 0.05f), new Vector3(0, 0, s * -30), c * 0.85f);
+        }
+        rig.legL = Art.Node("ClawL", rig.root, new Vector3(-0.42f, 0.42f, 0.38f));
+        rig.legR = Art.Node("ClawR", rig.root, new Vector3(0.42f, 0.42f, 0.38f));
+        foreach (var cl in new[] { rig.legL, rig.legR })
+        {
+            Art.P(PrimitiveType.Sphere, cl, new Vector3(0, 0, 0.18f), new Vector3(0.3f, 0.22f, 0.36f), c);
+            Art.P(PrimitiveType.Cube, cl, new Vector3(0.06f, 0.02f, 0.38f), new Vector3(0.07f, 0.08f, 0.2f), c * 0.8f);
+        }
+        if (crystal) for (int i = 0; i < 5; i++) Art.P(PrimitiveType.Cube, rig.root, new Vector3(-0.3f + i * 0.15f, 0.62f + (i % 2) * 0.08f, -0.1f), new Vector3(0.1f, 0.32f, 0.1f), new Vector3(10 - i * 5, i * 30, i * 7 - 14), Models.Crystal, false, 1.3f);
+        return rig;
     }
 
     static Models.Rig Crawler(Transform t)
@@ -463,6 +501,14 @@ public class Enemy : MonoBehaviour
                 if (specialCount % 3 == 0) { Volley(to, 7, 70f, 10f, 14f); specialCd = 3.5f; }
                 else BeginDash(to, 0.8f, 13f, 5f);
                 break;
+            case EnemyKind.TideWarden:
+                if (specialCount % 3 == 0) BeginSlam(4.6f, 1.0f, 4f);
+                else { Volley(to, hp < maxHp * 0.5f ? 11 : 8, 70f, 12f, 14f); specialCd = 3f; }
+                break;
+            case EnemyKind.DrownedSentinel:
+                if (specialCount % 2 == 0) BeginSlam(3.8f, 1.0f, 4f);
+                else BeginDash(to, 0.7f, 10f, 4f);
+                break;
         }
     }
 
@@ -685,6 +731,14 @@ public class Enemy : MonoBehaviour
             case EnemyKind.Crawler:
                 if (zone >= 4) G.GivePart(Item.SwordBlade, 0.03f, transform.position);
                 if (r < 0.3f) { G.AddCarried(Res.Crystal, 1, false); G.hud.Popup(transform.position, "+1 Crystal", Data.ResColors[4]); }
+                break;
+            case EnemyKind.Crab:
+                G.S.items[(int)Item.RawMeat]++;
+                G.hud.Popup(transform.position, "+1 Crab Meat", new Color(1f, 0.6f, 0.55f));
+                break;
+            case EnemyKind.SeaMutant:
+                G.AddCarried(Res.Copper, 1, false);
+                if (r < 0.3f) G.S.items[(int)Item.Fish]++;
                 break;
             case EnemyKind.Mutant:
                 G.AddCarried(Res.Scrap, 2, false);

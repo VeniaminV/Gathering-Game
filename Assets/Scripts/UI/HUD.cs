@@ -681,7 +681,8 @@ public partial class HUD : MonoBehaviour
         var ic = new Vector2(zr.x + 30, zr.y + 27);
         if (night) { Dot(ic, 11, new Color(0.9f, 0.92f, 1f)); Dot(ic + new Vector2(5, -4), 10, PanelC); }
         else { Dot(ic, 12, new Color(1f, 0.85f, 0.35f, 0.35f)); Dot(ic, 9, new Color(1f, 0.8f, 0.3f)); }
-        Txt(new Rect(zr.x + 50, zr.y + 8, 264, 22), World.ZoneNames[Mathf.Max(0, G.zones.Current)], h2);
+        var here = World.AreaAt(G.player.transform.position); // side areas, caves, expedition places and the Coast show their own name
+        Txt(new Rect(zr.x + 50, zr.y + 8, 264, 22), here != null ? here.name : World.ZoneNames[Mathf.Max(0, G.zones.Current)], h2);
         string sub = G.dayNight.Clock + (G.climate != null ? "  ·  " + G.climate.Label : "");
         if (G.raids.NightsUntil == 0 && !G.raids.Active) sub += "  ·  <color=#ff9a8a>raid tonight</color>";
         Txt(new Rect(zr.x + 50, zr.y + 30, 264, 18), sub, small, Muted);

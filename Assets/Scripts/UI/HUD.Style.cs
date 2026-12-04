@@ -186,8 +186,8 @@ public partial class HUD
     }
 
     // which act of the story we're in, for the quest card
-    static readonly string[] ActNames = { "Act I  ·  Maple Street", "Act II  ·  The Forest", "Act III  ·  The City", "Act IV  ·  The Frozen North", "Act V  ·  The Hollow", "Act VI  ·  Aftermath" };
-    static readonly int[] ActStarts = { 0, 11, 19, 25, 33, QuestManager.HeartStep + 1 };
+    static readonly string[] ActNames = { "Act I  ·  Maple Street", "Act II  ·  The Forest", "Act III  ·  The City", "Act IV  ·  The Frozen North", "Act V  ·  The Hollow", "Act VI  ·  The Coast", "Act VII  ·  Aftermath" };
+    static readonly int[] ActStarts = { 0, 11, 19, 25, 33, QuestManager.HeartStep + 1, QuestManager.HeartStep + 1 + QuestManager.CoastSteps };
 
     static int ActOf(int quest)
     {

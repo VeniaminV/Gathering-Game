@@ -53,11 +53,11 @@ public class Cutscene : MonoBehaviour
             "The wolves' eyes lose their glow. Up north, the ice begins to drip.",
             "It will take years to rebuild. But for the first time in three summers, it feels possible.",
             "Thank you for playing Survival Craft."
-        }, World.HeartCenter, false, () => { G.SetFlag("ending"); G.Save(); Chapter(5); }));
+        }, World.HeartCenter, false, () => { G.SetFlag("ending"); G.Save(); })); // the Aftermath chapter now comes after the Coast act
     }
 
     // a short scene the first time you reach each zone (and one for the Aftermath)
-    public static readonly string[] ChapterTitles = { "", "CHAPTER II", "CHAPTER III", "CHAPTER IV", "CHAPTER V", "CHAPTER VI" };
+    public static readonly string[] ChapterTitles = { "", "CHAPTER II", "CHAPTER III", "CHAPTER IV", "CHAPTER V", "CHAPTER VII" };
     public static readonly string[] ChapterNames = { "", "The Whispering Forest", "The City Ruins", "The Frozen Station", "The Crystal Hollow", "Aftermath" };
     static readonly string[][] ChapterLines =
     {
@@ -68,6 +68,9 @@ public class Cutscene : MonoBehaviour
         new[] { "The air hums. The ground glows. Every step feels watched.", "At the center of it all, the Heart is waiting." },
         new[] { "The land is quiet now. Quiet, and buried in rubble.", "Walled-off ruins, hidden stashes, places nobody has seen in years.", "Time to take it back - one cleared road at a time." },
     };
+
+    // a one-off story scene (title card + lines) for acts that came later
+    public void Scene(string title, string subtitle, string[] lines, Vector3 focus) => StartCoroutine(Run(title, subtitle, lines, focus, false, null));
 
     public void Chapter(int i)
     {

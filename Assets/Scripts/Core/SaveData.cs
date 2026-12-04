@@ -36,6 +36,7 @@ public class SaveData
     public int arrowType, bulletType;  // 0 normal, 1 fire / crystal, 2 poison
     public float genFuel;              // seconds of generator power left
     public int repScav, repRaid = -10;  // faction reputation (-100..100): Wayfarers, raiders
+    public int questVer; // 1 = has the v0.16 coast act after the Heart
     public int envoyNight = -1, tradeVisit = -1, tradeMask, wayStep, wayMark, raidStep;                            // the night the workers last had a shared meal
     public List<CraftJob> jobs = new List<CraftJob>();
     public int coins = 50;
@@ -122,6 +123,7 @@ public static class SaveSystem
         foreach (var t in d.trips) if (t.team == null) t.team = new List<string>();
         if (d.tripLog == null) d.tripLog = new List<string>();
         if (d.plots == null) d.plots = new List<PlotSave>();
+        if (d.questVer < 1) { if (d.quest > QuestManager.HeartStep) d.quest += QuestManager.CoastSteps; d.questVer = 1; } // the coast act was slotted in after the Heart
         if (d.gear == null || d.gear.Length < 3) Array.Resize(ref d.gear, 3);
         d.jobs.RemoveAll(j => j.recipe < 0 || j.recipe >= Data.Recipes.Count);
         if (d.levels == null) d.levels = new List<KV>();

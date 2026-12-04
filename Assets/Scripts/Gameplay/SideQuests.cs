@@ -142,6 +142,7 @@ public class SideQuests : MonoBehaviour
         });
 
         // v0.12 survivors -----------------------------------------------------------
+        AddCoastQuests();
         Add(new SideQuest
         {
             id = "nell_pies", giver = "nell", title = "Diner Special",
@@ -226,6 +227,29 @@ public class SideQuests : MonoBehaviour
             thanks = "Now nobody walks in here uninvited.",
             ready = () => CountPlaced(7) >= 2, progress = () => $"{Mathf.Min(2, CountPlaced(7))}/2 Turrets",
             rewardText = "2 Spare Parts, +20 gold", reward = () => { S.items[(int)Item.SpareParts] += 2; S.coins += 20; }
+        });
+    }
+
+    void AddCoastQuests()
+    {
+        Add(new SideQuest
+        {
+            id = "marisol_light", giver = "marisol", title = "Keep the Light On",
+            offer = "The lighthouse lamp eats coal like you wouldn't believe. 6 Coal would keep it burning for a season.",
+            thanks = "There - see it sweep the water? Ships or no ships, it stays lit.",
+            ready = () => G.Total(Res.Coal) >= 6, progress = () => $"{Mathf.Min(6, G.Total(Res.Coal))}/6 Coal",
+            consume = () => G.Pay(Data.C(coal: 6)), rewardText = "2 Big Fish, +15 gold",
+            reward = () => { S.items[(int)Item.BigFish] += 2; S.coins += 15; }
+        });
+        Add(new SideQuest
+        {
+            id = "marisol_boat", giver = "marisol", title = "A Boat for the Bay", requires = "marisol_light",
+            offer = "One of those boats on the beach could float again. 12 Wood, 2 Iron Bars and 2 Cloth for a sail?",
+            thanks = "She floats! Now we can watch the bay up close. Here - the old keeper's things.",
+            ready = () => G.Total(Res.Wood) >= 12 && S.items[(int)Item.IronBar] >= 2 && S.items[(int)Item.Cloth] >= 2,
+            progress = () => $"{Mathf.Min(12, G.Total(Res.Wood))}/12 Wood, {Mathf.Min(2, S.items[(int)Item.IronBar])}/2 Iron Bars, {Mathf.Min(2, S.items[(int)Item.Cloth])}/2 Cloth",
+            consume = () => { G.Pay(Data.C(wood: 12)); S.items[(int)Item.IronBar] -= 2; S.items[(int)Item.Cloth] -= 2; },
+            rewardText = "a Scope, +20 gold", reward = () => { S.items[(int)Item.Scope] = Mathf.Max(1, S.items[(int)Item.Scope]); S.coins += 20; }
         });
     }
 

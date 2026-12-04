@@ -1017,7 +1017,7 @@ public static class Program
 
             // act 6
             var aft = G.quests.steps.FindIndex(q => q.title.StartsWith("Aftermath"));
-            Check(aft == QuestManager.HeartStep + 1 && G.quests.steps.Last().title == "Free play", $"Act 6 comes after the Heart ({G.quests.steps.Count} story steps)");
+            Check(aft == QuestManager.HeartStep + 1 + QuestManager.CoastSteps && G.quests.steps.Last().title == "Free play", $"the Aftermath comes after the Heart and the Coast ({G.quests.steps.Count} story steps)");
             G.quests.JumpTo(aft); Frames(3);
             Check(G.S.quest >= aft && G.S.quest < G.quests.steps.Count - 1, $"finished saves land in the new chapter ({G.quests.Current.title})");
             G.quests.JumpTo(G.quests.steps.Count - 1); Frames(3);
@@ -1042,7 +1042,7 @@ public static class Program
             foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
             DevTools.God = true;
             G.S.time = 0.3f;
-            Check(World.Areas.Count(a => !a.cave) == 4 && World.Areas.Count(a => a.cave && !a.lit) == 3, $"4 side areas and 3 caves ({string.Join(", ", World.Areas.Select(a => a.id))})");
+            Check(World.Areas.Count(a => !a.cave) == 4 && World.Areas.Count(a => a.cave && !a.lit && !a.id.StartsWith("dun_")) == 3, $"4 side areas and 3 caves ({string.Join(", ", World.Areas.Select(a => a.id))})");
             foreach (var r in new[] { Res.Iron, Res.Copper, Res.Coal, Res.Gold })
                 Check(ResourceNode.All.Any(n => n.res == r && World.InCave(n.transform.position)), $"{Data.ResNames[(int)r]} can be mined in a cave");
             Check(!ResourceNode.All.Any(n => Data.IsOre(n.res) && !World.InCave(n.transform.position) && World.AreaAt(n.transform.position) == null && n.zone == 0), "no ore lying around on the main road at the start");
@@ -1586,6 +1586,85 @@ public static class Program
             G.S.nights = n0; G.S.envoyNight = n0; Frames(2);
         }
 
+        {
+            Console.WriteLine("\n-- the coast / act VI / dungeons --");
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            DevTools.God = true;
+            G.S.time = 0.5f;
+            int q0 = G.S.quest;
+            var coast = World.Areas.FirstOrDefault(a => a.id == "coast");
+            Check(coast != null && coast.lit && coast.cave, "the Coast is its own place, in daylight");
+            Check(G.quests.steps[QuestManager.HeartStep + 1].title == "A signal from the sea" && G.quests.steps[QuestManager.TideStep].title == "Defeat the Tide Warden", "Act VI comes right after the Heart");
+            // old saves past the Heart move along so they don't replay the coast
+            var old = new SaveData { quest = QuestManager.HeartStep + 3 };
+            typeof(SaveSystem).GetMethod("Fix", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { old });
+            Check(old.quest == QuestManager.HeartStep + 3 + QuestManager.CoastSteps && old.questVer == 1, "a save that was already in the Aftermath stays there");
+            var fresh = new SaveData { quest = 4 };
+            typeof(SaveSystem).GetMethod("Fix", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { fresh });
+            Check(fresh.quest == 4, "earlier saves aren't touched");
+            // the road
+            var road = Interactable.All.OfType<CoastRoad>().First();
+            G.S.flags.Remove("boss_Heart");
+            Check(!road.Available, "the Coast Road is closed while the Heart lives");
+            G.SetFlag("boss_Heart");
+            Check(road.Available, "and opens once it's gone");
+            G.player.Teleport(World.CoastRoad + new Vector3(0, 0, -1.5f)); Frames(3);
+            road.Interact(G.player); Frames(60);
+            Check(coast.Contains(G.player.transform.position) && G.HasFlag("area_coast"), "take the road and you're on the Coast");
+            Check(G.hud.Modal == false && World.AreaAt(G.player.transform.position).name == "The Coast", "the zone pill says where you are");
+            Check(ResourceNode.All.Count(n => coast.Contains(n.transform.position)) >= 20 && coast.pop.Contains(EnemyKind.Crab) && coast.pop.Contains(EnemyKind.SeaMutant), "beaches, a harbor, crabs and sea mutants");
+            var mar = G.world.SurvivorById("marisol");
+            Check(mar != null && coast.Contains(mar.foundPos), "Marisol keeps the lighthouse");
+            G.S.items[(int)Item.GrilledFish] = 2;
+            Check(mar.TryRecruit(), "she joins for 2 Grilled Fish");
+            Check(G.HasPerk("marisol") && G.sideQuests.all.Count(x => x.giver == "marisol") == 2, "with a perk and two quests of her own");
+            // the lighthouse cellar: 3 levels, keys, a guardian
+            var cellarDoor = Interactable.All.OfType<StairsDoor>().First(d => d.label.Contains("lighthouse cellar"));
+            G.player.Teleport(cellarDoor.transform.position + new Vector3(0, 0, -1.2f)); Frames(3);
+            cellarDoor.Interact(G.player); Frames(60);
+            var lv0 = World.AreaAt(G.player.transform.position);
+            Check(lv0 != null && lv0.id == "dun_lighthouse_0" && World.InCave(G.player.transform.position), "down into the dark cellar");
+            for (int f = 0; f < 2; f++)
+            {
+                var here = World.AreaAt(G.player.transform.position);
+                var down = Interactable.All.OfType<StairsDoor>().First(d => here.Contains(d.transform.position) && d.needFlag == $"dkey_lighthouse_{f}");
+                down.Interact(G.player); Frames(60);
+                Check(here.Contains(G.player.transform.position), $"level {f + 1}: the stairs down are locked without the key");
+                var key = Interactable.All.OfType<KeyPickup>().FirstOrDefault(k => here.Contains(k.transform.position));
+                Check(key != null, $"level {f + 1}: there's a key somewhere");
+                key.Interact(G.player); Frames(2);
+                down.Interact(G.player); Frames(60);
+                Check(World.AreaAt(G.player.transform.position)?.id == $"dun_lighthouse_{f + 1}", $"level {f + 1}: with the key you go down");
+            }
+            var bottom = World.AreaAt(G.player.transform.position);
+            G.S.flags.Remove("dboss_lighthouse"); // (the dev skip earlier set it, and every test section clears out enemies)
+            var guard = Enemy.All.FirstOrDefault(e => e.kind == EnemyKind.DrownedSentinel && bottom.Contains(e.transform.position));
+            if (guard == null) { guard = Enemy.Spawn(EnemyKind.DrownedSentinel, bottom.Center, 4, false); guard.bossFlag = "dboss_lighthouse"; }
+            Check(guard.boss && guard.bossFlag == "dboss_lighthouse", "a Drowned Sentinel guards the bottom");
+            var outDoor = Interactable.All.OfType<StairsDoor>().First(d => bottom.Contains(d.transform.position) && d.needFlag == "dboss_lighthouse");
+            Check(!G.HasFlag("dboss_lighthouse"), "you can't leave the bottom until it's beaten");
+            guard.Damage(99999, true, true); Frames(30);
+            Check(G.HasFlag("dboss_lighthouse"), "beat it");
+            outDoor.Interact(G.player); Frames(60);
+            Check(coast.Contains(G.player.transform.position), "and climb straight out to the Coast");
+            var hatchDoor = Interactable.All.OfType<StairsDoor>().First(d => d.label.Contains("hatch"));
+            Check(hatchDoor.needFlag == "dboss_lighthouse", "which opens the hatch to the Flooded Lab");
+            var labBottom = World.Areas.First(a => a.id == "dun_lab_2");
+            Check(Interactable.All.OfType<StairsDoor>().Any(d => labBottom.Contains(d.transform.position) && d.needFlag == "dboss_lab"), "the lab has its own guardian to beat");
+            // the Tide Warden
+            G.S.flags.Remove("boss_TideWarden"); G.S.flags.Remove("talk_ilse_twin"); // (set by the dev skip in an earlier section)
+            G.quests.JumpTo(QuestManager.TideStep); Frames(2);
+            G.player.Teleport(World.TidePlatform + new Vector3(0, 0, -4f)); Frames(10);
+            var tw = Enemy.All.FirstOrDefault(e => e.kind == EnemyKind.TideWarden);
+            Check(tw != null && tw.boss, "the Tide Warden climbs out at the end of the pier");
+            tw.Damage(99999, true, true); Frames(30);
+            Check(G.HasFlag("boss_TideWarden") && G.S.quest == QuestManager.TideStep + 1, "beat it and the story moves on");
+            var fs = Interactable.All.OfType<FishingSpot>().FirstOrDefault(x => coast.Contains(x.transform.position));
+            Check(fs != null, "you can fish off the pier");
+            G.player.Teleport(World.BaseCenter + new Vector3(0, 0, -3)); Frames(5);
+            G.S.quest = q0;
+        }
+
         // snapshots for the 3D preview (real generated world, fade state from the simulation)
         foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
         G.S.time = 0.4f;
@@ -1641,7 +1720,7 @@ public static class Program
             if (!tw1.IsBuilt) { G.S.built.Add(tw1.Id); tw1.Refresh(); }
             G.player.Teleport(tw1.Arrive); Frames(5);
             DumpNear(G.world.Root, G.player.transform, tw1.transform.position, 10f, System.IO.Path.Combine(dumpDir, "w_tower.json"));
-            foreach (var (aid, nm) in new[] { ("oldmine", "w_cave"), ("orchard", "w_side"), ("crystalmine", "w_cave2"), ("railyard", "w_side2"), ("exp_farmhouse", "w_exp"), ("exp_checkpoint", "w_exp2"), ("exp_mall", "w_exp3") })
+            foreach (var (aid, nm) in new[] { ("oldmine", "w_cave"), ("orchard", "w_side"), ("crystalmine", "w_cave2"), ("railyard", "w_side2"), ("exp_farmhouse", "w_exp"), ("exp_checkpoint", "w_exp2"), ("exp_mall", "w_exp3"), ("coast", "w_coast"), ("dun_lighthouse_0", "w_dun") })
             {
                 var ar = World.Areas.First(x => x.id == aid);
                 var c = ar.Center;

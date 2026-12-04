@@ -100,6 +100,8 @@ public partial class World
         EdgeScenery();
         rng = new System.Random(888);
         BuildExpeditions();
+        rng = new System.Random(999);
+        BuildCoast(); // v0.16
         rng = keep;
     }
 
@@ -772,7 +774,8 @@ public class CaveDoor : Interactable
 {
     public Area area;
     public bool enter, home;
-    public override string Prompt => home ? "Head back to camp" : enter ? $"Enter the {area.name}" : $"Leave the {area.name}";
+    public string label;
+    public override string Prompt => label ?? (home ? "Head back to camp" : enter ? $"Enter the {area.name}" : $"Leave the {area.name}");
 
     public override void Interact(Player p)
     {
