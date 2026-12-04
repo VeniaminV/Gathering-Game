@@ -6,7 +6,7 @@ using UnityEngine;
 public class GameManager : MonoBehaviour
 {
     public static GameManager I;
-    public const string Version = "0.14 (Dec 3 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
+    public const string Version = "0.15 (Dec 3 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
 
     public SaveData S;
     public Player player;
@@ -27,6 +27,7 @@ public class GameManager : MonoBehaviour
     public Expeditions expeditions;
     public Climate climate;
     public Farm farm;
+    public Factions factions;
     public Music music;
     public Weather weather;
     public Store store;
@@ -56,6 +57,7 @@ public class GameManager : MonoBehaviour
         newGame = !HasFlag("intro");
 
         dayNight = gameObject.AddComponent<DayNight>();
+        factions = gameObject.AddComponent<Factions>(); // before the world: it hands the caravan and envoy over
         world = gameObject.AddComponent<World>();
         try { world.Build(); }
         catch (Exception e) { Debug.LogException(e); } // keep going so one bad prop can't stop the whole game

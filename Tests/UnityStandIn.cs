@@ -136,7 +136,20 @@ namespace UnityEngine
             Walk(transform);
             return list.ToArray();
         }
-        public void SetActive(bool b) { active = b; }
+        // like Unity: switching an object on/off runs OnEnable / OnDisable on its scripts (and on its active children's)
+        public void SetActive(bool b)
+        {
+            if (active == b) return;
+            bool was = activeInHierarchy;
+            active = b;
+            if (RunLifecycle && was != activeInHierarchy) Toggle(this, b, true);
+        }
+        static void Toggle(GameObject g, bool on, bool root)
+        {
+            if (!root && !g.active) return;
+            foreach (var mb in g.components.OfType<MonoBehaviour>().ToArray()) Call(mb, on ? "OnEnable" : "OnDisable");
+            foreach (var ch in g.transform.children.ToArray()) Toggle(ch.gameObject, on, false);
+        }
         public bool activeSelf => active;
         public bool activeInHierarchy { get { for (var t = transform; !ReferenceEquals(t, null); t = t.parent) if (!t.gameObject.active) return false; return true; } }
         public static GameObject CreatePrimitive(PrimitiveType t)

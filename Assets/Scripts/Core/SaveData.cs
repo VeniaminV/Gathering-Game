@@ -34,7 +34,9 @@ public class SaveData
     public List<PlotSave> plots = new List<PlotSave>();
     public int[] gear = new int[3]; // equipped armor (Item ids) for head, body, feet
     public int arrowType, bulletType;  // 0 normal, 1 fire / crystal, 2 poison
-    public float genFuel;              // seconds of generator power left                            // the night the workers last had a shared meal
+    public float genFuel;              // seconds of generator power left
+    public int repScav, repRaid = -10;  // faction reputation (-100..100): Wayfarers, raiders
+    public int envoyNight = -1, tradeVisit = -1, tradeMask, wayStep, wayMark, raidStep;                            // the night the workers last had a shared meal
     public List<CraftJob> jobs = new List<CraftJob>();
     public int coins = 50;
     public bool adFree;

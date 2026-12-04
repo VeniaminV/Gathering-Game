@@ -28,8 +28,9 @@ public class Raids : MonoBehaviour
     GameManager G => GameManager.I;
 
     public bool Unlocked => G.S.quest >= 11;
-    public bool RaidTonight => Unlocked && (G.S.nights + 1) % 3 == 0;
-    public int NightsUntil => Unlocked ? (3 - (G.S.nights + 1) % 3) % 3 : -1;
+    int Every => G.factions != null ? G.factions.RaidEvery : 3; // a truce with the raiders spaces raids out, a feud brings them closer
+    public bool RaidTonight => Unlocked && (G.S.nights + 1) % Every == 0;
+    public int NightsUntil => Unlocked ? (Every - (G.S.nights + 1) % Every) % Every : -1;
     int Done => G.S.Stat("raids");
 
     int Alive
@@ -45,8 +46,9 @@ public class Raids : MonoBehaviour
         int z = G.S.zonesUnlocked;
         var options = new System.Collections.Generic.List<Kind> { Kind.Swarm };
         if (z >= 2) options.Add(Kind.WolfPack);
-        if (z >= 3) { options.Add(Kind.Gang); options.Add(Kind.Gang); }
-        if (z >= 3 && Done >= 2) options.Add(Kind.Siege);
+        bool truce = G.factions != null && G.factions.Truce; // no raider gangs during a truce
+        if (z >= 3 && !truce) { options.Add(Kind.Gang); options.Add(Kind.Gang); }
+        if (z >= 3 && Done >= 2 && !truce) options.Add(Kind.Siege);
         if (z >= 4) options.Add(Kind.Storm);
         var k = options[Random.Range(0, options.Count)];
         int twist = Done >= 1 && Random.value < 0.6f ? Random.Range(1, TwistNames.Length) : 0;
@@ -77,7 +79,7 @@ public class Raids : MonoBehaviour
         if (night && !wasNight)
         {
             G.S.nights++;
-            if (Unlocked && G.S.nights % 3 == 0) StartRaid();
+            if (Unlocked && G.S.nights % Every == 0) StartRaid();
         }
         if (!night && wasNight)
         {
@@ -119,6 +121,7 @@ public class Raids : MonoBehaviour
         waveT = 3f;
         stolen = lost = 0;
         toldAway = false;
+        G.factions?.OnRaidStart();
         G.Toast($"RAID: {KindNames[(int)Type]}{(Twist > 0 ? " - " + TwistNames[Twist] : "")}! Defend the camp!");
         Sfx.Play(Sfx.Hurt, 0.8f);
         G.cam.Shake(0.4f);
@@ -187,6 +190,7 @@ public class Raids : MonoBehaviour
     void EndRaid()
     {
         Active = false;
+        G.factions?.OnRaidEnd();
         foreach (var e in Enemy.All.ToArray()) if (e.raid) Destroy(e.gameObject);
         G.S.AddStat("raids");
         int bonus = Type == Kind.Siege || Type == Kind.Storm ? 4 : 0;

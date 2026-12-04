@@ -1520,6 +1520,72 @@ public static class Program
             G.player.Teleport(World.BaseCenter + new Vector3(0, 0, -3)); Frames(5);
         }
 
+        {
+            Console.WriteLine("\n-- caravan / factions --");
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            DevTools.God = true;
+            G.S.time = 0.5f;
+            int n0 = G.S.nights;
+            var f = G.factions;
+            int baseN = (n0 / 4 + 2) * 4;
+            G.S.nights = baseN + 1; Frames(3);
+            Check(!f.caravan.activeSelf && !Interactable.All.OfType<TraderStall>().Any(), "no caravan most days");
+            G.S.nights = baseN + 2; Frames(3);
+            Check(f.caravan.activeSelf && Interactable.All.OfType<TraderStall>().Any() && World.InBase(f.caravan.transform.position), "every 4th day the Wayfarer caravan stops at camp");
+            var stock = f.Stock();
+            Check(stock.Count >= 5, $"it sells a handful of things ({string.Join(", ", stock.Select(o => o.count + " " + o.name + " " + o.price + "g"))})");
+            G.S.coins = 200;
+            var o0 = stock[0]; int have0 = G.S.items[(int)o0.item];
+            Check(f.Buy(0) && G.S.items[(int)o0.item] == have0 + o0.count && G.S.coins == 200 - o0.price, "buy something for gold");
+            Check(!f.Buy(0) && f.Bought(0), "each offer once per visit");
+            G.S.nights = baseN + 6; Frames(2);
+            Check(!f.Bought(0), "new stock next visit");
+            int coinsB = G.S.coins; G.S.stored[(int)Res.Wood] = 30;
+            Check(f.SellRes(Res.Wood) && G.S.coins == coinsB + 1 && G.S.stored[(int)Res.Wood] == 20, "sell 10 wood for 1 gold (gold stays rare)");
+            // jobs
+            G.S.wayStep = 0; int scav0 = G.S.repScav;
+            G.S.stored[(int)Res.Wood] = 30; G.S.stored[(int)Res.Fiber] = 30;
+            Check(f.JobReady(0), "the first Wayfarer job: wood and fiber");
+            f.TurnInJob();
+            Check(G.S.wayStep == 1 && G.S.repScav == Mathf.Min(100, scav0 + 15), "hand it in: Wayfarers like you more");
+            Check(!f.JobReady(1) && f.JobProgress(1).StartsWith("0/6"), "next: clear raiders off the road");
+            // raiders: truce and feud
+            G.S.repRaid = 35;
+            Check(f.Truce && f.RaidEvery == 4, "a truce spaces raids out to every 4th night");
+            bool gang = false;
+            for (int i = 0; i < 40; i++) { G.raids.Pick(); if (G.S.nextRaid / 10 == (int)Raids.Kind.Gang || G.S.nextRaid / 10 == (int)Raids.Kind.Siege) gang = true; }
+            Check(!gang, "and no raider gangs or sieges during it");
+            G.S.nextRaid = -1;
+            G.S.repRaid = -70;
+            Check(f.RaidEvery == 2, "a feud brings them every other night");
+            G.S.repRaid = -10;
+            // the envoy
+            G.S.nights = baseN + 4; G.S.envoyNight = -1; Frames(3);
+            Check(f.envoy.activeSelf && Interactable.All.OfType<EnvoyNPC>().Any(), "on other days a raider envoy waits at the gate");
+            G.S.raidStep = 0; G.S.stored[(int)Res.Scrap] = 40; int raid0 = G.S.repRaid, sc1 = G.S.repScav;
+            f.AnswerEnvoy(true);
+            Frames(3);
+            Check(G.S.repRaid == raid0 + 15 && G.S.repScav == sc1 - 5 && !f.envoy.activeSelf, "pay the tribute: raiders +15, Wayfarers -5, and the envoy leaves");
+            G.S.envoyNight = -1; Frames(2);
+            int raid1 = G.S.repRaid;
+            f.AnswerEnvoy(false);
+            Check(G.S.repRaid == raid1 - 10, "or refuse: raiders -10");
+            // Wayfarer allies in a raid
+            G.S.repScav = 60;
+            G.S.nextRaid = 0; G.raids.StartRaid();
+            Check(f.AllyCount == 2, "Wayfarer friends come to help in a raid");
+            Frames(5);
+            var ally = GameObject.Everything.Select(g => g.GetComponent<Ally>()).First(a => a != null);
+            var foe = Enemy.Spawn(EnemyKind.Mutant, ally.transform.position + new Vector3(0, 0, 6), 0, false);
+            foe.raid = true; foe.speed = 0; float fhp = foe.hp;
+            Frames(120);
+            Check(foe.hp < fhp || !Enemy.All.Contains(foe), "and they shoot at raid enemies");
+            typeof(Raids).GetMethod("EndRaid", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(G.raids, null);
+            Frames(2);
+            Check(f.AllyCount == 0, "and go home when it's over");
+            G.S.nights = n0; G.S.envoyNight = n0; Frames(2);
+        }
+
         // snapshots for the 3D preview (real generated world, fade state from the simulation)
         foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
         G.S.time = 0.4f;

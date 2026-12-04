@@ -5,7 +5,7 @@ using UnityEngine;
 // all the UI, drawn with IMGUI (zero scene setup). rounded cards, cozy palette.
 public partial class HUD : MonoBehaviour
 {
-    public enum Win { None, Inventory, Craft, Survivor, Note, Map, Build, Shop, Pause, Customize, Offline, Building, Journal, Tasks, Settings, Dev, Plant }
+    public enum Win { None, Inventory, Craft, Survivor, Note, Map, Build, Shop, Pause, Customize, Offline, Building, Journal, Tasks, Settings, Dev, Plant, Trade, Envoy }
     public Win win;
 
     // a quick fade to black and back, with something happening in the dark (going into a cave)
@@ -1006,6 +1006,8 @@ public partial class HUD : MonoBehaviour
             case Win.Note: DrawNote(); break;
             case Win.Map: DrawMap(); break;
             case Win.Plant: DrawPlant(); break;
+            case Win.Trade: DrawTrade(); break;
+            case Win.Envoy: DrawEnvoy(); break;
             case Win.Build: DrawBuild(); break;
             case Win.Shop: DrawShop(); break;
             case Win.Pause: DrawPause(); break;
@@ -1030,6 +1032,8 @@ public partial class HUD : MonoBehaviour
             case Win.Note: return noteTitle;
             case Win.Map: return "Map";
             case Win.Plant: return "Farm plot";
+            case Win.Trade: return "Wayfarer caravan";
+            case Win.Envoy: return "Raider envoy";
             case Win.Build: return "Build";
             case Win.Shop: return "Shop";
             case Win.Pause: return "Paused";

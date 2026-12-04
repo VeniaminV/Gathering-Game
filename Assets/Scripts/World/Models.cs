@@ -1551,6 +1551,32 @@ public static class Models
         return t;
     }
 
+    // the Wayfarer caravan: a covered wagon with crates and lanterns
+    public static void Wagon(Transform t)
+    {
+        Color w = Art.Hex("#A87444"), d = DarkWood;
+        Art.P(Cube, t, new Vector3(0, 0.75f, 0), new Vector3(2.8f, 0.5f, 1.5f), w, true);
+        for (int i = 0; i < 4; i++)
+        {
+            float a = Mathf.Lerp(-70, 70, i / 3f);
+            var arc = Art.Node("arc", t, new Vector3(0, 1f, 0));
+            arc.localEulerAngles = new Vector3(a, 0, 0);
+            Art.P(Cube, arc, new Vector3(0, 0.75f, 0), new Vector3(2.7f, 0.06f, 0.82f), i % 2 == 0 ? Art.Hex("#F2E8D5") : Art.Hex("#E0D2B5"));
+        }
+        for (int sx = -1; sx <= 1; sx += 2)
+            for (int sz = -1; sz <= 1; sz += 2)
+                Art.P(Cyl, t, new Vector3(sx * 0.95f, 0.45f, sz * 0.82f), new Vector3(0.9f, 0.05f, 0.9f), new Vector3(90, 0, 0), d);
+        Art.P(Cube, t, new Vector3(-1.8f, 0.55f, 0), new Vector3(1f, 0.08f, 0.12f), d); // shaft
+        Crate(Art.Node("crate", t, new Vector3(1.9f, 0, 0.6f)), Art.Hex("#B08050"));
+        Barrel(t, new Vector3(1.8f, 0, -0.5f), Art.Hex("#4F7CAC"));
+        var lamp = Art.Node("lamp", t, new Vector3(-1.4f, 1.3f, 0.75f));
+        Art.P(Cube, lamp, Vector3.zero, new Vector3(0.16f, 0.2f, 0.16f), Art.Hex("#FFD58A"), false, 1.8f);
+        DayNight.NightLights.Add(Art.PointLight(lamp, Vector3.zero, Art.Hex("#FFD08A"), 7, 1.5f));
+        // a striped sign so you can tell it's a shop
+        Art.P(Cube, t, new Vector3(0, 2.15f, 0.8f), new Vector3(1.2f, 0.35f, 0.04f), Art.Hex("#2E86C1"));
+        Art.P(Cube, t, new Vector3(0, 2.15f, 0.83f), new Vector3(0.9f, 0.1f, 0.02f), Color.white);
+    }
+
     // the tanning rack: a frame with stretched hides, a soaking tub and a scraping log
     public static Transform TanningRack(Transform parent)
     {

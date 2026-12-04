@@ -665,6 +665,7 @@ public class Enemy : MonoBehaviour
                 G.hud.Popup(transform.position, "+2 Raw Meat, +1 Hide", new Color(1f, 0.6f, 0.55f));
                 break;
             case EnemyKind.Raider:
+                G.factions?.OnRaiderKilled(raid);
                 if (G.GivePart(Item.SteelPipe, 0.06f, transform.position) || G.GivePart(Item.AxeHead, 0.04f, transform.position) || G.GivePart(Item.SawBlade, 0.04f, transform.position)) { }
                 else if (r < 0.5f) { G.S.items[(int)Item.CannedFood]++; G.Toast("Raider dropped Canned Food"); }
                 else if (r < 0.75f) { G.S.items[(int)Item.Bullet] += 3; G.Toast("Raider dropped 3 Bullets"); }

@@ -404,3 +404,17 @@ public class FishingSpot : Interactable
 
     void Stop() { fishing = false; if (bobber != null) Destroy(bobber.gameObject); bobber = null; }
 }
+
+// the Wayfarer caravan (only at camp every 4th day)
+public class TraderStall : Interactable
+{
+    public override string Prompt => "Trade with the Wayfarers";
+    public override void Interact(Player p) { G.hud.Open(HUD.Win.Trade); }
+}
+
+// the raider envoy at the south gate: hear the demand
+public class EnvoyNPC : Interactable
+{
+    public override string Prompt => "Talk to the raider envoy";
+    public override void Interact(Player p) { G.hud.Open(HUD.Win.Envoy); }
+}

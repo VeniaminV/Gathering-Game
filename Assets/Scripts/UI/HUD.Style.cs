@@ -179,7 +179,7 @@ public partial class HUD
             case Win.Map: return "map";
             case Win.Journal: case Win.Note: return "book";
             case Win.Tasks: return "tasks";
-            case Win.Shop: return "coin";
+            case Win.Shop: case Win.Trade: return "coin";
             case Win.Pause: case Win.Settings: case Win.Dev: return "menu";
         }
         return null;
