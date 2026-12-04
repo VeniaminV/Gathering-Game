@@ -394,23 +394,23 @@ public static class Data
     }
 
     // decor / defenses you place freely inside camp ------------------------
-    public static readonly string[] DecorNames = { "Campfire", "Fence", "Lamp Post", "Flower Planter", "Bench", "Wooden Wall", "Spike Trap", "Turret", "Picnic Table", "Veggie Garden", "Water Well", "Scarecrow", "Bunk Bed", "Farm Plot", "Generator", "Solar Panel", "Electric Fence" };
-    public static readonly string[] DecorNotes = { "heals you nearby", "slows raiders a bit", "lights up at night", "pretty!", "a place to sit", "blocks raiders until broken", "hurts and slows enemies", "shoots enemies near camp", "lunch for everyone", "carrots and cabbages", "every camp needs one", "keeps the crows away (mostly)", "+1 bed for a survivor", "grow your own crops", "burns coal for camp power", "free power by day", "zaps raiders when powered" };
+    public static readonly string[] DecorNames = { "Campfire", "Fence", "Lamp Post", "Flower Planter", "Bench", "Wooden Wall", "Spike Trap", "Turret", "Picnic Table", "Veggie Garden", "Water Well", "Scarecrow", "Bunk Bed", "Farm Plot", "Generator", "Solar Panel", "Electric Fence", "Trophy Shelf", "Dog Bed" };
+    public static readonly string[] DecorNotes = { "heals you nearby", "slows raiders a bit", "lights up at night", "pretty!", "a place to sit", "blocks raiders until broken", "hurts and slows enemies", "shoots enemies near camp", "lunch for everyone", "carrots and cabbages", "every camp needs one", "keeps the crows away (mostly)", "+1 bed for a survivor", "grow your own crops", "burns coal for camp power", "free power by day", "zaps raiders when powered", "shows off your trophies and relics", "a comfy spot for a dog, if you ever find one" };
     public static readonly int[][] DecorCosts =
     {
         C(wood: 5, stone: 3), C(wood: 3), C(wood: 1, scrap: 4), C(stone: 4, fiber: 2), C(wood: 6),
         C(wood: 8, stone: 4), C(wood: 4, scrap: 6), C(stone: 10, scrap: 25, crystal: 2),
-        C(wood: 8), C(wood: 4, fiber: 6), C(wood: 4, stone: 12), C(wood: 3, fiber: 5), C(wood: 14, fiber: 8), C(wood: 6, fiber: 4), C(stone: 10, scrap: 20, iron: 4), C(scrap: 10, copper: 6, crystal: 2), C(wood: 4, scrap: 8, copper: 4)
+        C(wood: 8), C(wood: 4, fiber: 6), C(wood: 4, stone: 12), C(wood: 3, fiber: 5), C(wood: 14, fiber: 8), C(wood: 6, fiber: 4), C(stone: 10, scrap: 20, iron: 4), C(scrap: 10, copper: 6, crystal: 2), C(wood: 4, scrap: 8, copper: 4), C(wood: 10, stone: 4), C(wood: 3, fiber: 6)
     };
     // building + level needed to unlock each decor (null = always)
-    public static readonly string[] DecorNeedsBuilding = { null, null, null, null, null, "workbench", "workbench", "workshop", null, null, null, null, "house1", null, "workshop", "workshop", "workshop" };
-    public static readonly int[] DecorNeedsLevel = { 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0, 1, 0, 1, 2, 1 };
-    public const int BunkBed = 12, FarmPlotDecor = 13, Generator = 14, SolarPanel = 15, ElectricFence = 16;
-    public static bool IsDefenseOrPower(int type) => IsDefense(type) || type >= 14;
+    public static readonly string[] DecorNeedsBuilding = { null, null, null, null, null, "workbench", "workbench", "workshop", null, null, null, null, "house1", null, "workshop", "workshop", "workshop", null, null };
+    public static readonly int[] DecorNeedsLevel = { 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0, 1, 0, 1, 2, 1, 0, 0 };
+    public const int BunkBed = 12, FarmPlotDecor = 13, Generator = 14, SolarPanel = 15, ElectricFence = 16, TrophyShelf = 17, DogBed = 18;
+    public static bool IsDefenseOrPower(int type) => IsDefense(type) || (type >= 14 && type <= 16);
     public static bool IsDefense(int type) => type >= 5 && type <= 7;
     public static Item DecorPart(int type) => type == 7 ? Item.SpareParts : Item.None; // turrets need a spare part
-    public static readonly float[] DecorHp = { 80, 60, 40, 40, 40, 180, 90, 120, 50, 50, 80, 30, 60, 40, 120, 60, 90 };          // raiders can break these
-    public static readonly float[] DecorRadius = { 1.1f, 1.1f, 0.4f, 0.6f, 0.9f, 1.1f, 0.9f, 0.8f, 1.2f, 1.2f, 0.9f, 0.5f, 1.1f, 1.6f, 0.9f, 0.9f, 1.1f }; // footprint for placing
+    public static readonly float[] DecorHp = { 80, 60, 40, 40, 40, 180, 90, 120, 50, 50, 80, 30, 60, 40, 120, 60, 90, 60, 40 };          // raiders can break these
+    public static readonly float[] DecorRadius = { 1.1f, 1.1f, 0.4f, 0.6f, 0.9f, 1.1f, 0.9f, 0.8f, 1.2f, 1.2f, 0.9f, 0.5f, 1.1f, 1.6f, 0.9f, 0.9f, 1.1f, 1.1f, 0.7f }; // footprint for placing
 
     // survivors you meet from v0.12 on: each gives the whole camp a small perk while they live there
     public static readonly Dictionary<string, string> Perks = new Dictionary<string, string>

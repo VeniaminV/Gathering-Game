@@ -5,7 +5,7 @@ using UnityEngine;
 // swap any of these for real clips later (just assign an AudioClip).
 public static class Sfx
 {
-    public static AudioClip Chop, Mine, Pick, Swing, Hit, Hurt, Shoot, Craft, Build, Coin, Click, Quest, Heal, Rummage, Creak;
+    public static AudioClip Chop, Mine, Pick, Swing, Hit, Hurt, Shoot, Craft, Build, Coin, Click, Quest, Heal, Rummage, Creak, Bark, Thunder, Dig, Horn;
     static AudioSource src;
     const int Rate = 44100;
 
@@ -44,6 +44,17 @@ public static class Sfx
         Rummage = Make("rummage", 0.55f, (t, d) => noise() * 0.4f * (0.55f + 0.45f * Mathf.Sin(t * 2 * Mathf.PI * 11f)) * Mathf.Sin(t / d * Mathf.PI));
         Creak = Make("creak", 0.4f, (t, d) => Square(t, 170f + 70f * Mathf.Sin(t * 18f)) * 0.1f * Mathf.Sin(t / d * Mathf.PI) + noise() * 0.03f);
         Click = Make("click", 0.035f, (t, d) => Mathf.Sin(t * 2 * Mathf.PI * 1400f) * Mathf.Exp(-t * 120f) * 0.5f);
+        // v0.18: Scout's bark (two quick yips), storm thunder, digging, the Crystal Storm wave horn
+        Bark = Make("bark", 0.32f, (t, d) =>
+        {
+            float lt = t < 0.14f ? t : t - 0.17f;
+            if (lt < 0) return 0f;
+            return (Square(lt, 520f - lt * 1800f) * 0.25f + noise() * 0.15f) * Mathf.Exp(-lt * 22f);
+        });
+        float rumble = 0;
+        Thunder = Make("thunder", 1.4f, (t, d) => { rumble = rumble * 0.985f + noise() * 0.015f; return (rumble * 9f + noise() * 0.5f * Mathf.Exp(-t * 14f)) * Mathf.Exp(-t * 2.2f); });
+        Dig = Make("dig", 0.3f, (t, d) => noise() * 0.5f * Mathf.Exp(-t * 12f) * (0.6f + 0.4f * Mathf.Sin(t * 2 * Mathf.PI * 30f)));
+        Horn = Make("horn", 0.9f, (t, d) => (Mathf.Sin(t * 2 * Mathf.PI * 147f) * 0.5f + Mathf.Sin(t * 2 * Mathf.PI * 220f) * 0.3f + Square(t, 147f) * 0.08f) * Mathf.Min(1f, t * 8f) * Mathf.Clamp01((d - t) * 3f));
     }
 
     static float Square(float t, float f) => Mathf.Sin(t * 2 * Mathf.PI * f) > 0 ? 1f : -1f;

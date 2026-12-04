@@ -12,6 +12,8 @@ public class Enemy : MonoBehaviour
     float stuckT, sideSign = 1f;
     public int zone;
     public bool nightOnly, raid, boss;
+    public bool hunt; // Crystal Storm arena: always comes for you, from anywhere
+    public static bool NoScale; // the arena sets its own numbers; New Game+ / difficulty don't touch them
     public string bossFlag;
 
     Models.Rig rig;
@@ -131,6 +133,12 @@ public class Enemy : MonoBehaviour
             Fx.Burst(pos + Vector3.up, Models.Crystal, 24, 6f);
         }
         e.rig.root.localScale = Vector3.one * e.scale;
+        if (!NoScale)
+        {
+            // New Game+ loops and the difficulty setting
+            e.hp = e.maxHp = e.maxHp * GameManager.I.EnemyHpMult;
+            e.dmg *= GameManager.I.EnemyDmgMult;
+        }
         return e;
     }
 
@@ -268,7 +276,8 @@ public class Enemy : MonoBehaviour
         float range = (angry ? aggro * 2f : aggro) * (G.dayNight.IsNight ? 1.4f : 1f);
         if (raid) range = kind == EnemyKind.RaiderArcher ? 16f : kind == EnemyKind.Wolf || kind == EnemyKind.FrostWolf ? 14f : angry ? 12f : 7.5f; // close = you're the target
         bool inZone = World.ZoneAt(p.transform.position.z) == zone;
-        bool chase = !p.dead && !G.hud.BuildMode && dist < range && (raid || boss || (inZone && !World.InBase(p.transform.position)));
+        if (hunt) range = 999f;
+        bool chase = !p.dead && !G.hud.BuildMode && dist < range && (raid || boss || hunt || (inZone && !World.InBase(p.transform.position)));
         if (G.hud.BuildMode && !raid) angry = false;
         rageT -= dt;
 
@@ -686,12 +695,33 @@ public class Enemy : MonoBehaviour
         if (hp <= 0) Die();
     }
 
+    // Scout's bites: no knockback, no hints about melee, bosses don't get cross about it
+    public void PetBite(float d)
+    {
+        if (dying) return;
+        if (IsMutant) d *= 0.6f;
+        hp -= d;
+        punch = 0.5f;
+        angry = true;
+        Fx.Burst(transform.position + Vector3.up * 0.6f * scale, IsMutant ? Models.Crystal : new Color(0.85f, 0.25f, 0.2f), 3, 2f);
+        G.hud.Popup(transform.position + Vector3.up * (scale - 1f), Mathf.RoundToInt(d).ToString(), new Color(1f, 0.85f, 0.55f));
+        if (hp <= 0) Die();
+    }
+
     void Die()
     {
         if (dying) return;
         dying = true;
         All.Remove(this);
         if (tele != null) Destroy(tele.gameObject);
+        if (hunt && G.arena != null && G.arena.Running)
+        {
+            // the Crystal Storm: no loot, no story flags, no stats - it's its own little game
+            if (ActiveBoss == this) ActiveBoss = null;
+            G.arena.OnKill(this);
+            Fx.Burst(transform.position + Vector3.up * 0.6f, Models.Crystal, 16, 4.5f);
+            return;
+        }
         float r = Random.value;
         var here = World.AreaAt(transform.position); // dungeon enemies sometimes carry the vault keycard
         if (here != null && here.keycard != Item.None && Random.value < 0.1f) { G.S.items[(int)here.keycard]++; G.Toast($"It dropped a {Data.Name(here.keycard)}!"); }
@@ -752,13 +782,13 @@ public class Enemy : MonoBehaviour
         {
             if (!string.IsNullOrEmpty(bossFlag)) G.SetFlag(bossFlag);
             G.SetFlag("boss_" + kind);
-            G.S.coins += 15;
+            G.S.coins += 15 + 5 * G.S.ngLoop;
             G.AddStored(Res.Crystal, kind == EnemyKind.AlphaWolf ? 2 : 5);
             if (kind == EnemyKind.AlphaWolf) G.GivePart(Item.Sinew, 1f, transform.position);
             if (kind == EnemyKind.RaiderBoss) G.GivePart(Item.SteelPipe, 1f, transform.position);
             if (kind == EnemyKind.FrostStalker) G.GivePart(Item.SwordBlade, 1f, transform.position);
             if (kind == EnemyKind.CrystalBrute) G.GivePart(Item.CrystalCore, 1f, transform.position);
-            G.Toast($"{Data.Enemy(kind).name} defeated! +15 gold, crystal sent to camp");
+            G.Toast($"{Data.Enemy(kind).name} defeated! +{15 + 5 * G.S.ngLoop} gold, crystal sent to camp");
             Sfx.Play(Sfx.Quest, 0.9f);
             G.cam.Shake(0.6f);
             Fx.Burst(transform.position + Vector3.up * 1.5f, Models.GoldC, 40, 8f);

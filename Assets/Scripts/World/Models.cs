@@ -1491,6 +1491,22 @@ public static class Models
         for (int r = 0; r < 4; r++) Art.P(Cube, t, new Vector3(0.75f, 0.3f + r * 0.32f, 0.52f), new Vector3(0.32f, 0.05f, 0.05f), d);
     }
 
+    // a round cushion with a raised rim and a food bowl, for Scout (v0.18)
+    public static void DogBedModel(Transform parent, Vector3 pos, float rot)
+    {
+        var t = Art.Node("DogBed", parent, pos);
+        t.localEulerAngles = new Vector3(0, rot, 0);
+        Art.P(Cyl, t, new Vector3(0, 0.08f, 0), new Vector3(1.1f, 0.08f, 1.1f), Art.Hex("#7A4E8C"));
+        Art.P(Cyl, t, new Vector3(0, 0.13f, 0), new Vector3(0.85f, 0.05f, 0.85f), Art.Hex("#E8DCC8"));
+        for (int i = 0; i < 8; i++)
+        {
+            float a = i * 45f * Mathf.Deg2Rad;
+            Art.P(Sphere, t, new Vector3(Mathf.Sin(a) * 0.5f, 0.18f, Mathf.Cos(a) * 0.5f), new Vector3(0.32f, 0.22f, 0.32f), Art.Hex("#7A4E8C"));
+        }
+        Art.P(Cyl, t, new Vector3(0.75f, 0.05f, -0.45f), new Vector3(0.3f, 0.05f, 0.3f), Art.Hex("#C0392B"));
+        Art.P(Cyl, t, new Vector3(0.75f, 0.08f, -0.45f), new Vector3(0.22f, 0.02f, 0.22f), Art.Hex("#8A5A30"));
+    }
+
     // armor on a character: head (0) body (1) feet (2), tier 1 cloth .. 4 crystal
     public static void GearPiece(Transform root, Rig rig, int slot, int tier)
     {

@@ -460,6 +460,9 @@ public class Player : MonoBehaviour
         dead = true;
         health = 0;
         deadTimer = 3f;
+        deathT = 0f;
+        vel = Vector3.zero;
+        if (G.InArena) { deadTimer = 99f; G.arena.PlayerDown(); G.Toast("Down! The storm wins this time."); return; } // the arena sends you home itself; nothing is lost
         int arrows = G.S.items[(int)Item.Arrow] / 2, bullets = G.S.items[(int)Item.Bullet] / 2;
         G.S.items[(int)Item.Arrow] -= arrows;
         G.S.items[(int)Item.Bullet] -= bullets;
@@ -468,6 +471,16 @@ public class Player : MonoBehaviour
         deathT = 0f;
         vel = Vector3.zero;
         G.Toast("You got knocked out! Your loot bag was dropped where you fell.");
+    }
+
+    // back on your feet where you are (leaving the arena)
+    public void Revive(float hp)
+    {
+        dead = false;
+        health = Mathf.Clamp(hp, 1f, maxHealth);
+        rig.root.localEulerAngles = Vector3.zero;
+        rig.root.localPosition = Vector3.zero;
+        popT = 0f;
     }
 
     void Respawn()

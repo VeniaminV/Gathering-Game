@@ -1730,6 +1730,128 @@ public static class Program
             G.S.nights = n0; Frames(2);
         }
 
+        // v0.18 replay: collections, Scout, the Crystal Storm, New Game+
+        {
+            void WaitScene() { int g2 = 0; while (G.cutscene.Playing && g2++ < 60 * 60) { Input.pressed.Add(KeyCode.Space); Frames(1); Input.pressed.Clear(); Frames(1); } }
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            G.hud.win = HUD.Win.None; Frames(2);
+            // collections
+            G.S.collection.Clear(); Collections.Version++;
+            G.S.flags.Remove("boss_AlphaWolf"); Frames(70);
+            Check(!G.collections.Has("t_alpha"), "no trophy before the fight");
+            G.SetFlag("boss_AlphaWolf"); Frames(70);
+            Check(G.collections.Has("t_alpha"), "beat the Alpha Wolf: its fang goes in the collection");
+            int relics0 = G.collections.RelicCount;
+            Check(G.collections.TryRelic(1f, G.player.transform.position) && G.collections.RelicCount == relics0 + 1, "relics turn up in crates (never one you already have)");
+            Vector3 shelfAt = Vector3.zero; bool found = false;
+            for (int k = 0; k < 200 && !found; k++) { var c = World.BaseCenter + new Vector3((k % 20 - 10) * 0.9f, 0, (k / 20 - 5) * 1.2f); if (G.world.CanPlaceDecor(c) && Placed.All.All(pl => (pl.Pos - c).magnitude > 2.5f)) { shelfAt = c; found = true; } }
+            Check(found, "room for a Trophy Shelf in camp");
+            var shelfPl = G.world.PlaceDecor(Data.TrophyShelf, shelfAt, 0); Frames(3);
+            var shelf = shelfPl.GetComponentInChildren<TrophyShelf>();
+            var shelfItems = shelf != null ? shelf.transform.Find("Items") : null;
+            Check(shelf != null && shelfItems != null && shelfItems.childCount == Mathf.Min(G.S.collection.Count, 6) && shelfItems.childCount >= 2, $"the shelf shows what you've collected ({shelfItems?.childCount})");
+            G.collections.Add("r_duck"); G.collections.Add("r_teddy"); Frames(2);
+            Check(shelf.transform.Find("Items").childCount == Mathf.Min(G.S.collection.Count, 6), "and updates when you find more");
+            Check(!Data.IsDefenseOrPower(Data.TrophyShelf) && !Data.IsDefenseOrPower(Data.DogBed), "shelves and dog beds count as camp decor (mood)");
+
+            // Scout
+            var dog = G.dog;
+            var dw = World.Areas.First(a => a.id == "deepwoods");
+            Check(dog != null && !dog.Rescued && dw.Contains(dog.transform.position), "a hurt dog is waiting in the Deep Woods");
+            G.player.Teleport(dog.transform.position + new Vector3(0, 0, -1.5f)); Frames(4);
+            Check(G.player.focusInteract == dog, "you can walk up to him");
+            G.S.items[(int)Item.CookedMeat] = 0; dog.Interact(G.player);
+            Check(!dog.Rescued, "he needs food and a bandage first");
+            G.S.items[(int)Item.CookedMeat] = 2; G.S.items[(int)Item.Bandage] = 1;
+            dog.Interact(G.player); WaitScene();
+            Check(dog.Rescued && dog.Following && G.S.items[(int)Item.CookedMeat] == 0, "fed and patched up: Scout follows you");
+            var fieldPos = World.ZoneEntry(1) + new Vector3(0, 0, 12);
+            G.player.Teleport(fieldPos); Frames(30);
+            Check(Vector3.Distance(dog.transform.position, G.player.transform.position) < 6f, "he keeps up (even when you travel)");
+            var wolf = Enemy.Spawn(EnemyKind.Wolf, G.player.transform.position + new Vector3(3, 0, 2), 1, false);
+            float w0 = wolf.hp; Frames(120);
+            Check(!wolf || wolf.hp < w0 || !Enemy.All.Contains(wolf), "he bites whatever comes for you");
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            Frames(2);
+            typeof(Dog).GetField("sniffT", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(dog, 0f);
+            Frames(3);
+            var digSpot = Interactable.All.OfType<DigSpot>().FirstOrDefault();
+            var pointed = typeof(Dog).GetField("pointing", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(dog);
+            Check(digSpot != null || pointed != null, "now and then he sniffs something out");
+            if (digSpot == null) { typeof(Dog).GetField("pointing", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(dog, null); for (int k = 0; k < 6 && digSpot == null; k++) { typeof(Dog).GetField("sniffT", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(dog, 0f); Frames(3); digSpot = Interactable.All.OfType<DigSpot>().FirstOrDefault(); } }
+            int digs0 = G.S.Stat("digs");
+            if (digSpot != null) { digSpot.Interact(G.player); Frames(2); }
+            Check(G.S.Stat("digs") == digs0 + 1 && !Interactable.All.OfType<DigSpot>().Any(), "dig it up for a little something");
+            G.S.dogHp = 3f;
+            var boar = Enemy.Spawn(EnemyKind.Boar, G.player.transform.position + new Vector3(2, 0, 2), 1, false);
+            int gd = 0; while (G.S.dogRest <= 0 && gd++ < 600) Frames(1);
+            Check(G.S.dogRest > 0 && Vector3.Distance(dog.transform.position, dog.Home) < 1.5f, "if he gets hurt he limps home and rests");
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            G.S.dogRest = 0.05f; Frames(10);
+            Check(dog.Following, "then comes back to you");
+            dog.SendHome(); Frames(2);
+            Check(G.S.dogState == 2 && !dog.Following, "send him home from the backpack");
+            G.S.dogState = 1;
+
+            // the Crystal Storm
+            G.player.Teleport(World.BaseCenter + new Vector3(3, 0, -3)); Frames(5);
+            G.S.flags.Remove("storm_unlocked"); G.S.flags.Remove("boss_Heart");
+            Check(G.arena.WhyNot != null, "the Crystal Storm opens after the Heart");
+            G.SetFlag("storm_unlocked");
+            var before = (int[])G.S.items.Clone(); int bat0 = G.S.batTier, quest0 = G.S.quest, kills0 = G.S.Stat("kills"); float t0 = G.S.time;
+            Vector3 from = G.player.transform.position;
+            G.arena.Begin(0); Frames(60);
+            var arenaA = World.Areas.First(a => a.id == "arena");
+            Check(G.InArena && arenaA.Contains(G.player.transform.position), "into the arena");
+            Check(G.Has(Item.Bat) && G.S.batTier == Data.BatTiers.Length - 1 && G.S.items[(int)Item.IronChestplate] == 1 && G.S.items[(int)Item.Arrow] == 0, "with the Brawler kit instead of your own stuff");
+            int[] savedItems = null; int savedBat = -1; Vector3 savedAt = Vector3.zero;
+            G.arena.WithStory(() => { savedItems = (int[])G.S.items.Clone(); savedBat = G.S.batTier; savedAt = new Vector3(G.S.px, 0, G.S.pz); });
+            Check(savedItems.SequenceEqual(before) && savedBat == bat0 && Vector3.Distance(savedAt, from) < 0.5f, "saving in there writes your real backpack and spot to disk");
+            Check(G.S.batTier == Data.BatTiers.Length - 1 && G.Has(Item.IronChestplate), "and you keep the kit while you play");
+            Frames(60 * 6);
+            Check(G.arena.Wave == 1 && Enemy.All.Any(e => arenaA.Contains(e.transform.position) && e.hunt), "wave 1 comes through the rifts");
+            int guard2 = 0;
+            while (G.arena.Wave < 3 && guard2++ < 60 * 90) { foreach (var e in Enemy.All.ToArray()) if (arenaA.Contains(e.transform.position)) e.Damage(99999, true, true); G.player.Heal(999); Frames(10); }
+            Check(G.arena.Wave >= 3, $"waves keep coming (wave {G.arena.Wave})");
+            Check(G.S.quest == quest0 && G.S.Stat("kills") == kills0 && Mathf.Abs(G.S.time - t0) < 0.001f, "nothing in there counts for the story, and the world's clock waits");
+            int best0 = G.S.Stat("storm_best");
+            DevTools.God = false; G.hud.win = HUD.Win.None; if (G.hud.BuildMode) G.hud.StopBuilding(); Frames(1);
+            Check(!G.Blocked, "(nothing in the way)");
+            G.player.Damage(99999); Frames(60 * 5);
+            Check(!G.InArena && !G.player.dead && Vector3.Distance(G.player.transform.position, from) < 1f, "go down and you're back where you were");
+            Check(G.S.items.SequenceEqual(before) && G.S.batTier == bat0, "with your own backpack, untouched");
+            Check(G.S.Stat("storm_best") >= 2 && G.hud.win == HUD.Win.Storm && G.arena.ShowResults, $"best wave saved ({G.S.Stat("storm_best")}), results shown");
+            Check(!Enemy.All.Any(e => arenaA.Contains(e.transform.position)), "the arena empties out");
+            G.hud.win = HUD.Win.None;
+            G.arena.Begin(1); Frames(60);
+            Check(G.InArena && G.Has(Item.Bow) && G.S.items[(int)Item.Arrow] == 150, "Ranger kit");
+            G.arena.Leave(); Frames(60);
+            Check(!G.InArena && G.S.items.SequenceEqual(before), "leave any time from the pause menu");
+            G.hud.win = HUD.Win.None;
+
+            // New Game+
+            G.SetFlag("talk_ilse_twin"); G.SetFlag("ach_first_wood"); G.SetFlag("boss_RaiderBoss");
+            G.S.Set(G.S.levels, "workbench", 3); if (!G.S.built.Contains("workbench")) G.S.built.Add("workbench");
+            var ng = G.NewGamePlusSave();
+            Check(ng.ngLoop == G.S.ngLoop + 1 && ng.coins == G.S.coins && ng.quest == 0 && ng.built.Count == 0, "New Game+: loop up, gold kept, story from the top");
+            Check(ng.collection.SequenceEqual(G.S.collection) && ng.dogState == 1 && ng.Get(ng.ngLevels, "workbench") == 3, "keeps the collection, Scout and what you unlocked");
+            Check(ng.flags.Contains("ach_first_wood") && ng.flags.Contains("storm_unlocked") && !ng.flags.Contains("boss_RaiderBoss") && !ng.flags.Contains("talk_ilse_twin"), "achievements stay, story flags don't");
+            Check(ng.Stat("storm_best") == G.S.Stat("storm_best") && ng.Stat("kills") == 0, "best runs stay, other counters start over");
+            var realLevels = G.S.ngLevels; var realLv = G.S.Get(G.S.levels, "workbench");
+            G.S.ngLevels = new List<KV>(); G.S.Set(G.S.ngLevels, "workbench", 3); G.S.Set(G.S.levels, "workbench", 1);
+            var blade = Data.Recipes.First(r => r.item == Item.CrystalBlade);
+            Check(G.Unlocked(blade), "rebuild the Workbench and its level 3 recipes are already there");
+            G.S.ngLevels = realLevels; G.S.Set(G.S.levels, "workbench", realLv);
+            Check(!G.Unlocked(blade) || realLv >= 3, "(only in New Game+)");
+            int loop0 = G.S.ngLoop; G.S.ngLoop = 1;
+            var tough = Enemy.Spawn(EnemyKind.Wolf, World.ZoneEntry(1) + new Vector3(5, 0, 20), 1, false);
+            Check(Mathf.Abs(tough.maxHp - 30f * 1.4f * new[] { 0.7f, 1f, 1.35f }[G.S.difficulty]) < 0.1f, $"enemies are tougher each loop ({tough.maxHp})");
+            UnityEngine.Object.Destroy(tough.gameObject);
+            G.S.ngLoop = loop0;
+            G.S.flags.Remove("talk_ilse_twin");
+            Frames(2);
+        }
+
         // snapshots for the 3D preview (real generated world, fade state from the simulation)
         foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
         G.S.time = 0.4f;

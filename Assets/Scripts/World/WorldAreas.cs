@@ -96,6 +96,25 @@ public partial class World
         Cave("oldmine", "Old Mine", 0, -1, 30, 60, 46);
         Cave("metro", "Metro Tunnels", 2, -1, 150, 196, 170);
         Cave("crystalmine", "Crystal Mine", 4, 1, 288, 336, 312);
+        // v0.18: where Scout is waiting to be found
+        var dw = Areas.Find(x => x.id == "deepwoods");
+        if (dw != null)
+        {
+            Dog.RescueSpot = dw.Center;
+            // (checked against what's already there, so the area's own layout doesn't shift)
+            bool Clear(Vector3 c)
+            {
+                foreach (var n in ResourceNode.All) if ((n.transform.position - c).magnitude < n.radius + 1.3f) return false;
+                foreach (var it in Interactable.All) if ((it.transform.position - c).magnitude < 2.4f) return false;
+                foreach (var e in Enemy.All) if ((e.transform.position - c).magnitude < 3f) return false;
+                return (Obstacles.Resolve(c, 0.8f) - c).sqrMagnitude < 0.001f;
+            }
+            for (int k = 0; k < 40; k++)
+            {
+                var c = dw.Clamp(dw.Center + new Vector3((k % 7 - 3) * 2.6f, 0, (k / 7 - 3) * 4.5f), 3f);
+                if (Clear(c)) { Dog.RescueSpot = c; break; }
+            }
+        }
 
         EdgeWalls();
         EdgeScenery();
@@ -103,6 +122,7 @@ public partial class World
         BuildExpeditions();
         rng = new System.Random(999);
         BuildCoast(); // v0.16
+        BuildArena(); // v0.18 (own seed)
         rng = keep;
     }
 

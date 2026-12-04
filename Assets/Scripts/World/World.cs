@@ -1167,6 +1167,7 @@ public partial class World : MonoBehaviour
         var b = Data.DecorNeedsBuilding[type];
         if (b == null) return true;
         if (G.BLevel(b) >= Data.DecorNeedsLevel[type]) return true;
+        if (G.BLevel(b) >= 1 && G.S.Get(G.S.ngLevels, b) >= Data.DecorNeedsLevel[type]) return true; // New Game+
         why = $"Needs {Data.Buildings[b].title} level {Data.DecorNeedsLevel[type]}";
         return false;
     }
@@ -1237,6 +1238,11 @@ public partial class World : MonoBehaviour
                 var ef = Models.ElectricFence(box, p, rot);
                 if (live) ef.gameObject.AddComponent<ElectricFence>();
                 break;
+            case 17:
+                var shelf = Collections.ShelfModel(box, p, rot);
+                if (live) { var ts = shelf.gameObject.AddComponent<TrophyShelf>(); ts.placed = box.GetComponent<Placed>(); ts.range = 2.4f; Obstacles.Add(shelf, Vector3.zero, 1.05f, 0.3f); }
+                break;
+            case 18: Models.DogBedModel(box, p, rot); break;
         }
         if (t != null && live)
         {

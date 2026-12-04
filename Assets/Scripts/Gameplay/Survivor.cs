@@ -279,7 +279,8 @@ public class Survivor : Interactable
             }
         }
 
-        // following
+        // following (but not into the Crystal Storm: that's a separate game)
+        if (G.InArena) return Vector3.zero;
         Vector3 behind = p.transform.position - p.aimDir * 2.2f + new Vector3(1.2f, 0, 0);
         Vector3 tf = behind - transform.position; tf.y = 0;
         if (tf.magnitude > 30f && !p.dead) { transform.position = behind; return Vector3.zero; } // got left behind (fast travel etc.)

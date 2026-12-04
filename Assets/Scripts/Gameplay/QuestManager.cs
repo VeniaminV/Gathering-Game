@@ -191,7 +191,7 @@ public class QuestManager : MonoBehaviour
     void Update()
     {
         var c = Current;
-        if (c == null || G.Blocked) return;
+        if (c == null || G.Blocked || G.InArena) return; // the arena kit must never tick story steps
 
         // the Heart wakes up when you get close
         if (G.S.quest == HeartStep && heart == null && !G.HasFlag("boss_Heart") && G.zones.Current == 4 &&

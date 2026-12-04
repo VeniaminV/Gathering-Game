@@ -58,6 +58,15 @@ public class Achievements : MonoBehaviour
         A("savior", "Savior", "Finish the story", 50, () => G.HasFlag("ending"));
         A("scavenger", "Scavenger", "Search 30 cupboards, fridges and shelves", 10, () => S.Stat("searched") >= 30);
         A("dear_diary", "Dear Diary", "Find all 6 pages of Ellie's diary", 15, () => S.Stat("pages") >= Diary.Pages.Length);
+        // v0.18: replay
+        A("good_boy", "Good Boy", "Rescue Scout in the Deep Woods", 10, () => S.dogState > 0);
+        A("digger", "Treasure Hound", "Dig up 10 things Scout found", 10, () => S.Stat("digs") >= 10);
+        A("storm_10", "Storm Chaser", "Clear 10 waves of the Crystal Storm", 15, () => S.Stat("storm_best") >= 10);
+        A("storm_20", "Eye of the Storm", "Clear 20 waves of the Crystal Storm", 30, () => S.Stat("storm_best") >= 20);
+        A("curator", "Curator", "Have 10 things in your collection", 10, () => S.collection.Count >= 10);
+        A("museum", "Museum Piece", "Find every old-world relic", 30, () => G.collections != null && G.collections.RelicCount >= Collections.Relics);
+        A("again", "Once More, With Feeling", "Start a New Game+", 20, () => S.ngLoop >= 1);
+        A("loop_3", "Groundhog Summer", "Reach loop 3 of New Game+", 30, () => S.ngLoop >= 2);
         A("picked_clean", "Picked Clean", "Search every building top to bottom", 25, () =>
         {
             int n = 0;
@@ -87,6 +96,7 @@ public class Achievements : MonoBehaviour
         t -= Time.unscaledDeltaTime;
         if (t > 0) return;
         t = 1f;
+        if (G.InArena) return;
         if (Time.unscaledTime - lastUnlockTime < 4.6f) return; // one banner at a time
         foreach (var a in all)
         {

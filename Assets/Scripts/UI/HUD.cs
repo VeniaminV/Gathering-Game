@@ -5,7 +5,7 @@ using UnityEngine;
 // all the UI, drawn with IMGUI (zero scene setup). rounded cards, cozy palette.
 public partial class HUD : MonoBehaviour
 {
-    public enum Win { None, Inventory, Craft, Survivor, Note, Map, Build, Shop, Pause, Customize, Offline, Building, Journal, Tasks, Settings, Dev, Plant, Trade, Envoy }
+    public enum Win { None, Inventory, Craft, Survivor, Note, Map, Build, Shop, Pause, Customize, Offline, Building, Journal, Tasks, Settings, Dev, Plant, Trade, Envoy, Storm, Collection, NewGamePlus }
     public Win win;
 
     // a quick fade to black and back, with something happening in the dark (going into a cave)
@@ -130,7 +130,12 @@ public partial class HUD : MonoBehaviour
         }
     }
 
-    void Toggle(Win w) { if (win == w) Close(); else Open(w); }
+    void Toggle(Win w)
+    {
+        if (win == w) { Close(); return; }
+        if (G.InArena && (w == Win.Map || w == Win.Build)) { ToastOnce("Not in the middle of the storm!"); return; }
+        Open(w);
+    }
     void Close() { win = Win.None; Sfx.Play(Sfx.Click); }
 
     // drawing primitives ----------------------------------------------------
@@ -315,7 +320,7 @@ public partial class HUD : MonoBehaviour
         DrawVignette();
         DrawWorldMarkers();
         DrawHUD();
-        DrawQuestMarker();
+        if (G.InArena) DrawArenaHud(); else DrawQuestMarker();
         DrawBossBar();
         DrawToasts();
         DrawAchievement();
@@ -323,7 +328,7 @@ public partial class HUD : MonoBehaviour
         {
             RR(new Rect(0, 0, VW, VH), new Color(0.1f, 0, 0, 0.35f), 0);
             Txt(new Rect(0, VH / 2 - 50, VW, 60), "Knocked out...", bigS, Cream, true);
-            Txt(new Rect(0, VH / 2, VW, 30), "waking up at camp", centerS, Muted, true);
+            Txt(new Rect(0, VH / 2, VW, 30), G.InArena ? "the storm passes over you" : "waking up at camp", centerS, Muted, true);
         }
         if (BuildMode) DrawBuildBar();
         if (win != Win.None) DrawWindow();
@@ -673,6 +678,8 @@ public partial class HUD : MonoBehaviour
         if (S.buffGather > 0) Pill("Fast gather " + Mins(S.buffGather), Gold);
         if (p.regen > 0) Pill("Healing " + Mins(p.regen), Good);
         if (S.fedTime > 0) Pill("Workers fed " + Mins(S.fedTime), Accent);
+        if (G.dog != null && G.dog.Rescued && !G.InArena)
+            Pill(S.dogRest > 0 ? $"{Dog.Name} resting {Mins(S.dogRest)}" : S.dogState == 2 ? $"{Dog.Name} at camp" : $"{Dog.Name} {Mathf.CeilToInt(100 * Mathf.Clamp01(S.dogHp / G.dog.MaxHp))}%", S.dogRest > 0 ? Muted : new Color(0.75f, 0.52f, 0.3f));
 
         // zone + clock pill
         var zr = new Rect(card.xMax + 12, 12, 320, 54);
@@ -969,7 +976,7 @@ public partial class HUD : MonoBehaviour
     void DrawWindow()
     {
         float w = 700, h = 580;
-        if (win == Win.Note || win == Win.Offline || win == Win.Pause || win == Win.Customize) { w = 520; h = 470; }
+        if (win == Win.Note || win == Win.Offline || win == Win.Pause || win == Win.Customize || win == Win.NewGamePlus) { w = 520; h = win == Win.Pause ? 600 : 470; }
         w = Mathf.Min(w, VW - 24);
         h = Mathf.Min(h, VH - 24);
         float pop = Mathf.Clamp01((Time.unscaledTime - openedAt) * 7f);
@@ -1019,6 +1026,9 @@ public partial class HUD : MonoBehaviour
             case Win.Tasks: DrawTasks(); break;
             case Win.Settings: DrawSettings(); break;
             case Win.Dev: DrawDev(); break;
+            case Win.Storm: DrawStorm(); break;
+            case Win.Collection: DrawCollection(); break;
+            case Win.NewGamePlus: DrawNewGamePlus(); break;
         }
         GUILayout.EndArea();
     }
@@ -1045,6 +1055,9 @@ public partial class HUD : MonoBehaviour
             case Win.Tasks: return "Daily & weekly";
             case Win.Settings: return "Settings";
             case Win.Dev: return DevTools.Unlocked ? "Developer tools" : "Developer access";
+            case Win.Storm: return G.arena.ShowResults ? "The storm passes" : "The Crystal Storm";
+            case Win.Collection: return "Collection";
+            case Win.NewGamePlus: return "New Game+";
         }
         return "";
     }
@@ -1065,6 +1078,7 @@ public partial class HUD : MonoBehaviour
     {
         var S = G.S;
         scroll = GUILayout.BeginScrollView(scroll);
+        DogRow();
         Header("Resources");
         for (int i = 0; i < Data.ResCount; i++)
         {
@@ -1797,6 +1811,22 @@ public partial class HUD : MonoBehaviour
     {
         if (LBtn("Resume", Accent)) Close();
         GUILayout.Space(6);
+        if (G.InArena)
+        {
+            Line1($"Crystal Storm  ·  wave {G.arena.Wave}  ·  kit: {Arena.KitNames[G.arena.Kit]}", body);
+            Line1("Leaving ends the run. Your best wave still counts.", small, Muted);
+            GUILayout.Space(6);
+            if (LBtn("Leave the storm", Bad)) { win = Win.None; G.arena.Leave(); }
+            GUILayout.Space(6);
+            if (LBtn("Settings", Dim)) Open(Win.Settings);
+            return;
+        }
+        GUILayout.BeginHorizontal();
+        if (LBtn("Crystal Storm", Purple)) { G.arena.ShowResults = false; Open(Win.Storm); }
+        GUILayout.Space(6);
+        if (LBtn("Collection", Dim)) Open(Win.Collection);
+        GUILayout.EndHorizontal();
+        GUILayout.Space(6);
         GUILayout.BeginHorizontal();
         if (LBtn("Journal", Dim)) Open(Win.Journal);
         GUILayout.Space(6);
@@ -1806,6 +1836,11 @@ public partial class HUD : MonoBehaviour
         if (LBtn("Customize character", Dim)) Open(Win.Customize);
         GUILayout.Space(6);
         if (LBtn("Save game", Dim)) { G.Save(); Toast("Saved!"); }
+        if (G.StoryDone)
+        {
+            GUILayout.Space(6);
+            if (LBtn($"New Game+ (loop {G.S.ngLoop + 2})...", GoldBtn)) Open(Win.NewGamePlus);
+        }
         GUILayout.Space(14);
         if (!confirmNew) { if (LBtn("New game (deletes save)", new Color(0.55f, 0.3f, 0.25f))) confirmNew = true; }
         else

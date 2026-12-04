@@ -139,6 +139,14 @@ public partial class HUD
         GUILayout.Space(6);
         if (LBtn("Backpack +100", Dim)) { G.S.backpackCap += 100; Toast("Backpack holds " + G.S.backpackCap); }
         GUILayout.EndHorizontal();
+        Header("Replay (v0.18)");
+        GUILayout.BeginHorizontal();
+        if (LBtn("Rescue Scout", Dim, G.S.dogState == 0)) { G.S.dogState = 1; G.S.dogHp = G.dog.MaxHp; G.dog.Place(); Toast("Scout is following you"); }
+        GUILayout.Space(6);
+        if (LBtn("Fill collection", Dim)) { foreach (var c in Collections.All) G.collections.Add(c.id); Toast("Everything collected"); }
+        GUILayout.Space(6);
+        if (LBtn("Unlock Storm + NG+", Dim)) { G.SetFlag("storm_unlocked"); G.SetFlag("talk_ilse_twin"); Toast("Crystal Storm and New Game+ unlocked (pause menu)"); }
+        GUILayout.EndHorizontal();
     }
 
     // player & world -----------------------------------------------------------

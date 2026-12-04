@@ -6,7 +6,7 @@ using UnityEngine;
 public class GameManager : MonoBehaviour
 {
     public static GameManager I;
-    public const string Version = "0.17 (Dec 3 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
+    public const string Version = "0.18 (Dec 3 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
 
     public SaveData S;
     public Player player;
@@ -32,6 +32,9 @@ public class GameManager : MonoBehaviour
     public Weather weather;
     public Store store;
     public CloudSync cloud;
+    public Collections collections;
+    public Arena arena;
+    public Dog dog;
     public readonly List<Survivor> survivors = new List<Survivor>();
 
     float saveTimer;
@@ -81,6 +84,11 @@ public class GameManager : MonoBehaviour
         weather = gameObject.AddComponent<Weather>();
         store = gameObject.AddComponent<Store>();
         cloud = gameObject.AddComponent<CloudSync>();
+        collections = gameObject.AddComponent<Collections>();
+        arena = gameObject.AddComponent<Arena>();
+        dog = new GameObject(Dog.Name).AddComponent<Dog>();
+        dog.transform.SetParent(world.Root);
+        dog.Place();
         Settings.Apply();
     }
 
@@ -114,6 +122,14 @@ public class GameManager : MonoBehaviour
             SetFlag("intro");
             cutscene.Intro();
         }
+        else if (S.ngLoop > 0 && !HasFlag("ngintro_" + S.ngLoop))
+        {
+            SetFlag("ngintro_" + S.ngLoop);
+            cutscene.Scene("NEW GAME+", $"Loop {S.ngLoop + 1}", new[] {
+                "Maple Street again. The cold fire, the empty pack. You remember all of it.",
+                "Your hands remember how to build everything you built before.",
+                "The wild remembers you too. Everything out there hits harder this time." }, World.CraterCenter);
+        }
     }
 
     void Update()
@@ -130,6 +146,8 @@ public class GameManager : MonoBehaviour
     public void Save()
     {
         if (resetting) return;
+        // in the Crystal Storm the arena kit is in your hands: save the story as it was when you went in
+        if (arena != null && arena.Active) { arena.WithStory(() => SaveSystem.Save(S)); return; }
         if (player != null)
         {
             S.px = player.transform.position.x;
@@ -137,6 +155,45 @@ public class GameManager : MonoBehaviour
             S.health = player.dead ? player.maxHealth : player.health;
         }
         SaveSystem.Save(S);
+    }
+
+    // difficulty + New Game+ --------------------------------------------
+    public static readonly string[] DifficultyNames = { "Cozy", "Normal", "Hard" };
+    public float EnemyHpMult => (1f + 0.4f * S.ngLoop) * new[] { 0.7f, 1f, 1.35f }[Mathf.Clamp(S.difficulty, 0, 2)];
+    public float EnemyDmgMult => (1f + 0.25f * S.ngLoop) * new[] { 0.6f, 1f, 1.3f }[Mathf.Clamp(S.difficulty, 0, 2)];
+    public float LootMult => 1f + 0.25f * S.ngLoop;
+    public bool InArena => arena != null && arena.Active;
+    public bool StoryDone => HasFlag("talk_ilse_twin");
+
+    // flags that belong to you rather than to one run through the story
+    static readonly string[] KeepFlags = { "ach_", "iap_", "seen_", "storm_", "dog_", "tut_", "customized", "intro", "starter", "goldoutfit", "ngintro_" };
+
+    // start the story over, keeping what you've learned: recipes, collections, Scout, achievements, gold and looks
+    public SaveData NewGamePlusSave()
+    {
+        var o = S;
+        var n = new SaveData();
+        n.ngLoop = o.ngLoop + 1;
+        n.lastSaveTicks = DateTime.UtcNow.Ticks;
+        n.coins = o.coins; n.adFree = o.adFree;
+        n.skin = o.skin; n.shirt = o.shirt; n.pants = o.pants; n.hair = o.hair;
+        n.difficulty = o.difficulty;
+        n.collection = new List<string>(o.collection);
+        n.dogState = o.dogState > 0 ? 1 : 0;
+        n.ngLevels = new List<KV>();
+        foreach (var kv in o.ngLevels) n.Set(n.ngLevels, kv.k, kv.v);
+        foreach (var id in Data.Buildings.Keys) { int l = BLevel(id); if (l > n.Get(n.ngLevels, id)) n.Set(n.ngLevels, id, l); }
+        foreach (var f in o.flags) foreach (var k in KeepFlags) if (f.StartsWith(k)) { n.flags.Add(f); break; }
+        foreach (var st in new[] { "storm_best", "dive_best", "ng_runs", "dog" }) if (o.Stat(st) > 0) n.Set(n.stats, st, o.Stat(st));
+        n.AddStat("ng_runs");
+        n.dailyKey = o.dailyKey; n.weeklyKey = o.weeklyKey; n.lastLogin = o.lastLogin; n.streak = o.streak; n.loginClaimed = o.loginClaimed;
+        return n;
+    }
+
+    public void StartNewGamePlus()
+    {
+        if (!StoryDone) return;
+        LoadOther(NewGamePlusSave());
     }
 
     public static bool resetting;
@@ -285,7 +342,12 @@ public class GameManager : MonoBehaviour
         return CanAfford(r.cost);
     }
 
-    public bool Unlocked(Recipe r) => StationLevel(r.station) >= r.minLevel;
+    // New Game+: once a station is rebuilt, everything you'd unlocked on it in an earlier loop is there again
+    public bool Unlocked(Recipe r)
+    {
+        int lvl = StationLevel(r.station);
+        return lvl >= r.minLevel || (lvl >= 1 && S.Get(S.ngLevels, Data.StationBuilding(r.station)) >= r.minLevel);
+    }
     public int AxeTier => Has(Item.IronAxe) ? 3 : Has(Item.MetalAxe) ? 2 : Has(Item.StoneAxe) ? 1 : 0;
     public int PickTier => Has(Item.IronPickaxe) ? 3 : Has(Item.MetalPickaxe) ? 2 : Has(Item.StonePickaxe) ? 1 : 0;
 
@@ -555,6 +617,7 @@ public class GameManager : MonoBehaviour
 
     public void OnEnemyKilled(EnemyKind k)
     {
+        if (InArena) return;
         S.stepKills++;
         S.AddStat("kills");
         S.AddStat("kill_" + k);

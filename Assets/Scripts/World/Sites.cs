@@ -47,9 +47,10 @@ public class Cache : Interactable
         if (!Ready) return;
         G.S.Set(G.S.caches, id, G.S.nights);
         var got = new List<string>();
-        int n = Mathf.RoundToInt(Random.Range(8, 15) * lootMult);
-        if (main == Res.Crystal) n = Mathf.RoundToInt(Random.Range(3, 6) * lootMult);
-        if (main == Res.Gold) n = Mathf.RoundToInt(Random.Range(2, 5) * lootMult);
+        float lm = lootMult * G.LootMult; // New Game+ crates are fuller
+        int n = Mathf.RoundToInt(Random.Range(8, 15) * lm);
+        if (main == Res.Crystal) n = Mathf.RoundToInt(Random.Range(3, 6) * lm);
+        if (main == Res.Gold) n = Mathf.RoundToInt(Random.Range(2, 5) * lm);
         G.AddStored(main, n); // goes straight home: you're far away and the backpack would overflow
         got.Add($"{n} {Data.ResNames[(int)main]}");
         int other = main == Res.Scrap ? (int)Res.Stone : (int)Res.Scrap;
@@ -63,6 +64,8 @@ public class Cache : Interactable
         else if (r < 0.85f) { G.S.items[(int)Item.Medkit]++; got.Add("a Medkit"); }
         foreach (var part in Data.Parts) if (G.GivePart(part, 0.12f, transform.position)) break;
         if (bonus != Item.None && Random.value < bonusChance) { G.S.items[(int)bonus]++; got.Add("a " + Data.Name(bonus) + "!"); }
+        // a rare old-world relic: best odds in vaults, hoards and hidden stashes
+        G.collections.TryRelic(lootMult >= 2f ? 0.3f : hidden ? 0.2f : 0.07f, transform.position);
         G.S.AddStat("caches");
         if (hidden && !G.HasFlag("stash_" + id)) { G.SetFlag("stash_" + id); G.S.AddStat("stashes"); }
         G.Toast("Found " + string.Join(", ", got) + " (sent to camp)");

@@ -35,6 +35,7 @@ public class Music : MonoBehaviour
 
     Mood Wanted()
     {
+        if (G.InArena) return Mood.Danger; // the Crystal Storm
         if ((Enemy.ActiveBoss != null && Vector3.Distance(Enemy.ActiveBoss.transform.position, G.player.transform.position) < 40f) || (G.raids != null && G.raids.Active)) return Mood.Danger;
         int z = G.zones.Current;
         if (z == 4 || (z == 2 && Vector3.Distance(G.player.transform.position, World.CraterCenter) < 25f)) return Mood.Eerie;

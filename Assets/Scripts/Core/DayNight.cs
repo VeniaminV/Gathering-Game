@@ -8,7 +8,7 @@ public class DayNight : MonoBehaviour
     public Light sun;
 
     // three-tone ambient: brighter from the sky, darker from the ground, so the sides of things read as shaded
-    float caveF;
+    float caveF, stormF;
     readonly Dictionary<Light, float> baseI = new Dictionary<Light, float>();
     GameManager G => GameManager.I;
     static readonly Color DaySkyAmb = new Color(0.56f, 0.6f, 0.68f), DayEqAmb = new Color(0.44f, 0.43f, 0.42f), DayGroundAmb = new Color(0.27f, 0.25f, 0.22f);
@@ -54,7 +54,7 @@ public class DayNight : MonoBehaviour
     void Update()
     {
         var g = GameManager.I;
-        if (!g.Blocked) g.S.time = (g.S.time + Time.deltaTime / DayLength) % 1f;
+        if (!g.Blocked && !g.InArena) g.S.time = (g.S.time + Time.deltaTime / DayLength) % 1f; // the world waits while you're in the Crystal Storm
         Apply();
     }
 
@@ -86,6 +86,18 @@ public class DayNight : MonoBehaviour
             RenderSettings.ambientEquatorColor = Color.Lerp(RenderSettings.ambientEquatorColor, dark * 0.8f, caveF);
             RenderSettings.ambientGroundColor = Color.Lerp(RenderSettings.ambientGroundColor, dark * 0.5f, caveF);
             sky = Color.Lerp(sky, new Color(0.01f, 0.01f, 0.015f), caveF);
+        }
+        // the Crystal Storm arena: a bruised purple sky
+        bool storm = G != null && G.player != null && G.arena != null && G.arena.Active && World.AreaAt(G.player.transform.position)?.id == "arena";
+        stormF = Mathf.MoveTowards(stormF, storm ? 1f : 0f, Time.deltaTime * 3f);
+        if (stormF > 0)
+        {
+            sun.intensity = Mathf.Lerp(sun.intensity, 0.45f, stormF);
+            sun.color = Color.Lerp(sun.color, new Color(0.75f, 0.6f, 1f), stormF);
+            RenderSettings.ambientSkyColor = Color.Lerp(RenderSettings.ambientSkyColor, new Color(0.35f, 0.25f, 0.5f), stormF);
+            RenderSettings.ambientEquatorColor = Color.Lerp(RenderSettings.ambientEquatorColor, new Color(0.25f, 0.18f, 0.35f), stormF);
+            RenderSettings.ambientGroundColor = Color.Lerp(RenderSettings.ambientGroundColor, new Color(0.12f, 0.08f, 0.16f), stormF);
+            sky = Color.Lerp(sky, new Color(0.16f, 0.09f, 0.24f), stormF);
         }
         RenderSettings.fogStartDistance = Mathf.Lerp(42f, 16f, caveF);
         RenderSettings.fogEndDistance = Mathf.Lerp(100f, 38f, caveF);
