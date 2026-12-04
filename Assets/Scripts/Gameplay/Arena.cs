@@ -227,8 +227,15 @@ public class Arena : MonoBehaviour
         if (G.Blocked) return;
 
         alive = 0;
+        var c = World.ArenaCenter;
         foreach (var e in Enemy.All)
-            if (A.Contains(e.transform.position)) { alive++; e.hunt = true; }
+            if (A.Contains(e.transform.position))
+            {
+                alive++; e.hunt = true;
+                // the arena is round but the area is a square: keep everything inside the ring of pillars
+                var d = e.transform.position - c; d.y = 0;
+                if (d.magnitude > World.ArenaR - 1f) e.transform.position = c + d.normalized * (World.ArenaR - 1f);
+            }
 
         if (queue.Count == 0 && alive == 0)
         {

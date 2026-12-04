@@ -176,6 +176,7 @@ public class Dog : Interactable
         {
             if (e.kind == EnemyKind.Heart) continue;
             float d = (e.transform.position - pp).magnitude;
+            if (!e.Hostile && d > 3.5f) continue; // leave the peaceful ones alone unless they're right on top of you
             if (d < best && !Obstacles.Blocked(transform.position, e.transform.position)) { best = d; target = e; }
         }
     }
@@ -205,7 +206,7 @@ public class Dog : Interactable
         // first: a crate nearby that's ready to search
         Cache best = null; float bd = 20f;
         foreach (var it in Interactable.All)
-            if (it is Cache c && c.Ready && World.AreaAt(c.transform.position) == World.AreaAt(pp))
+            if (it is Cache c && c.Ready && World.AreaAt(c.transform.position) == World.AreaAt(pp) && !Obstacles.Blocked(pp, c.transform.position))
             {
                 float d = (c.transform.position - pp).magnitude;
                 if (d < bd && d > 4f) { bd = d; best = c; }
@@ -225,6 +226,7 @@ public class Dog : Interactable
             Vector3 c = pp + new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * r;
             c = area != null ? area.Clamp(c, 2f) : World.ClampToZone(c, World.ZoneAt(pp.z));
             if ((Obstacles.Resolve(c, 0.8f) - c).sqrMagnitude > 0.001f || World.InsideBuilding(c, 1f) || World.InBase(c, 2f)) continue;
+            if (Obstacles.Blocked(pp, c) || Obstacles.Blocked(pp + Vector3.right * 0.4f, c) || Obstacles.Blocked(pp - Vector3.right * 0.4f, c)) continue; // somewhere you can walk straight to, not behind a wall
             dig = DigSpot.Make(c);
             Sfx.Play(Sfx.Bark, 0.6f);
             G.Toast($"{Name} is digging at something!");

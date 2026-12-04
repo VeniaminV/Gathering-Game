@@ -22,6 +22,7 @@ public class Enemy : MonoBehaviour
     public float scale = 1f;
     int pending, specialCount; // 0 none, 1 slam, 2 dash
     bool angry, dying;
+    public bool Hostile => angry || raid || hunt || boss; // already coming for you (Scout only joins fights, he doesn't start them)
     Telegraph tele;
     Raids.Target raidTarget;
     float retargetT, fuse, rageT;

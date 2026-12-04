@@ -973,6 +973,14 @@ public partial class World : MonoBehaviour
 
     void Crate(Vector3 p)
     {
+        // v0.21: the spot is fixed, but buildings are placed around it - slide it out if one landed on top of it
+        if ((Obstacles.Resolve(p, 1.2f) - p).sqrMagnitude > 0.001f || InsideBuilding(p, 1.2f))
+            for (int k = 1; k <= 48; k++)
+            {
+                float a = k * 137.5f * Mathf.Deg2Rad, r = 1.5f + k * 0.25f;
+                var c = ClampToZone(p + new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * r, ZoneAt(p.z));
+                if ((Obstacles.Resolve(c, 1.2f) - c).sqrMagnitude < 0.001f && !InsideBuilding(c, 1.2f) && Free(c, 1.2f)) { p = c; break; }
+            }
         var t = Art.Node("SupplyCrate", Root, p);
         Models.Crate(t, Art.Hex("#5C8A4E"));
         var lid = t.GetChild(2);
@@ -1264,14 +1272,20 @@ public partial class World : MonoBehaviour
     {
         if (!Settings.MergeScenery) return;
         var list = new List<GameObject>();
+        int unreadable = 0;
         foreach (var r in Root.GetComponentsInChildren<Renderer>(true))
         {
             bool moves = false;
             for (var t = r.transform; t != null && t != Root; t = t.parent)
                 if (t.GetComponent<MonoBehaviour>() != null) { moves = true; break; }
-            if (!moves) list.Add(r.gameObject);
+            if (moves) continue;
+            // Unity can only merge meshes it can read at runtime; skip the rest instead of filling the log with warnings
+            var mf = r.GetComponent<MeshFilter>();
+            if (mf != null && (mf.sharedMesh == null || !mf.sharedMesh.isReadable)) { unreadable++; continue; }
+            list.Add(r.gameObject);
         }
         Batched = list.Count;
+        if (unreadable > 0) Debug.Log($"Merge scenery: {list.Count} pieces merged, {unreadable} skipped (mesh not readable)");
         if (list.Count > 0) StaticBatchingUtility.Combine(list.ToArray(), Root.gameObject);
     }
 
@@ -1289,6 +1303,7 @@ public class ZoneManager : MonoBehaviour
     {
         var g = GameManager.I;
         if (g.player == null) return;
+        if (g.InArena || g.player.dead) return; // the Crystal Storm sits outside the zones; don't announce (or show an ad) going in and out
         int z = World.ZoneAt(g.player.transform.position.z);
         if (z == Current) return;
         bool first = Current < 0;

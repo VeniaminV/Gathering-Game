@@ -139,6 +139,10 @@ public partial class HUD
         GUILayout.Space(6);
         if (LBtn("Backpack +100", Dim)) { G.S.backpackCap += 100; Toast("Backpack holds " + G.S.backpackCap); }
         GUILayout.EndHorizontal();
+        Header($"Errors caught ({Diagnostics.Errors})");
+        if (Diagnostics.Recent.Count == 0) Line1("None so far.", small, Muted);
+        foreach (var e in Diagnostics.Recent) Line1($"{e.when} {e.msg}{(e.count > 1 ? $" x{e.count}" : "")}", tiny, Bad);
+        Line1($"Feedback notes are saved in {FeedbackFile}", tiny, Muted);
         Header("Replay (v0.18)");
         GUILayout.BeginHorizontal();
         if (LBtn("Rescue Scout", Dim, G.S.dogState == 0)) { G.S.dogState = 1; G.S.dogHp = G.dog.MaxHp; G.dog.Place(); Toast("Scout is following you"); }

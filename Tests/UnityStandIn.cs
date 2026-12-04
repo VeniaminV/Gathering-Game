@@ -286,6 +286,8 @@ namespace UnityEngine
     public enum FilterMode { Point, Bilinear }
     public static class RenderSettings { public static Color ambientLight, fogColor, ambientSkyColor, ambientEquatorColor, ambientGroundColor; public static Rendering.AmbientMode ambientMode; public static bool fog; public static FogMode fogMode; public static float fogStartDistance, fogEndDistance; }
     public enum FogMode { Linear, Exponential }
+    public class Mesh : Object { public bool isReadable = true; }
+    public class MeshFilter : Component { public Mesh sharedMesh; }
     public static class StaticBatchingUtility { public static void Combine(GameObject[] gos, GameObject root) { } public static void Combine(GameObject root) { } }
     public static class QualitySettings { public static float shadowDistance; public static int antiAliasing; public static void SetQualityLevel(int i, bool b) { } }
     public static class PlayerPrefs
@@ -318,9 +320,16 @@ namespace UnityEngine
         public static bool Raycast(Vector3 o, Vector3 d, out RaycastHit h, float max, int mask) { h = default; return false; }
         public static bool Raycast(Vector3 o, Vector3 d, float max, int mask, QueryTriggerInteraction q) => false;
     }
-    public static class Debug { public static void Log(object o) { Console.WriteLine(o); } public static void LogWarning(object o) { Console.WriteLine("WARN " + o); } public static void LogException(Exception e) { Console.WriteLine(e); } }
+    public static class Debug { public static void Log(object o) { Console.WriteLine(o); } public static void LogWarning(object o) { Console.WriteLine("WARN " + o); } public static void LogException(Exception e) { Console.WriteLine(e); } public static void LogError(object o) { Console.WriteLine("ERROR " + o); } }
     public static class JsonUtility { public static T FromJson<T>(string s) => default; public static string ToJson(object o) => null; }
-    public static class Application { public static bool isMobilePlatform; public static string persistentDataPath = System.IO.Path.GetTempPath(); public static int targetFrameRate; public static void Quit() { } }
+    public static class Application { public static bool isMobilePlatform; public static string persistentDataPath = System.IO.Path.GetTempPath(); public static int targetFrameRate; public static void Quit() { }
+        public static string version = "0.0", unityVersion = "6000.6"; public static RuntimePlatform platform = RuntimePlatform.LinuxPlayer;
+        public static List<string> opened = new List<string>(); public static void OpenURL(string u) { opened.Add(u); }
+        public static event LogCallback logMessageReceived; public static void FireLog(string c, string st, LogType t) => logMessageReceived?.Invoke(c, st, t); }
+    public delegate void LogCallback(string condition, string stackTrace, LogType type);
+    public enum LogType { Error, Assert, Warning, Log, Exception }
+    public enum RuntimePlatform { WindowsPlayer, OSXPlayer, LinuxPlayer, Android, IPhonePlayer, WindowsEditor, OSXEditor, LinuxEditor }
+    public static class SystemInfo { public static string deviceModel = "Test PC", operatingSystem = "Linux", graphicsDeviceName = "none"; public static int systemMemorySize = 8000; }
     public static class Screen { public static int width = 1280, height = 720; }
     public static class Time { public static float deltaTime = 1f / 60f, time, realtimeSinceStartup, unscaledDeltaTime = 1f / 60f, unscaledTime; public static int frameCount; public static float timeSinceLevelLoad => time; }
     public static class Random
@@ -603,6 +612,7 @@ namespace UnityEngine
     public class GUILayoutOption { }
     public static class GUI
     {
+        public static string TextArea(Rect r, string text, GUIStyle st) => text; public static string TextField(Rect r, string text, GUIStyle st) => text;
         public static GUISkin skin; public static Color color; public static int depth; public static bool enabled; public static Matrix4x4 matrix;
         public static void Box(Rect r, GUIContent c, GUIStyle s) { }
         public static bool Button(Rect r, string t, GUIStyle s) => false; public static bool Button(Rect r, GUIContent c, GUIStyle s) => false;

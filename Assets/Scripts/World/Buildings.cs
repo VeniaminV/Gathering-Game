@@ -426,18 +426,55 @@ public static class Obstacles
     struct Box { public Transform t; public Vector3 c, wc; public float hx, hz, reach; }
     static readonly List<Box> boxes = new List<Box>();
 
-    public static void Clear() { boxes.Clear(); }
+    // v0.21: a grid of 8m cells, so a question about one spot only looks at the walls near it (same answers, far fewer checks)
+    const float GridCell = 8f;
+    static readonly Dictionary<long, List<int>> grid = new Dictionary<long, List<int>>();
+    static readonly List<int> cand = new List<int>();
+    static int[] stamp = new int[0];
+    static int stampId;
+    static long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
+    static int CellOf(float v) => Mathf.FloorToInt(v / GridCell);
+
+    public static void Clear() { boxes.Clear(); grid.Clear(); }
 
     public static void Add(Transform t, Vector3 localCenter, float hx, float hz)
     {
-        boxes.Add(new Box { t = t, c = localCenter, hx = hx, hz = hz, wc = t.TransformPoint(localCenter), reach = Mathf.Sqrt(hx * hx + hz * hz) });
+        var b = new Box { t = t, c = localCenter, hx = hx, hz = hz, wc = t.TransformPoint(localCenter), reach = Mathf.Sqrt(hx * hx + hz * hz) };
+        boxes.Add(b);
+        int i = boxes.Count - 1;
+        for (int x = CellOf(b.wc.x - b.reach); x <= CellOf(b.wc.x + b.reach); x++)
+            for (int z = CellOf(b.wc.z - b.reach); z <= CellOf(b.wc.z + b.reach); z++)
+            {
+                if (!grid.TryGetValue(Key(x, z), out var l)) grid[Key(x, z)] = l = new List<int>(4);
+                l.Add(i);
+            }
+    }
+
+    // the boxes that might touch this rectangle, in the order they were added (so pushes come out exactly as before)
+    static List<int> Near(float minX, float minZ, float maxX, float maxZ)
+    {
+        cand.Clear();
+        if (stamp.Length < boxes.Count) stamp = new int[boxes.Count * 2];
+        stampId++;
+        int x0 = CellOf(minX), x1 = CellOf(maxX), z0 = CellOf(minZ), z1 = CellOf(maxZ);
+        if ((long)(x1 - x0 + 1) * (z1 - z0 + 1) > 4000) { for (int i = 0; i < boxes.Count; i++) cand.Add(i); return cand; } // huge area: just check everything
+        for (int x = x0; x <= x1; x++)
+            for (int z = z0; z <= z1; z++)
+            {
+                if (!grid.TryGetValue(Key(x, z), out var l)) continue;
+                foreach (var i in l) if (stamp[i] != stampId) { stamp[i] = stampId; cand.Add(i); }
+            }
+        if (cand.Count > 1) cand.Sort();
+        return cand;
     }
 
     public static Vector3 Resolve(Vector3 p, float r)
     {
-        for (int i = 0; i < boxes.Count; i++)
+        float m = r + 3f; // pushes move the point a little, so look slightly wider
+        var near = Near(p.x - m, p.z - m, p.x + m, p.z + m);
+        for (int k = 0; k < near.Count; k++)
         {
-            var b = boxes[i];
+            var b = boxes[near[k]];
             float dx = p.x - b.wc.x, dz = p.z - b.wc.z, lim = b.reach + r;
             if (dx * dx + dz * dz > lim * lim) continue;
             if (b.t == null || !b.t.gameObject.activeInHierarchy) continue;
@@ -468,9 +505,10 @@ public static class Obstacles
     public static bool Blocked(Vector3 a, Vector3 b, float shrink = 0.05f)
     {
         float minX = Mathf.Min(a.x, b.x), maxX = Mathf.Max(a.x, b.x), minZ = Mathf.Min(a.z, b.z), maxZ = Mathf.Max(a.z, b.z);
-        for (int i = 0; i < boxes.Count; i++)
+        var near = Near(minX, minZ, maxX, maxZ);
+        for (int k = 0; k < near.Count; k++)
         {
-            var bx = boxes[i];
+            var bx = boxes[near[k]];
             if (bx.wc.x + bx.reach < minX || bx.wc.x - bx.reach > maxX || bx.wc.z + bx.reach < minZ || bx.wc.z - bx.reach > maxZ) continue;
             if (bx.t == null || !bx.t.gameObject.activeInHierarchy) continue;
             Vector3 la = bx.t.InverseTransformPoint(a) - bx.c, lb = bx.t.InverseTransformPoint(b) - bx.c;

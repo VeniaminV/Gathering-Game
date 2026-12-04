@@ -6,7 +6,7 @@ using UnityEngine;
 public class GameManager : MonoBehaviour
 {
     public static GameManager I;
-    public const string Version = "0.20 (Dec 3 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
+    public const string Version = "0.21 (Dec 4 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
 
     public SaveData S;
     public Player player;
@@ -53,6 +53,7 @@ public class GameManager : MonoBehaviour
     void Awake()
     {
         I = this;
+        Diagnostics.Hook(); // first, so errors from the start are caught too
         Debug.Log("Survival Craft " + Version);
         Application.targetFrameRate = 60;
         QualitySettings.shadowDistance = 70f;
@@ -93,6 +94,7 @@ public class GameManager : MonoBehaviour
         tutorial = gameObject.AddComponent<Tutorial>();
         gameObject.AddComponent<Ambience>();
         drops = gameObject.AddComponent<SupplyDrops>();
+        gameObject.AddComponent<Diagnostics>();
         dog = new GameObject(Dog.Name).AddComponent<Dog>();
         dog.transform.SetParent(world.Root);
         dog.Place();
@@ -243,6 +245,24 @@ public class GameManager : MonoBehaviour
 
     // flags & buildings -------------------------------------------------
     public bool HasFlag(string f) => S.flags.Contains(f);
+
+    // v0.21: vault and supply-drop flags are per period ("vault_x_12", "drop_37"); old ones are never read again.
+    // Tidy them once a day so the flag list (checked every frame by doors) stays short.
+    int prunedFor = -1;
+    public void PruneFlags()
+    {
+        if (prunedFor == S.nights) return;
+        prunedFor = S.nights;
+        int period = S.nights / 3;
+        S.flags.RemoveAll(f =>
+        {
+            int us = f.LastIndexOf('_');
+            if (us < 0 || !int.TryParse(f.Substring(us + 1), out int n)) return false;
+            if (f.StartsWith("drop_") || f.StartsWith("dropg_")) return f.IndexOf('_') == us && n < S.nights - 1;
+            if (f.StartsWith("vault_") || f.StartsWith("cvault_")) return n < period - 1;
+            return false;
+        });
+    }
     public void SetFlag(string f) { if (!S.flags.Contains(f)) S.flags.Add(f); }
     public bool Built(string id) => S.built.Contains(id);
 

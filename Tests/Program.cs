@@ -11,6 +11,8 @@ using UnityEngine;
 //   dotnet run                -> builds every walk-in building and checks walls, doors, furniture, fading, searching
 //   dotnet run -- sim         -> boots the whole game, checks the world layout, then simulates ~3500 frames
 //   add "--dump <folder>"     -> also writes scene snapshots as JSON
+//   dotnet run -- sweep       -> opens every zone and checks everything can be reached and used (real collider shapes)
+//   dotnet run -- profile     -> which scripts cost the most per frame
 public static class Program
 {
     static int fails, passes;
@@ -31,6 +33,8 @@ public static class Program
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
         dumpDir = args.SkipWhile(a => a != "--dump").Skip(1).FirstOrDefault();
         if (args.Contains("sim")) return Sim();
+        if (args.Contains("sweep")) return SweepWorld();
+        if (args.Contains("profile")) return Profile();
         var scene = new GameObject("Scene").transform;
         var list = new List<Built>();
 
@@ -224,12 +228,51 @@ public static class Program
     static readonly Dictionary<string, int> errors = new Dictionary<string, int>();
     static readonly HashSet<object> started = new HashSet<object>();
 
+    // the old way (every box), to compare the grid against
+    static bool SlowBlocked(Vector3 a, Vector3 b)
+    {
+        var boxes = (System.Collections.IList)typeof(Obstacles).GetField("boxes", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+        var seg = typeof(Obstacles).GetMethod("SegHitsBox", BindingFlags.Static | BindingFlags.NonPublic);
+        foreach (var o in boxes)
+        {
+            var t = (Transform)o.GetType().GetField("t").GetValue(o);
+            if (t == null || !t.gameObject.activeInHierarchy) continue;
+            var c = (Vector3)o.GetType().GetField("c").GetValue(o);
+            float hx = (float)o.GetType().GetField("hx").GetValue(o), hz = (float)o.GetType().GetField("hz").GetValue(o);
+            Vector3 la = t.InverseTransformPoint(a) - c, lb = t.InverseTransformPoint(b) - c;
+            if ((bool)seg.Invoke(null, new object[] { la.x, la.z, lb.x, lb.z, hx - 0.05f, hz - 0.05f })) return true;
+        }
+        return false;
+    }
+    static Vector3 SlowResolve(Vector3 p, float r)
+    {
+        var boxes = (System.Collections.IList)typeof(Obstacles).GetField("boxes", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+        foreach (var o in boxes)
+        {
+            var t = (Transform)o.GetType().GetField("t").GetValue(o);
+            if (t == null || !t.gameObject.activeInHierarchy) continue;
+            var c = (Vector3)o.GetType().GetField("c").GetValue(o);
+            float hx = (float)o.GetType().GetField("hx").GetValue(o), hz = (float)o.GetType().GetField("hz").GetValue(o);
+            var l = t.InverseTransformPoint(p) - c;
+            float cx = Mathf.Clamp(l.x, -hx, hx), cz = Mathf.Clamp(l.z, -hz, hz);
+            float ex = l.x - cx, ez = l.z - cz, d2 = ex * ex + ez * ez;
+            if (d2 >= r * r) continue;
+            Vector3 push;
+            if (d2 > 1e-6f) { float d = Mathf.Sqrt(d2); push = new Vector3(ex / d * (r - d), 0, ez / d * (r - d)); }
+            else { float px = hx - Mathf.Abs(l.x) + r, pz = hz - Mathf.Abs(l.z) + r; push = px < pz ? new Vector3((l.x >= 0 ? 1 : -1) * px, 0, 0) : new Vector3(0, 0, (l.z >= 0 ? 1 : -1) * pz); }
+            p += t.TransformDirection(push);
+        }
+        return p;
+    }
+
+    static Dictionary<string, long> profile;
     static void Invoke(object o, string m)
     {
         for (var t = o.GetType(); t != null && t != typeof(MonoBehaviour); t = t.BaseType)
         {
             var mi = t.GetMethod(m, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
             if (mi == null || mi.GetParameters().Length != 0) continue;
+            long t0 = profile != null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             try { mi.Invoke(o, null); }
             catch (TargetInvocationException e)
             {
@@ -237,6 +280,7 @@ public static class Program
                 string key = $"{o.GetType().Name}.{m}: {ex.GetType().Name}: {ex.Message} @ {ex.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains(".cs:"))?.Trim()}";
                 errors[key] = errors.TryGetValue(key, out var n) ? n + 1 : 1;
             }
+            if (profile != null) { var k = o.GetType().Name + "." + m; profile[k] = (profile.TryGetValue(k, out var pv) ? pv : 0) + (System.Diagnostics.Stopwatch.GetTimestamp() - t0); }
             return;
         }
     }
@@ -365,6 +409,134 @@ public static class Program
         Event.current = null;
         Check(Priv<bool>(hud, "init"), "the HUD actually drew (styles initialised)");
         Check(Priv<System.Collections.IList>(hud, "uiRects").Count > 0, "HUD registered clickable areas while drawing");
+    }
+
+    // dotnet run -- sweep: boot, open every zone, and check everything can be reached and used
+    static int SweepWorld()
+    {
+        var gmGo = new GameObject("Game");
+        GameObject.RunLifecycle = true;
+        gmGo.AddComponent<GameManager>();
+        var G = GameManager.I;
+        G.SetFlag("intro"); G.SetFlag("customized");
+        for (int c = 1; c <= 5; c++) G.SetFlag("chapter_" + c);
+        typeof(GameManager).GetField("newGame", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(G, false);
+        G.S.loginClaimed = true;
+        Frames(5);
+        G.S.zonesUnlocked = World.ZoneCount;
+        foreach (var g in G.world.gates) if (g.blocker != null) g.blocker.SetActive(false);
+        // and everything you'd have opened by then: debris cleared, keycard doors unlocked
+        foreach (var d in GameObject.Everything.Select(o => o.GetComponent<Debris>()).Where(d => d != null).ToList()) if (d.blocker != null) d.blocker.SetActive(false);
+        foreach (var k in GameObject.Everything.Select(o => o.GetComponent<KeycardDoor>()).Where(k => k != null).ToList()) G.SetFlag((string)typeof(KeycardDoor).GetProperty("Flag", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(k));
+        Frames(30);
+        RunSweep(G, "every zone open");
+
+        // supply drops: 40 drop days, every crate lands somewhere you can walk to
+        int bad = 0, made = 0;
+        for (int k = 0; k < 40; k++)
+        {
+            G.S.nights = 5 + k * 4; Frames(70);
+            var d = G.drops.Current;
+            if (d == null) continue;
+            made++;
+            if (!Sweep.CanReach(d.transform.position, 2.3f)) { bad++; Console.WriteLine($"   supply drop out of reach at {d.transform.position}"); Sweep.Explain(d.transform.position); }
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+        }
+        Check(made >= 35 && bad == 0, $"supply drops always land where you can get to them ({made} drops, {bad} out of reach)");
+
+        // Scout's digs, from all over the map
+        G.S.dogState = 1; G.S.dogHp = 999; G.dog.Place();
+        var sniff = typeof(Dog).GetField("sniffT", BindingFlags.Instance | BindingFlags.NonPublic);
+        var point = typeof(Dog).GetField("pointing", BindingFlags.Instance | BindingFlags.NonPublic);
+        var digF = typeof(Dog).GetField("dig", BindingFlags.Instance | BindingFlags.NonPublic);
+        int digs = 0, badDigs = 0;
+        var rnd = new System.Random(7);
+        var cells = Sweep.ReachableCells(97);
+        for (int k = 0; k < 400 && digs < 150; k++)
+        {
+            var at = cells[rnd.Next(cells.Count)];
+            if (World.InBase(at, 4f) || World.AreaAt(at)?.id == "arena") continue; // (Scout never goes into the Crystal Storm)
+            G.hud.win = HUD.Win.None;
+            G.player.Teleport(at); Frames(2);
+            point.SetValue(G.dog, null); digF.SetValue(G.dog, null);
+            foreach (var old2 in Interactable.All.OfType<DigSpot>().ToList()) UnityEngine.Object.Destroy(old2.gameObject);
+            Frames(1);
+            for (int tries = 0; tries < 4; tries++)
+            {
+                sniff.SetValue(G.dog, 0f); Frames(1);
+                if (point.GetValue(G.dog) != null) { point.SetValue(G.dog, null); continue; }
+                break;
+            }
+            var spot = Interactable.All.OfType<DigSpot>().FirstOrDefault();
+            if (spot == null) continue;
+            digs++;
+            if (!Sweep.CanReach(spot.transform.position, 1.9f)) { badDigs++; if (badDigs <= 3) { Console.WriteLine($"   dig spot out of reach at {spot.transform.position}"); Sweep.Explain(spot.transform.position); } }
+        }
+        foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+        Check(digs >= 100 && badDigs == 0, $"Scout only digs where you can get to it ({digs} digs, {badDigs} out of reach)");
+        Console.WriteLine($"{passes} passed, {fails} failed");
+        return fails == 0 ? 0 : 1;
+    }
+
+    // dotnet run -- profile: which scripts cost the most per frame (camp, out in a zone with enemies, a raid-ish crowd)
+    static int Profile()
+    {
+        var gmGo = new GameObject("Game");
+        GameObject.RunLifecycle = true;
+        gmGo.AddComponent<GameManager>();
+        var G = GameManager.I;
+        G.SetFlag("intro"); G.SetFlag("customized");
+        for (int c = 1; c <= 5; c++) G.SetFlag("chapter_" + c);
+        typeof(GameManager).GetField("newGame", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(G, false);
+        G.S.loginClaimed = true; G.S.zonesUnlocked = World.ZoneCount;
+        Frames(120);
+        void Measure(string what, int frames)
+        {
+            G.hud.win = HUD.Win.None;
+            profile = new Dictionary<string, long>();
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            Frames(frames);
+            double total = sw.Elapsed.TotalMilliseconds / frames;
+            double scripts = profile.Values.Sum() * 1000.0 / System.Diagnostics.Stopwatch.Frequency / frames;
+            Console.WriteLine($"-- {what}: {scripts:0.00} ms of game scripts per frame ({total:0.0} ms with the test engine), {Enemy.All.Count} enemies, {GameObject.Everything.Count} objects");
+            foreach (var kv in profile.OrderByDescending(k => k.Value).Take(12))
+                Console.WriteLine($"   {kv.Key,-34} {kv.Value * 1000.0 / System.Diagnostics.Stopwatch.Frequency / frames:0.000} ms");
+            profile = null;
+        }
+        G.player.Teleport(World.BaseCenter + new Vector3(0, 0, -3));
+        Frames(5);
+        Measure("camp", 300);
+        G.player.Teleport(World.ZoneEntry(2) + new Vector3(0, 0, 20));
+        for (int i = 0; i < 12; i++) Enemy.Spawn(EnemyKind.Raider, G.player.transform.position + new Vector3(i - 6, 0, 8), 2, false);
+        DevTools.God = true;
+        Measure("city ruins, 12 raiders on you", 300);
+        G.player.Teleport(World.BaseCenter + new Vector3(0, 0, -3));
+        for (int i = 0; i < 30; i++) { var e = Enemy.Spawn(EnemyKind.Raider, World.BaseCenter + new Vector3(i - 15, 0, -30), 0, false); e.raid = true; }
+        Measure("raid on camp, 30 raiders", 300);
+        return 0;
+    }
+
+    static void RunSweep(GameManager G, string when)
+    {
+        var starts = new List<Vector3> { World.BaseCenter + new Vector3(0, 0, -4) };
+        starts.AddRange(World.Areas.Where(a => a.cave).Select(a => a.inside));
+        var r = Sweep.Run(starts);
+        Console.WriteLine($"-- sweep ({when}): {r.cells} walkable cells, {r.interactables} things to use, {r.nodes} resource nodes --");
+        foreach (var p in r.problems) Console.WriteLine("   " + p);
+        foreach (var p in r.problems.Take(3))
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(p, @"at \((-?[\d.]+), (-?[\d.]+)\)");
+            if (m.Success) Sweep.Explain(new Vector3(float.Parse(m.Groups[1].Value), 0, float.Parse(m.Groups[2].Value)));
+        }
+        Check(r.problems.Count == 0, $"everything can be reached and used ({when}): {r.problems.Count} problems");
+        // every door between places drops you somewhere you can stand (and inside the place it says)
+        foreach (var a in World.Areas.Where(a => a.cave))
+        {
+            Check(Sweep.Free(a.inside) && a.Contains(a.inside), $"{a.id}: you arrive somewhere with room to stand");
+            if (a.outside != Vector3.zero && !a.id.StartsWith("dun_") && a.id != "dive") Check(Sweep.Free(a.outside), $"{a.id}: and leave somewhere with room to stand ({a.outside})");
+        }
+        // nothing starts stuck in a wall (you couldn't hit it)
+        foreach (var e in Enemy.All) Check((Obstacles.Resolve(e.transform.position, e.radius * 0.8f) - e.transform.position).magnitude < 0.6f, $"{e.kind} at {e.transform.position} isn't stuck in a wall");
     }
 
     static int Sim()
@@ -1772,9 +1944,12 @@ public static class Program
             var fieldPos = World.ZoneEntry(1) + new Vector3(0, 0, 12);
             G.player.Teleport(fieldPos); Frames(30);
             Check(Vector3.Distance(dog.transform.position, G.player.transform.position) < 6f, "he keeps up (even when you travel)");
+            var calm = Enemy.Spawn(EnemyKind.Boar, G.player.transform.position + new Vector3(-6, 0, 4), 1, false);
             var wolf = Enemy.Spawn(EnemyKind.Wolf, G.player.transform.position + new Vector3(3, 0, 2), 1, false);
-            float w0 = wolf.hp; Frames(120);
+            wolf.Damage(1f, true, false); // you started it
+            float w0 = wolf.hp, c0 = calm.hp; Frames(120);
             Check(!wolf || wolf.hp < w0 || !Enemy.All.Contains(wolf), "he bites whatever comes for you");
+            Check(!calm || calm.hp >= c0 || calm.Hostile, "but leaves the peaceful ones alone");
             foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
             Frames(2);
             typeof(Dog).GetField("sniffT", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(dog, 0f);
@@ -1998,6 +2173,63 @@ public static class Program
             foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
             Check(G.world.Batched > 2000, $"still scenery gets merged ({G.world.Batched} pieces)");
             Check(Settings.CamScales.Length == 3, "camera distance setting");
+            Frames(2);
+        }
+
+        // v0.21: feedback to the dev, error catcher, zone change in the arena, tidy flags
+        {
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            G.hud.win = HUD.Win.None; DevTools.God = true; Frames(2);
+            // errors get remembered for bug reports
+            int err0 = Diagnostics.Errors;
+            Application.FireLog("NullReferenceException: test", "Enemy.Update () (at Assets/Scripts/Gameplay/Enemy.cs:42)\nmore", LogType.Exception);
+            Application.FireLog("just a log line", "", LogType.Log);
+            Check(Diagnostics.Errors == err0 + 1 && Diagnostics.Recent.Last().msg.Contains("test") && Diagnostics.Report().Contains("Recent errors"), "errors are remembered for bug reports (plain logs aren't)");
+            Check(Diagnostics.Report().Contains(GameManager.Version) && Diagnostics.Report().Contains("story step"), "the report says which version and where you are");
+            // the feedback window
+            G.hud.Open(HUD.Win.Feedback); Frames(1);
+            Input.pressed.Add(KeyCode.I); Frames(1); Input.pressed.Clear();
+            Check(G.hud.win == HUD.Win.Feedback, "typing an I in the note doesn't open the bag");
+            typeof(HUD).GetField("fbText", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(G.hud, "The dog walked through a wall\nnear the quarry");
+            typeof(HUD).GetField("fbKind", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(G.hud, 1);
+            try { System.IO.File.Delete(HUD.FeedbackFile); } catch { }
+            Application.opened.Clear();
+            int fb0 = G.S.Stat("feedback");
+            typeof(HUD).GetMethod("SendFeedback", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(G.hud, new object[] { true });
+            var mail = Application.opened.FirstOrDefault() ?? "";
+            Check(mail.StartsWith("mailto:" + HUD.DevEmail) && mail.Contains(Uri.EscapeDataString("Issue: The dog walked through a wall")) && mail.Contains("NullReferenceException"), "Send opens an email to the dev with the note, the game info and recent errors");
+            Check(System.IO.File.Exists(HUD.FeedbackFile) && System.IO.File.ReadAllText(HUD.FeedbackFile).Contains("near the quarry"), "and the note is saved on the device too");
+            Check(G.S.Stat("feedback") == fb0 + 1 && GUIUtility.systemCopyBuffer.Contains("[Issue]"), "and copied to the clipboard");
+            Input.pressed.Add(KeyCode.Escape); Frames(1); Input.pressed.Clear(); Frames(1);
+            Check(G.hud.win == HUD.Win.None, "Esc closes it");
+            // the Crystal Storm doesn't count as changing zones
+            G.SetFlag("storm_unlocked");
+            G.player.Teleport(World.ZoneEntry(3) + new Vector3(0, 0, 15)); Frames(10);
+            int z0 = G.S.Stat("zone_0"), z3 = G.S.Stat("zone_3");
+            G.arena.Begin(0); Frames(60);
+            Check(G.InArena && G.S.Stat("zone_0") == z0, "going into the Crystal Storm from up north isn't 'entering the Suburb' (no ad, no toast)");
+            // the ring keeps enemies in
+            var stray = Enemy.Spawn(EnemyKind.Wolf, World.ArenaCenter + new Vector3(23f, 0, 23f), 0, false); Frames(2);
+            Check(!stray || (stray.transform.position - World.ArenaCenter).magnitude <= World.ArenaR, "nothing ends up outside the arena's ring");
+            G.arena.Leave(); Frames(60);
+            Check(!G.InArena && G.S.Stat("zone_3") == z3, "and coming back out isn't a zone change either");
+            G.hud.win = HUD.Win.None;
+            // old per-period flags get tidied
+            G.SetFlag("drop_1"); G.SetFlag("dropg_1"); G.SetFlag("vault_lighthouse_0_0"); G.SetFlag("cvault_oldmine_0"); G.SetFlag("drop_" + G.S.nights); G.SetFlag("boss_AlphaWolf");
+            G.S.nights += 9; G.PruneFlags();
+            Check(!G.HasFlag("drop_1") && !G.HasFlag("dropg_1") && !G.HasFlag("vault_lighthouse_0_0") && !G.HasFlag("cvault_oldmine_0") && G.HasFlag("boss_AlphaWolf"), "old vault and drop flags are tidied, story flags stay");
+            G.S.nights -= 9;
+            // the wall grid answers exactly like checking every wall
+            var rnd = new System.Random(3); int same = 0, tried = 0;
+            var boxesF = typeof(Obstacles).GetField("boxes", BindingFlags.Static | BindingFlags.NonPublic);
+            for (int k = 0; k < 400; k++)
+            {
+                var a = new Vector3((float)rnd.NextDouble() * 60 - 30, 0, (float)rnd.NextDouble() * 350);
+                var b = a + new Vector3((float)rnd.NextDouble() * 20 - 10, 0, (float)rnd.NextDouble() * 20 - 10);
+                tried++;
+                if (Obstacles.Blocked(a, b) == SlowBlocked(a, b) && (Obstacles.Resolve(a, 0.5f) - SlowResolve(a, 0.5f)).magnitude < 1e-4f) same++;
+            }
+            Check(same == tried, $"the faster wall checks give the same answers ({same}/{tried})");
             Frames(2);
         }
 

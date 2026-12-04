@@ -18,6 +18,7 @@ public class SupplyDrops : MonoBehaviour
         if (G.player == null || G.Blocked) return;
         if ((t -= Time.deltaTime) > 0) return;
         t = 1f;
+        G.PruneFlags();
         int n = G.S.nights;
         if (!Open)
         {
@@ -47,7 +48,12 @@ public class SupplyDrops : MonoBehaviour
             foreach (var nd in ResourceNode.All) if ((nd.transform.position - p).magnitude < nd.radius + 1.5f) { near = true; break; }
             if (near) continue;
             if (zone == 4 && Vector3.Distance(p, World.HeartCenter) < 16f) continue;
-            return SupplyCrate.Make(p, night, zone, rng);
+            bool site = false;
+            foreach (var st in ExploreSite.All) if (Vector3.Distance(p, st.transform.position) < st.room + 3f) { site = true; break; }
+            if (site) continue;
+            bool guards = !G.HasFlag("dropg_" + night); // only once per drop, even if you reload the game that day
+            G.SetFlag("dropg_" + night);
+            return SupplyCrate.Make(p, night, zone, rng, guards);
         }
         return null;
     }
@@ -60,7 +66,7 @@ public class SupplyCrate : Interactable
     Transform chute, smoke, box;
     float drop = 1f, puffT;
 
-    public static SupplyCrate Make(Vector3 p, int night, int zone, System.Random rng)
+    public static SupplyCrate Make(Vector3 p, int night, int zone, System.Random rng, bool guards = true)
     {
         var t = Art.Node("Supply drop", GameManager.I.world.Root, p);
         var box = Art.Node("crate", t, Vector3.zero);
@@ -83,7 +89,7 @@ public class SupplyCrate : Interactable
         // a few guards turn up for it
         EnemyKind[] g = zone <= 0 ? new[] { EnemyKind.Wolf, EnemyKind.Wolf, EnemyKind.Wolf } : zone == 1 ? new[] { EnemyKind.Wolf, EnemyKind.Boar, EnemyKind.Wolf } : zone == 2 ? new[] { EnemyKind.Raider, EnemyKind.RaiderArcher, EnemyKind.Raider, EnemyKind.RaiderBrute }
             : zone == 3 ? new[] { EnemyKind.FrostWolf, EnemyKind.Raider, EnemyKind.FrostWolf, EnemyKind.RaiderArcher } : new[] { EnemyKind.Mutant, EnemyKind.Crawler, EnemyKind.RaiderBrute, EnemyKind.Crawler };
-        for (int i = 0; i < g.Length; i++)
+        for (int i = 0; i < g.Length && guards; i++)
         {
             float a = (float)rng.NextDouble() * Mathf.PI * 2;
             var ep = World.ClampToZone(p + new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * (3f + (float)rng.NextDouble() * 3f), zone);

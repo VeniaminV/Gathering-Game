@@ -188,21 +188,25 @@ public class Player : MonoBehaviour
         focusNode = null;
         float best = float.MaxValue;
         Vector3 p = transform.position;
+        // (distance first: it's cheap, and "is it usable right now?" can mean looking up flags)
         foreach (var n in ResourceNode.All)
         {
-            if (!n.Active) continue;
             Vector3 d = n.transform.position - p; d.y = 0;
-            float m = d.magnitude;
-            if (m < n.radius + 1.3f && m < best && !Obstacles.Blocked(p, n.transform.position)) { best = m; focusNode = n; }
+            float m = d.sqrMagnitude, lim = n.radius + 1.3f;
+            if (m >= lim * lim || m >= best * best) continue;
+            if (!n.Active) continue;
+            m = Mathf.Sqrt(m);
+            if (!Obstacles.Blocked(p, n.transform.position)) { best = m; focusNode = n; }
         }
         focusInteract = null;
         best = float.MaxValue;
         foreach (var it in Interactable.All)
         {
-            if (!it.Available) continue;
             Vector3 d = it.transform.position - p; d.y = 0;
-            float m = d.magnitude;
-            if (m < it.range && m < best) { best = m; focusInteract = it; }
+            float m = d.sqrMagnitude;
+            if (m >= it.range * it.range || m >= best * best) continue;
+            if (!it.Available) continue;
+            best = Mathf.Sqrt(m); focusInteract = it;
         }
     }
 

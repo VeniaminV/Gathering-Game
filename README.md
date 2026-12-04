@@ -73,6 +73,12 @@ With a controller, menus get a gold outline: move it with the D-pad or left stic
 - **Dungeons (Last Day on Earth style bunkers):** every level is a 3x3 grid of dark rooms with a winding way through, a key for the stairs down, supply crates, and a guardian with a hoard at the bottom. Most levels also have a **vault** behind a keycard door (red in the Lighthouse Cellar, blue in the Flooded Lab, green in the Mall Basement): keycards turn up in crates and on enemies down there, get used up, and the vault lockers hold double loot. Crates refill and vaults lock again every 3 nights; enemies come back while you're away.
 - **Mall Basement:** service stairs in the Abandoned Mall (expedition place) lead down three levels of raiders and mutants to a huge Raider Brute guarding its hoard.
 - **The Sinkhole (event):** one day in five a sinkhole opens near camp; go down from the Expedition Table. A fresh random layout every time, each level darker, busier and richer than the last (elites every third level, gold for every third level reached), with your best depth remembered. Climb out whenever you like.
+- **Bug sweep + feedback (v0.21):**
+  - **Send a note to the dev** (Settings, or Feedback in the menu): pick Suggestion / Issue / Note, type it, and press Send. Your email app opens with it filled in (to `HUD.DevEmail` in `UI/HUD.Feedback.cs`, change it to whatever address you want). It can add the version, device, where you are in the game and the last few errors the game caught. Every note is also saved in `feedback.txt` next to the save, and Copy puts it on the clipboard.
+  - The game now remembers the last 10 errors it hits (Developer menu, and in bug reports), can show an FPS counter (Settings), and on phones lowers the graphics one step by itself if it keeps running under ~24 fps.
+  - **Fixed:** one of the City Ruins supply crates was inside an apartment block (impossible to open); opening the Crystal Storm from up north counted as "entering the Suburb" (toast, stat, and a phone ad) going in and coming out; Scout could dig on the other side of a dungeon wall; Scout started fights with peaceful animals (now he only joins fights); he'd "point" at crates behind locked doors; supply-drop guards came back if you reloaded the game on a drop day; supply drops could land inside a walled site; enemies could get knocked outside the Crystal Storm's ring.
+  - **Faster:** wall checks (used by every enemy, every frame) only look at nearby walls now. In big fights that's about 3x less work for enemies. Picking what you can interact with checks distance first. Old vault/drop flags get tidied daily. Scenery merging skips meshes Unity can't read instead of warning about them.
+  - **New tests:** `dotnet run -- sweep` floods the whole world at the player's size (real collider shapes) and checks that every crate, door, person, node and gate can be reached and picked, that every door lands you somewhere you can stand, and that 40 supply drops and 150 of Scout's digs all land somewhere reachable. `dotnet run -- profile` shows which scripts cost the most per frame.
 - **Extras (v0.20):**
   - **Cave vaults:** the Old Mine (red), the Metro Tunnels (green) and the Crystal Mine (blue) each have a steel vault door in the far wall. Keycards turn up in the cave's crates and on the creatures down there; a card (used up) opens the door until the next 3-night reset, and the little room behind it has two lockers of double loot.
   - **Supply drops** (event, like LDoE airdrops): one day in four a crate on a parachute comes down somewhere up the road you've opened. It's marked on the map and minimap (and the Expedition Table says when the next one comes), a few guards turn up for it, and it holds resources, ammo, a medkit, a bit of gold, often spare parts, sometimes a keycard, a weapon part or a relic.
@@ -186,7 +192,9 @@ These run as **test versions** right now so the whole game is playable. Going li
 ```
 cd Tests
 dotnet run            # builds every walk-in building: walls, doors, furniture inside the walls, fading, searching (~250 checks)
-dotnet run -- sim     # boots the whole game, checks where buildings landed, then simulates ~5000 frames (~3950 checks: sprint, walls blocking hits, weapon upgrades, dev menu, build mode, raids, bosses, food, hauler trips, deposits, sites and towers)
+dotnet run -- sim     # boots the whole game, checks where buildings landed, then simulates ~55000 frames (~6800 checks: every system, act and version)
+dotnet run -- sweep   # opens every zone and checks everything can be reached and used, with real collider shapes (~170 checks, ~1 min)
+dotnet run -- profile # which scripts cost the most per frame at camp, in a fight, and in a raid
 ```
 
 ## Notes for building to a device

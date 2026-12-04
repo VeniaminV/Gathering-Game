@@ -5,7 +5,7 @@ using UnityEngine;
 // all the UI, drawn with IMGUI (zero scene setup). rounded cards, cozy palette.
 public partial class HUD : MonoBehaviour
 {
-    public enum Win { None, Inventory, Craft, Survivor, Note, Map, Build, Shop, Pause, Customize, Offline, Building, Journal, Tasks, Settings, Dev, Plant, Trade, Envoy, Storm, Collection, NewGamePlus }
+    public enum Win { None, Inventory, Craft, Survivor, Note, Map, Build, Shop, Pause, Customize, Offline, Building, Journal, Tasks, Settings, Dev, Plant, Trade, Envoy, Storm, Collection, NewGamePlus, Feedback }
     public Win win;
 
     // a quick fade to black and back, with something happening in the dark (going into a cave)
@@ -107,6 +107,7 @@ public partial class HUD : MonoBehaviour
         if (G.cutscene.Playing || G.ads.Showing) return;
         if (BuildMode && UpdateBuild()) return;
         PadUpdate();
+        if (win == Win.Feedback) { if (GameInput.Down(KeyCode.Escape)) Close(); return; } // typing: letters aren't shortcuts here
         if (GameInput.Down(KeyCode.F9) && (win == Win.None || win == Win.Pause)) { Open(Win.Dev); return; }
         if (win == Win.Dev) DevKeys();
         if (GameInput.Down(KeyCode.Escape)) { if (win != Win.None && win != Win.Offline) Close(); else if (win == Win.None) Open(Win.Pause); }
@@ -330,6 +331,7 @@ public partial class HUD : MonoBehaviour
         DrawWorldMarkers();
         DrawHUD();
         if (G.InArena) DrawArenaHud(); else DrawQuestMarker();
+        if (Settings.ShowFps) Txt(new Rect(VW - 96, VH - 22, 90, 18), $"{Diagnostics.Fps:0} fps", new GUIStyle(tiny) { alignment = TextAnchor.UpperRight }, Diagnostics.Fps < 25 ? Bad : Muted, true);
         DrawTip();
         DrawBossBar();
         DrawToasts();
@@ -1050,6 +1052,7 @@ public partial class HUD : MonoBehaviour
             case Win.Storm: DrawStorm(); break;
             case Win.Collection: DrawCollection(); break;
             case Win.NewGamePlus: DrawNewGamePlus(); break;
+            case Win.Feedback: DrawFeedback(); break;
         }
         GUILayout.EndArea();
     }
@@ -1079,6 +1082,7 @@ public partial class HUD : MonoBehaviour
             case Win.Storm: return G.arena.ShowResults ? "The storm passes" : "The Crystal Storm";
             case Win.Collection: return "Collection";
             case Win.NewGamePlus: return "New Game+";
+            case Win.Feedback: return "Send a note to the dev";
         }
         return "";
     }
@@ -1853,6 +1857,8 @@ public partial class HUD : MonoBehaviour
         if (LBtn("Crystal Storm", Purple)) { G.arena.ShowResults = false; Open(Win.Storm); }
         GUILayout.Space(6);
         if (LBtn("Collection", Dim)) Open(Win.Collection);
+        GUILayout.Space(6);
+        if (LBtn("Feedback", Blue)) Open(Win.Feedback);
         GUILayout.EndHorizontal();
         GUILayout.Space(6);
         GUILayout.BeginHorizontal();
@@ -1946,6 +1952,9 @@ public partial class HUD : MonoBehaviour
         }
         if (!Application.isMobilePlatform) GameInput.simulateTouch = tc == 1;
 
+        if (LBtn("Send a note to the dev (idea, bug, anything)", Blue, true, 0, 38)) Open(Win.Feedback);
+        int fps = Choice("Show FPS", Settings.ShowFps ? 1 : 0, new[] { "Off", "On" });
+        if ((fps == 1) != Settings.ShowFps) { Settings.ShowFps = fps == 1; Settings.SaveAndApply(); }
         Header("Game");
         int df = Choice("Difficulty", G.S.difficulty, GameManager.DifficultyNames);
         if (df != G.S.difficulty) { G.S.difficulty = df; Toast($"Difficulty: {GameManager.DifficultyNames[df]} (new enemies from now on)"); }

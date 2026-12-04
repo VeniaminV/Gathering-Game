@@ -13,5 +13,6 @@
     <Compile Include="../Assets/Scripts/**/*.cs" />
     <Compile Include="UnityStandIn.cs" />
     <Compile Include="Program.cs" />
+    <Compile Include="Sweep.cs" />
   </ItemGroup>
 </Project>
