@@ -20,7 +20,8 @@ public enum Item
     Hide, Leather, WoolCap, PaddedJacket, WrappedBoots, LeatherCap, LeatherVest, LeatherBoots, // gear (v0.14)
     IronHelmet, IronChestplate, IronBoots, CrystalCirclet, CrystalArmor, CrystalGreaves,
     FireArrow, PoisonArrow, CrystalBullet, Scope, Grip, CrystalEdge, // ammo + weapon mods (v0.14)
-    FishingRod, Fish, BigFish, GrilledFish, FishStew // fishing (v0.14)
+    FishingRod, Fish, BigFish, GrilledFish, FishStew, // fishing (v0.14)
+    KeycardRed, KeycardGreen, KeycardBlue // dungeon vaults (v0.17)
 }
 
 public enum StationType { Workbench, Gunsmith, Workshop, Campfire, Lab, Forge, Tannery }
@@ -307,6 +308,9 @@ public static class Data
             case Item.Grip: return "Steady Grip";
             case Item.CrystalEdge: return "Crystal Edge";
             case Item.FishingRod: return "Fishing Rod";
+            case Item.KeycardRed: return "Red Keycard";
+            case Item.KeycardGreen: return "Green Keycard";
+            case Item.KeycardBlue: return "Blue Keycard";
             case Item.BigFish: return "Big Fish";
             case Item.GrilledFish: return "Grilled Fish";
             case Item.FishStew: return "Fish Stew";

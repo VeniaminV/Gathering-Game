@@ -48,6 +48,16 @@ public partial class HUD
             }
         }
 
+        // the Sinkhole event (v0.17)
+        Header("Event");
+        {
+            var r = Row(70);
+            bool openNow = World.DiveOpen;
+            Txt(new Rect(r.x + 16, r.y + 8, 420, 22), "The Sinkhole" + (openNow ? "  <color=#ff9a8a><size=12>today only!</size></color>" : ""), h2, openNow ? Cream : Muted);
+            Txt(new Rect(r.x + 16, r.y + 32, r.width - 160, 34), openNow ? $"A sinkhole opened near camp. A new layout every time, and every level down is harder and richer. Best depth: {G.S.Stat("dive_best")}"
+                : $"It opens again in {World.DiveNextIn} day{(World.DiveNextIn == 1 ? "" : "s")}. Best depth so far: {G.S.Stat("dive_best")}", new GUIStyle(small) { wordWrap = true }, Muted);
+            if (openNow && Button(new Rect(r.xMax - 124, r.y + 16, 112, 38), "Go down", Bad)) { G.world.EnterDive(); return; }
+        }
         Header($"Where to (teams out: {G.S.trips.Count}/{ex.MaxTrips})");
         var free = ex.Available();
         foreach (var d in Data.Expeditions)

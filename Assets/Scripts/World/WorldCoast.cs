@@ -166,7 +166,7 @@ public partial class World
         // dungeons under the Coast
         var lhEntry = BuildDungeon("lighthouse", "Lighthouse Cellar", 3, Art.Hex("#5E5A55"), Art.Hex("#7E776E"), new[] { EnemyKind.Crab, EnemyKind.SeaMutant, EnemyKind.CaveBat }, 0, cellar.position + new Vector3(0, 0, -1.6f));
         Stairs(cellar, lhEntry, "Climb down into the lighthouse cellar", null, null);
-        var labEntry = BuildDungeon("lab", "Flooded Lab", 3, Art.Hex("#2E5A5E"), Art.Hex("#5A8A8E"), new[] { EnemyKind.SeaMutant, EnemyKind.Crawler, EnemyKind.SeaMutant }, 1, hatch + new Vector3(0, 0, -1.6f));
+        var labEntry = BuildDungeon("lab", "Flooded Lab", 3, Art.Hex("#2E5A5E"), Art.Hex("#5A8A8E"), new[] { EnemyKind.SeaMutant, EnemyKind.Crawler, EnemyKind.SeaMutant }, 1, hatch + new Vector3(0, 0, -1.6f), 4, EnemyKind.DrownedSentinel, Item.KeycardBlue);
         Stairs(Art.Node("Lab hatch", Root, hatch), labEntry, "Climb down the hatch", "dboss_lighthouse", "The hatch is rusted shut. Maybe there's a way to open it from below the lighthouse...");
         spots["lighthouse"] = cellar.position; spots["labhatch"] = hatch; spots["tide"] = TidePlatform;
     }
@@ -178,158 +178,282 @@ public partial class World
         return d;
     }
 
-    // a dungeon: a few dark floors, each a 3x3 grid of rooms with a winding way through (a random maze with a fixed seed).
-    // The key for the stairs down is somewhere on each floor; a guardian waits at the bottom. Returns where you arrive.
-    Vector3 BuildDungeon(string id, string name, int floors, Color floorC, Color wallC, EnemyKind[] mobs, int index, Vector3 exitTo)
+    // ---------------------------------------------------------------------------------------------
+    // dungeon levels (Last Day on Earth style bunkers): a dark 3x3 grid of rooms with a winding way through,
+    // a key for the stairs down, supply crates, and a vault room behind a keycard door. Crates refill and the
+    // vaults lock again every few nights; enemies come back while you're away.
+    public class Level { public Area a; public Vector3 entry; public int far, keyRoom = -1; public System.Func<int, Vector3> room, jit; public Transform root; }
+    const float Cell = 12f; const int GridN = 3;
+
+    Level BuildLevel(Transform root, Area a, System.Random dr, Color floorC, Color wallC, Item keycard, string vaultId, int zone, float loot)
     {
-        const float Cell = 12f; const int N = 3;
-        var dr = new System.Random(id.GetHashCode() & 0xffff);
+        float x0 = a.x0, z0 = a.z0, W = Cell * GridN;
         float RR(float lo, float hi) => lo + (float)dr.NextDouble() * (hi - lo);
-        Vector3 prevExit = exitTo;
-        Vector3 firstEntry = Vector3.zero;
+        GameObject P(PrimitiveType t, Vector3 pos, Vector3 sc, Color c, bool col = false, float glow = 0) => Art.P(t, root, pos, sc, c, col, glow);
+        P(PrimitiveType.Cube, new Vector3(x0 + W / 2, -0.5f, z0 + W / 2), new Vector3(W + 30, 1, W + 30), new Color(0.02f, 0.02f, 0.025f));
+        P(PrimitiveType.Cube, new Vector3(x0 + W / 2, -0.48f, z0 + W / 2), new Vector3(W, 1, W), floorC, true).name = "Dungeon floor " + a.id;
+        void InvisibleWall(Vector3 pos, Vector3 size) { var w = new GameObject("InvisibleWall"); w.transform.SetParent(root); w.transform.position = pos; w.AddComponent<BoxCollider>().size = size; }
+        InvisibleWall(new Vector3(x0 - 0.5f, 2, z0 + W / 2), new Vector3(1, 4, W + 2));
+        InvisibleWall(new Vector3(x0 + W + 0.5f, 2, z0 + W / 2), new Vector3(1, 4, W + 2));
+        InvisibleWall(new Vector3(x0 + W / 2, 2, z0 - 0.5f), new Vector3(W + 2, 4, 1));
+        // the vault: a small room off the north wall of one of the top rooms, behind a keycard door
+        bool hasVault = keycard != Item.None;
+        float ax = x0 + (dr.Next(GridN) + 0.5f) * Cell, az = z0 + W;
+        if (hasVault)
+        {
+            a.z1 = Mathf.Max(a.z1, az + 9f);
+            InvisibleWall(new Vector3((x0 + ax - 4) / 2, 2, az + 0.5f), new Vector3(ax - 4 - x0 + 1, 4, 1));
+            InvisibleWall(new Vector3((ax + 4 + x0 + W) / 2, 2, az + 0.5f), new Vector3(x0 + W - ax - 4 + 1, 4, 1));
+            InvisibleWall(new Vector3(ax - 4.5f, 2, az + 4), new Vector3(1, 4, 9));
+            InvisibleWall(new Vector3(ax + 4.5f, 2, az + 4), new Vector3(1, 4, 9));
+            InvisibleWall(new Vector3(ax, 2, az + 8.5f), new Vector3(10, 4, 1));
+            P(PrimitiveType.Cube, new Vector3(ax, -0.48f, az + 4), new Vector3(8, 1, 8), floorC * 0.85f, true);
+        }
+        else InvisibleWall(new Vector3(x0 + W / 2, 2, z0 + W + 0.5f), new Vector3(W + 2, 4, 1));
+        void WallBox(Vector3 c, float sx, float sz)
+        {
+            P(PrimitiveType.Cube, c + Vector3.up * 1.4f, new Vector3(sx, 2.8f, sz), wallC, true);
+            Obstacles.Add(Art.Node("dwall", root, c), Vector3.zero, sx / 2, sz / 2);
+        }
+        WallBox(new Vector3(x0 + W / 2, 0, z0 - 0.3f), W + 1, 0.6f);
+        if (hasVault)
+        {
+            WallBox(new Vector3((x0 - 0.5f + ax - 1.6f) / 2, 0, az + 0.3f), ax - 1.6f - x0 + 0.5f, 0.6f);
+            WallBox(new Vector3((ax + 1.6f + x0 + W + 0.5f) / 2, 0, az + 0.3f), x0 + W + 0.5f - ax - 1.6f, 0.6f);
+            WallBox(new Vector3(ax - 4.3f, 0, az + 4.3f), 0.6f, 8f);
+            WallBox(new Vector3(ax + 4.3f, 0, az + 4.3f), 0.6f, 8f);
+            WallBox(new Vector3(ax, 0, az + 8.3f), 9.2f, 0.6f);
+        }
+        else WallBox(new Vector3(x0 + W / 2, 0, z0 + W + 0.3f), W + 1, 0.6f);
+        WallBox(new Vector3(x0 - 0.3f, 0, z0 + W / 2), 0.6f, W);
+        WallBox(new Vector3(x0 + W + 0.3f, 0, z0 + W / 2), 0.6f, W);
+
+        // maze: a random spanning tree over the rooms
+        int N = GridN;
+        var open = new HashSet<int>();
+        var seen = new bool[N * N];
+        var stack = new Stack<int>();
+        stack.Push(0); seen[0] = true;
+        while (stack.Count > 0)
+        {
+            int cur = stack.Peek(), r = cur / N, c = cur % N;
+            var nb = new List<int>();
+            if (r > 0 && !seen[cur - N]) nb.Add(cur - N);
+            if (r < N - 1 && !seen[cur + N]) nb.Add(cur + N);
+            if (c > 0 && !seen[cur - 1]) nb.Add(cur - 1);
+            if (c < N - 1 && !seen[cur + 1]) nb.Add(cur + 1);
+            if (nb.Count == 0) { stack.Pop(); continue; }
+            int nx = nb[dr.Next(nb.Count)];
+            open.Add(Mathf.Min(cur, nx) * 16 + Mathf.Max(cur, nx));
+            seen[nx] = true; stack.Push(nx);
+        }
+        bool Linked(int x, int y) => open.Contains(Mathf.Min(x, y) * 16 + Mathf.Max(x, y));
+        IEnumerable<int> Nbrs(int cur)
+        {
+            if (cur / N > 0) yield return cur - N;
+            if (cur / N < N - 1) yield return cur + N;
+            if (cur % N > 0) yield return cur - 1;
+            if (cur % N < N - 1) yield return cur + 1;
+        }
+        var dist = new int[N * N];
+        for (int i = 0; i < dist.Length; i++) dist[i] = -1;
+        var q = new Queue<int>(); q.Enqueue(0); dist[0] = 0;
+        while (q.Count > 0) { int cur = q.Dequeue(); foreach (int nx in Nbrs(cur)) if (dist[nx] < 0 && Linked(cur, nx)) { dist[nx] = dist[cur] + 1; q.Enqueue(nx); } }
+        int far = 0; for (int i = 0; i < dist.Length; i++) if (dist[i] > dist[far]) far = i;
+        for (int r = 0; r < N; r++)
+            for (int c = 0; c < N; c++)
+            {
+                int cur = r * N + c;
+                Vector3 cc = new Vector3(x0 + (c + 0.5f) * Cell, 0, z0 + (r + 0.5f) * Cell);
+                if (c < N - 1)
+                {
+                    var wc = cc + new Vector3(Cell / 2, 0, 0);
+                    if (Linked(cur, cur + 1)) { WallBox(wc + new Vector3(0, 0, -3.75f), 0.6f, 4.5f); WallBox(wc + new Vector3(0, 0, 3.75f), 0.6f, 4.5f); }
+                    else WallBox(wc, 0.6f, Cell);
+                }
+                if (r < N - 1)
+                {
+                    var wc = cc + new Vector3(0, 0, Cell / 2);
+                    if (Linked(cur, cur + N)) { WallBox(wc + new Vector3(-3.75f, 0, 0), 4.5f, 0.6f); WallBox(wc + new Vector3(3.75f, 0, 0), 4.5f, 0.6f); }
+                    else WallBox(wc, Cell, 0.6f);
+                }
+            }
+        Vector3 Room(int i) => new Vector3(x0 + (i % N + 0.5f) * Cell, 0, z0 + (i / N + 0.5f) * Cell);
+        Vector3 Jit(int i) => Room(i) + new Vector3(RR(-3.5f, 3.5f), 0, RR(-3.5f, 3.5f));
+        for (int i = 0; i < N * N; i += 2) Art.PointLight(root, Room(i) + new Vector3(0, 2.4f, 0), floorC * 1.8f + new Color(0.2f, 0.2f, 0.15f), 8, 0.7f);
+
+        var lv = new Level { a = a, far = far, room = Room, jit = Jit, root = root, entry = Room(0) + new Vector3(-3f, 0, -3f) };
+        a.inside = lv.entry; a.keycard = keycard;
+        // crates
+        for (int i = 1; i < N * N; i++)
+        {
+            if (i == far) continue;
+            if (dr.Next(3) == 0) Crate(Jit(i), $"{a.id}_{i}", "old supply crate", dr.Next(2) == 0 ? Res.Scrap : Res.Copper, loot, keycard, 0.3f, Art.Hex("#6A5A45"), root);
+            if (dr.Next(2) == 0) P(PrimitiveType.Cylinder, Jit(i) + Vector3.up * 0.4f, new Vector3(0.6f, 0.4f, 0.6f), Art.Hex("#6B5A3A"), true);
+        }
+        // the vault door and what's behind it
+        if (hasVault)
+        {
+            var door = Art.Node("Vault door", root, new Vector3(ax, 0, az + 0.3f));
+            var bar = Art.P(PrimitiveType.Cube, door, Vector3.up * 1.3f, new Vector3(3.2f, 2.6f, 0.5f), Art.Hex("#5A6470"), true);
+            Art.P(PrimitiveType.Cube, bar.transform, new Vector3(0, 0.15f, -0.52f), new Vector3(0.25f, 0.18f, 0.25f), KeycardColor(keycard), false, 1.6f);
+            Obstacles.Add(bar.transform, Vector3.zero, 1.6f, 0.25f);
+            var kd = door.gameObject.AddComponent<KeycardDoor>(); kd.card = keycard; kd.flagBase = "vault_" + vaultId; kd.barrier = bar; kd.range = 2.6f;
+            Art.PointLight(door, new Vector3(0, 2.4f, -1f), KeycardColor(keycard), 5, 1.2f);
+            for (int k = 0; k < 2; k++) Crate(new Vector3(ax + (k == 0 ? -2f : 2f), 0, az + 5f), $"{a.id}_vault{k}", "vault locker", k == 0 ? Res.Gold : Res.Crystal, loot * 2f, Item.None, 0, Art.Hex("#8C99A6"), root);
+        }
+        return lv;
+    }
+
+    public static Color KeycardColor(Item k) => k == Item.KeycardRed ? Art.Hex("#E8432F") : k == Item.KeycardGreen ? Art.Hex("#6FD957") : Art.Hex("#4FA8FF");
+
+    void Crate(Vector3 p, string id, string label, Res main, float loot, Item bonus, float chance, Color c, Transform parent = null)
+    {
+        var t = Art.Node("Cache", parent ?? Root, p);
+        Models.Crate(t, c);
+        var k = t.gameObject.AddComponent<Cache>(); k.id = id; k.label = label; k.main = main; k.lid = t.GetChild(2);
+        k.lootMult = loot; k.bonus = bonus; k.bonusChance = chance;
+    }
+
+    // a fixed dungeon: a few levels down, the key for the stairs on each, a guardian and its hoard at the bottom
+    Vector3 BuildDungeon(string id, string name, int floors, Color floorC, Color wallC, EnemyKind[] mobs, int index, Vector3 exitTo,
+        int zone = 4, EnemyKind guardian = EnemyKind.DrownedSentinel, Item keycard = Item.KeycardRed)
+    {
+        var dr = new System.Random(id.GetHashCode() & 0xffff);
+        Vector3 prevExit = exitTo, firstEntry = Vector3.zero;
         StairsDoor prevDown = null;
         for (int f = 0; f < floors; f++)
         {
-            float x0 = DungeonX + index * 220 + f * 60, z0 = 4 * ZoneLen + 10;
-            var a = new Area { id = $"dun_{id}_{f}", name = f == 0 ? name : $"{name} - level {f + 1}", zone = 4, cave = true, x0 = x0, x1 = x0 + Cell * N, z0 = z0, z1 = z0 + Cell * N };
+            float x0 = DungeonX + index * 220 + f * 60, z0 = zone * ZoneLen + 10;
+            var a = new Area { id = $"dun_{id}_{f}", name = f == 0 ? name : $"{name} - level {f + 1}", zone = zone, cave = true, x0 = x0, x1 = x0 + Cell * GridN, z0 = z0, z1 = z0 + Cell * GridN };
             Areas.Add(a);
-            float W = Cell * N;
-            Art.P(PrimitiveType.Cube, Root, new Vector3(x0 + W / 2, -0.5f, z0 + W / 2), new Vector3(W + 30, 1, W + 30), new Color(0.02f, 0.02f, 0.025f));
-            Art.P(PrimitiveType.Cube, Root, new Vector3(x0 + W / 2, -0.48f, z0 + W / 2), new Vector3(W, 1, W), floorC, true).name = "Dungeon floor " + id + f;
-            Wall(new Vector3(x0 - 0.5f, 2, z0 + W / 2), new Vector3(1, 4, W + 2));
-            Wall(new Vector3(x0 + W + 0.5f, 2, z0 + W / 2), new Vector3(1, 4, W + 2));
-            Wall(new Vector3(x0 + W / 2, 2, z0 - 0.5f), new Vector3(W + 2, 4, 1));
-            Wall(new Vector3(x0 + W / 2, 2, z0 + W + 0.5f), new Vector3(W + 2, 4, 1));
-            void WallBox(Vector3 c, float sx, float sz)
-            {
-                Art.P(PrimitiveType.Cube, Root, c + Vector3.up * 1.4f, new Vector3(sx, 2.8f, sz), wallC, true);
-                Obstacles.Add(Art.Node("dwall", Root, c), Vector3.zero, sx / 2, sz / 2);
-            }
-            WallBox(new Vector3(x0 + W / 2, 0, z0 - 0.3f), W + 1, 0.6f);
-            WallBox(new Vector3(x0 + W / 2, 0, z0 + W + 0.3f), W + 1, 0.6f);
-            WallBox(new Vector3(x0 - 0.3f, 0, z0 + W / 2), 0.6f, W);
-            WallBox(new Vector3(x0 + W + 0.3f, 0, z0 + W / 2), 0.6f, W);
-
-            // maze: a random spanning tree over the 3x3 rooms, plus one extra opening
-            var open = new HashSet<int>(); // edge key = a*16+b with a<b, rooms numbered r*N+c
-            var seen = new bool[N * N];
-            var stack = new Stack<int>();
-            stack.Push(0); seen[0] = true;
-            while (stack.Count > 0)
-            {
-                int cur = stack.Peek(), r = cur / N, c = cur % N;
-                var nb = new List<int>();
-                if (r > 0 && !seen[cur - N]) nb.Add(cur - N);
-                if (r < N - 1 && !seen[cur + N]) nb.Add(cur + N);
-                if (c > 0 && !seen[cur - 1]) nb.Add(cur - 1);
-                if (c < N - 1 && !seen[cur + 1]) nb.Add(cur + 1);
-                if (nb.Count == 0) { stack.Pop(); continue; }
-                int nx = nb[dr.Next(nb.Count)];
-                open.Add(Mathf.Min(cur, nx) * 16 + Mathf.Max(cur, nx));
-                seen[nx] = true; stack.Push(nx);
-            }
-            open.Add(dr.Next(2) == 0 ? (1 * 16 + 2) : (3 * 16 + 6));
-            for (int r = 0; r < N; r++)
-                for (int c = 0; c < N; c++)
-                {
-                    int cur = r * N + c;
-                    Vector3 cc = new Vector3(x0 + (c + 0.5f) * Cell, 0, z0 + (r + 0.5f) * Cell);
-                    if (c < N - 1) // wall to the east
-                    {
-                        var wc = cc + new Vector3(Cell / 2, 0, 0);
-                        if (open.Contains(cur * 16 + cur + 1)) { WallBox(wc + new Vector3(0, 0, -3.75f), 0.6f, 4.5f); WallBox(wc + new Vector3(0, 0, 3.75f), 0.6f, 4.5f); }
-                        else WallBox(wc, 0.6f, Cell);
-                    }
-                    if (r < N - 1) // wall to the north
-                    {
-                        var wc = cc + new Vector3(0, 0, Cell / 2);
-                        if (open.Contains(cur * 16 + cur + N)) { WallBox(wc + new Vector3(-3.75f, 0, 0), 4.5f, 0.6f); WallBox(wc + new Vector3(3.75f, 0, 0), 4.5f, 0.6f); }
-                        else WallBox(wc, Cell, 0.6f);
-                    }
-                }
-            // the farthest room from the entrance (room 0) holds the stairs / the guardian
-            var dist = new int[N * N];
-            for (int i = 0; i < dist.Length; i++) dist[i] = -1;
-            var q = new Queue<int>(); q.Enqueue(0); dist[0] = 0;
-            while (q.Count > 0)
-            {
-                int cur = q.Dequeue();
-                foreach (int nx in new[] { cur - N, cur + N, cur - 1, cur + 1 })
-                {
-                    if (nx < 0 || nx >= N * N || dist[nx] >= 0) continue;
-                    if ((nx == cur - 1 || nx == cur + 1) && nx / N != cur / N) continue;
-                    if (!open.Contains(Mathf.Min(cur, nx) * 16 + Mathf.Max(cur, nx))) continue;
-                    dist[nx] = dist[cur] + 1; q.Enqueue(nx);
-                }
-            }
-            int far = 0; for (int i = 0; i < dist.Length; i++) if (dist[i] > dist[far]) far = i;
-            Vector3 Room(int i) => new Vector3(x0 + (i % N + 0.5f) * Cell, 0, z0 + (i / N + 0.5f) * Cell);
-            Vector3 Jit(int i) => Room(i) + new Vector3(RR(-3.5f, 3.5f), 0, RR(-3.5f, 3.5f));
-
-            // in and out
-            var entry = Room(0) + new Vector3(-3f, 0, -3f);
-            a.inside = entry; a.outside = f == 0 ? exitTo : prevExit;
-            if (f == 0) firstEntry = entry;
-            if (prevDown != null) prevDown.target = entry;
-            var up = Art.Node("Stairs up", Root, Room(0) + new Vector3(-4.6f, 0, -4.6f));
+            var lv = BuildLevel(Root, a, dr, floorC, wallC, keycard, $"{id}_{f}", zone, 1f + f * 0.25f);
+            a.outside = f == 0 ? exitTo : prevExit;
+            if (f == 0) firstEntry = lv.entry;
+            if (prevDown != null) prevDown.target = lv.entry;
+            var up = Art.Node("Stairs up", Root, lv.room(0) + new Vector3(-4.6f, 0, -4.6f));
             Art.P(PrimitiveType.Cube, up, new Vector3(0, 0.25f, 0), new Vector3(1.6f, 0.5f, 1.6f), wallC);
             Art.P(PrimitiveType.Cube, up, new Vector3(0, 0.55f, 0.3f), new Vector3(1.6f, 0.1f, 1f), Art.Hex("#FFF2B0"), false, 0.8f);
             Stairs(up, f == 0 ? exitTo : prevExit, f == 0 ? "Climb back up" : "Go back up a level", null, null);
             Art.PointLight(up, new Vector3(0, 2f, 0), Art.Hex("#FFE0A0"), 7, 1.2f);
-            // dim wall lamps
-            for (int i = 0; i < N * N; i += 2) Art.PointLight(Root, Room(i) + new Vector3(0, 2.4f, 0), floorC * 1.8f + new Color(0.2f, 0.2f, 0.15f), 8, 0.7f);
-            // what's in the rooms
             int keyRoom = -1;
-            if (f < floors - 1) { do keyRoom = 1 + dr.Next(N * N - 1); while (keyRoom == far); }
-            for (int i = 1; i < N * N; i++)
+            if (f < floors - 1) { do keyRoom = 1 + dr.Next(GridN * GridN - 1); while (keyRoom == lv.far); }
+            for (int i = 1; i < GridN * GridN; i++)
             {
-                if (i == far) continue;
-                int mobsHere = dr.Next(3);
-                for (int m = 0; m < mobsHere; m++) { var k = mobs[dr.Next(mobs.Length)]; a.pop.Add(k); Enemy.Spawn(k, Jit(i), 4, false); }
-                if (i == keyRoom && !G.HasFlag($"dkey_{id}_{f}"))
-                {
-                    var kp = Art.Node("Key", Root, Jit(i));
-                    Art.P(PrimitiveType.Cube, kp, new Vector3(0, 0.7f, 0), new Vector3(0.12f, 0.5f, 0.08f), Models.GoldC, false, 1.5f);
-                    Art.P(PrimitiveType.Cylinder, kp, new Vector3(0, 1f, 0), new Vector3(0.28f, 0.04f, 0.28f), new Vector3(90, 0, 0), Models.GoldC, false, 1.5f);
-                    Art.PointLight(kp, new Vector3(0, 1f, 0), Models.GoldC, 4, 1.4f);
-                    var kpu = kp.gameObject.AddComponent<KeyPickup>(); kpu.flag = $"dkey_{id}_{f}"; kpu.range = 2f;
-                }
-                else if (dr.Next(3) == 0)
-                {
-                    var c = Art.Node("Cache", Root, Jit(i));
-                    Models.Crate(c, Art.Hex("#6A5A45"));
-                    var k = c.gameObject.AddComponent<Cache>(); k.id = $"dun_{id}_{f}_{i}"; k.label = "old supply crate"; k.main = (Res)(dr.Next(2) == 0 ? (int)Res.Scrap : (int)Res.Copper); k.lid = c.GetChild(2);
-                }
-                if (dr.Next(2) == 0) Art.P(PrimitiveType.Cylinder, Root, Jit(i) + Vector3.up * 0.4f, new Vector3(0.6f, 0.4f, 0.6f), Art.Hex("#6B5A3A"), true); // barrels / tanks
+                if (i == lv.far) continue;
+                int n = dr.Next(3);
+                for (int m = 0; m < n; m++) { var k = mobs[dr.Next(mobs.Length)]; a.pop.Add(k); Enemy.Spawn(k, lv.jit(i), zone, false); }
+                if (i == keyRoom && !G.HasFlag($"dkey_{id}_{f}")) KeyAt(Root, lv.jit(i), $"dkey_{id}_{f}");
             }
             if (f < floors - 1)
             {
-                var down = Art.Node("Stairs down", Root, Room(far));
-                Art.P(PrimitiveType.Cube, down, new Vector3(0, 0.05f, 0), new Vector3(2.2f, 0.1f, 2.2f), new Color(0.05f, 0.05f, 0.06f));
-                for (int s = 0; s < 3; s++) Art.P(PrimitiveType.Cube, down, new Vector3(0, 0.12f, -0.8f + s * 0.5f), new Vector3(2f, 0.06f, 0.3f), wallC);
-                prevDown = Stairs(down, Vector3.zero, "Go down a level", $"dkey_{id}_{f}", "Locked. The key must be somewhere on this level.");
-                prevExit = Room(far) + new Vector3(0, 0, -2.2f);
+                prevDown = StairsDown(Root, lv.room(lv.far), wallC, $"dkey_{id}_{f}");
+                prevExit = lv.room(lv.far) + new Vector3(0, 0, -2.2f);
             }
             else
             {
-                // the guardian, and the way out once it's beaten
                 if (!G.HasFlag("dboss_" + id))
                 {
-                    var boss = Enemy.Spawn(EnemyKind.DrownedSentinel, Room(far), 4, false);
+                    var boss = Enemy.Spawn(guardian, lv.room(lv.far), zone, false);
                     boss.bossFlag = "dboss_" + id;
-                    if (index == 1) { boss.scale = 2f; boss.hp = boss.maxHp = boss.maxHp * 1.3f; }
+                    boss.scale = Mathf.Max(boss.scale, 1.7f) * (index == 1 ? 1.15f : 1f);
+                    boss.hp = boss.maxHp = boss.maxHp * (guardian == EnemyKind.DrownedSentinel ? (index == 1 ? 1.3f : 1f) : 3.5f);
                 }
-                var ex = Art.Node("Way out", Root, Room(far) + new Vector3(3.5f, 0, 3.5f));
+                var ex = Art.Node("Way out", Root, lv.room(lv.far) + new Vector3(3.5f, 0, 3.5f));
                 Art.P(PrimitiveType.Cylinder, ex, new Vector3(0, 0.05f, 0), new Vector3(1.6f, 0.05f, 1.6f), Models.Crystal, false, 1.5f);
                 Art.PointLight(ex, new Vector3(0, 1.2f, 0), Models.Crystal, 6, 1.5f);
                 Stairs(ex, exitTo, "Climb out", "dboss_" + id, "Beat the guardian first.");
-                var rc = Art.Node("Cache", Root, Room(far) + new Vector3(-3.5f, 0, 3.5f));
-                Models.Crate(rc, Models.GoldC);
-                var rk = rc.gameObject.AddComponent<Cache>(); rk.id = $"dun_{id}_reward"; rk.label = "guardian's hoard"; rk.main = Res.Gold; rk.lid = rc.GetChild(2);
+                Crate(lv.room(lv.far) + new Vector3(-3.5f, 0, 3.5f), $"dun_{id}_reward", "guardian's hoard", Res.Gold, 2.5f, keycard, 1f, Models.GoldC);
             }
         }
         return firstEntry;
     }
+
+    void KeyAt(Transform parent, Vector3 p, string flag)
+    {
+        var kp = Art.Node("Key", parent, p);
+        Art.P(PrimitiveType.Cube, kp, new Vector3(0, 0.7f, 0), new Vector3(0.12f, 0.5f, 0.08f), Models.GoldC, false, 1.5f);
+        Art.P(PrimitiveType.Cylinder, kp, new Vector3(0, 1f, 0), new Vector3(0.28f, 0.04f, 0.28f), new Vector3(90, 0, 0), Models.GoldC, false, 1.5f);
+        Art.PointLight(kp, new Vector3(0, 1f, 0), Models.GoldC, 4, 1.4f);
+        var kpu = kp.gameObject.AddComponent<KeyPickup>(); kpu.flag = flag; kpu.range = 2f;
+    }
+
+    StairsDoor StairsDown(Transform parent, Vector3 p, Color wallC, string needFlag) => Stairs(StairsDownModel(parent, p, wallC), Vector3.zero, "Go down a level", needFlag, "Locked. The key must be somewhere on this level.");
+
+    Transform StairsDownModel(Transform parent, Vector3 p, Color wallC)
+    {
+        var down = Art.Node("Stairs down", parent, p);
+        Art.P(PrimitiveType.Cube, down, new Vector3(0, 0.05f, 0), new Vector3(2.2f, 0.1f, 2.2f), new Color(0.05f, 0.05f, 0.06f));
+        for (int s = 0; s < 3; s++) Art.P(PrimitiveType.Cube, down, new Vector3(0, 0.12f, -0.8f + s * 0.5f), new Vector3(2f, 0.06f, 0.3f), wallC);
+        return down;
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // the Sinkhole (Deep Dive): an event that opens near camp one day in every five. A fresh layout every time,
+    // and every level down is darker, busier and better stocked. Climb out whenever you like.
+    public const float DiveX = 2400f;
+    public static bool DiveOpen => GameManager.I.S.nights >= 3 && GameManager.I.S.nights % 5 == 3;
+    public static int DiveNextIn => (8 - GameManager.I.S.nights % 5) % 5;
+    Area diveArea;
+    Transform diveRoot;
+    public int DiveDepth { get; private set; }
+
+    public void EnterDive()
+    {
+        G.S.diveRun++;
+        G.S.caches.RemoveAll(k => k.k.StartsWith("dive_"));
+        G.hud.win = HUD.Win.None;
+        G.hud.FadeThrough(() => { BuildDive(1); G.player.Teleport(diveArea.inside); });
+    }
+
+    public void BuildDive(int depth)
+    {
+        DiveDepth = depth;
+        if (diveArea == null)
+        {
+            diveArea = new Area { id = "dive", name = "The Sinkhole", zone = 0, cave = true, x0 = DiveX, x1 = DiveX + Cell * GridN, z0 = 10, z1 = 10 + Cell * GridN };
+            Areas.Add(diveArea);
+        }
+        diveArea.name = $"The Sinkhole - depth {depth}";
+        diveArea.outside = Spot("scout");
+        diveArea.pop.Clear();
+        if (diveRoot != null) Destroy(diveRoot.gameObject);
+        foreach (var e in Enemy.All.ToArray()) if (diveArea.Contains(e.transform.position)) Destroy(e.gameObject);
+        G.S.flags.Remove("divekey");
+        diveRoot = Art.Node("Sinkhole", Root, Vector3.zero);
+        var dr = new System.Random(G.S.diveRun * 7919 + depth * 31);
+        var cards = new[] { Item.KeycardRed, Item.KeycardGreen, Item.KeycardBlue };
+        Color floorC = Color.Lerp(Art.Hex("#4A4038"), Art.Hex("#2A2238"), Mathf.Clamp01(depth / 8f)), wallC = Color.Lerp(Art.Hex("#6B5E50"), Art.Hex("#4A3E60"), Mathf.Clamp01(depth / 8f));
+        var lv = BuildLevel(diveRoot, diveArea, dr, floorC, wallC, cards[depth % 3], $"dive{G.S.diveRun}_{depth}", 0, 1f + depth * 0.35f);
+        // rename crates so they're fresh every run
+        foreach (var c in diveRoot.GetComponentsInChildren<Cache>(true)) c.id = "dive_" + c.id;
+        var up = Art.Node("Climb out", diveRoot, lv.room(0) + new Vector3(-4.6f, 0, -4.6f));
+        Art.P(PrimitiveType.Cube, up, new Vector3(0, 0.6f, 0), new Vector3(0.2f, 1.2f, 1.2f), Models.DarkWood); // a rope ladder post
+        Art.PointLight(up, new Vector3(0, 2f, 0), Art.Hex("#FFE0A0"), 7, 1.2f);
+        Stairs(up, Spot("scout"), "Climb out of the Sinkhole (back to camp)", null, null);
+        var pool = new List<EnemyKind> { EnemyKind.CaveBat, EnemyKind.Crawler };
+        if (depth >= 2) pool.Add(EnemyKind.Mutant);
+        if (depth >= 3) pool.Add(EnemyKind.SeaMutant);
+        if (depth >= 4) pool.Add(EnemyKind.RaiderBrute);
+        if (depth >= 5) pool.Add(EnemyKind.MutantBoar);
+        int keyRoom; do keyRoom = 1 + dr.Next(GridN * GridN - 1); while (keyRoom == lv.far);
+        for (int i = 1; i < GridN * GridN; i++)
+        {
+            if (i == lv.far) continue;
+            int n = Mathf.Min(4, dr.Next(1, 2 + depth / 2));
+            for (int m = 0; m < n; m++) { var k = pool[dr.Next(pool.Count)]; var e = Enemy.Spawn(k, lv.jit(i), 0, false); e.hp = e.maxHp = e.maxHp * (1f + depth * 0.1f); }
+            if (i == keyRoom) KeyAt(diveRoot, lv.jit(i), "divekey");
+        }
+        if (depth % 3 == 0) // every third level something big waits by the stairs
+        {
+            var elite = Enemy.Spawn(EnemyKind.DrownedSentinel, lv.room(lv.far) + new Vector3(2, 0, 2), 0, false);
+            elite.hp = elite.maxHp = elite.maxHp * (0.6f + depth * 0.1f);
+        }
+        var dd = StairsDownModel(diveRoot, lv.room(lv.far), wallC).gameObject.AddComponent<DiveStairs>(); dd.range = 2.4f;
+        if (depth > G.S.Stat("dive_best")) G.S.Set(G.S.stats, "dive_best", depth);
+        if (depth > 1 && depth % 3 == 1) { G.S.coins += depth; G.Toast($"Depth {depth}! +{depth} gold for getting this deep."); }
+    }
+
 }
 
 // the Coast Road at the end of the Hollow: only open once the Heart is gone
@@ -375,5 +499,39 @@ public class KeyPickup : Interactable
         G.Toast("Got a key! The stairs down are unlocked.");
         Sfx.Play(Sfx.Quest, 0.6f);
         Destroy(gameObject);
+    }
+}
+
+// a vault door in a dungeon: opens with a keycard of its colour (used up), locks again every 3 nights
+public class KeycardDoor : Interactable
+{
+    public Item card;
+    public string flagBase;
+    public GameObject barrier;
+    string Flag => $"{flagBase}_{G.S.nights / 3}";
+    public override bool Available => !G.HasFlag(Flag);
+    public override string Prompt => $"Vault door - needs a {Data.Name(card)}" + (G.Has(card) ? $" (you have {G.S.items[(int)card]})" : "");
+    public override void Interact(Player p)
+    {
+        if (!G.Has(card)) { G.Toast($"Locked. Find a {Data.Name(card)} - crates and enemies down here sometimes have one."); return; }
+        G.S.items[(int)card]--;
+        G.SetFlag(Flag);
+        G.S.AddStat("vaults");
+        G.Toast("The vault door slides open!");
+        Sfx.Play(Sfx.Quest, 0.6f);
+    }
+    void Update() { if (barrier != null) { bool locked = !G.HasFlag(Flag); if (barrier.activeSelf != locked) barrier.SetActive(locked); } }
+}
+
+// the stairs down in the Sinkhole: builds the next level when you go down
+public class DiveStairs : Interactable
+{
+    public override string Prompt => G.HasFlag("divekey") ? $"Go deeper (depth {G.world.DiveDepth + 1})" : "Go deeper (locked - find the key)";
+    public override void Interact(Player p)
+    {
+        if (!G.HasFlag("divekey")) { G.Toast("Locked. The key must be somewhere on this level."); return; }
+        int next = G.world.DiveDepth + 1;
+        G.hud.FadeThrough(() => { G.world.BuildDive(next); p.Teleport(World.Areas.Find(a => a.id == "dive").inside); });
+        Sfx.Play(Sfx.Click, 0.6f);
     }
 }

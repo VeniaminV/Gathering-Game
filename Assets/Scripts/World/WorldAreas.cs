@@ -9,6 +9,7 @@ public class Area
     public int zone;
     public bool cave;  // a separate space you reach through a door (caves and expedition places)
     public bool lit;   // expedition places: daylight, not a dark cave
+    public Item keycard; // dungeon levels: the vault keycard that crates and enemies here sometimes drop
     public float x0, x1, z0, z1;
     public Vector3 inside, outside; // caves: where you appear when going in / coming out
     public readonly List<EnemyKind> pop = new List<EnemyKind>(); // who lives here (topped up slowly while you're away)
@@ -707,6 +708,14 @@ public partial class World
                 Hold(mall, 14f);
                 Models.Building(Root, mall, new Vector3(34, 9, 10), 0, true);
                 Obstacles.Add(Art.Node("solid", Root, mall), Vector3.zero, 17f, 5f);
+                // the service stairs down to the Mall Basement (v0.17): a 3-level bunker with a green-keycard vault on each level
+                var stair = Art.Node("Basement stairs", Root, mall + new Vector3(9f, 0, -6.4f));
+                Art.P(PrimitiveType.Cube, stair, new Vector3(0, 0.05f, 0), new Vector3(2.4f, 0.1f, 2f), new Color(0.05f, 0.05f, 0.06f));
+                for (int st = 0; st < 3; st++) Art.P(PrimitiveType.Cube, stair, new Vector3(0, 0.12f, 0.6f - st * 0.45f), new Vector3(2.2f, 0.06f, 0.3f), Art.Hex("#7A7A7A"));
+                Art.P(PrimitiveType.Cube, stair, new Vector3(0, 2.2f, 1.1f), new Vector3(1.6f, 0.4f, 0.06f), Art.Hex("#2E8B57"), false, 0.8f); // EXIT sign, green
+                var mallEntry = BuildDungeon("mall", "Mall Basement", 3, Art.Hex("#4A4C50"), Art.Hex("#8A8C90"), new[] { EnemyKind.Raider, EnemyKind.Mutant, EnemyKind.RaiderArcher }, 2,
+                    stair.position + new Vector3(0, 0, -1.8f), 2, EnemyKind.RaiderBrute, Item.KeycardGreen);
+                Stairs(stair, mallEntry, "Go down to the Mall Basement", null, null);
                 Art.P(PrimitiveType.Cube, Root, mall + new Vector3(0, 6.5f, -5.1f), new Vector3(12, 1.4f, 0.2f), Art.Hex("#C0392B"));
                 Art.P(PrimitiveType.Cube, Root, mall + new Vector3(0, 6.5f, -5.22f), new Vector3(9, 0.5f, 0.05f), Color.white);
                 Art.P(PrimitiveType.Cube, Root, new Vector3(cx, 0.02f, z0 + 22), new Vector3(W - 8, 0.03f, 22), Art.Hex("#5A5C60"));

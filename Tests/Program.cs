@@ -1665,6 +1665,71 @@ public static class Program
             G.S.quest = q0;
         }
 
+        {
+            Console.WriteLine("\n-- vaults / mall basement / the sinkhole --");
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            DevTools.God = true;
+            G.S.time = 0.5f;
+            int n0 = G.S.nights;
+            var doors = Interactable.All.OfType<KeycardDoor>().ToList();
+            var levels = World.Areas.Where(a => a.id.StartsWith("dun_")).ToList();
+            Check(levels.Count == 9 && doors.Count >= 4, $"most dungeon levels have a keycard vault ({doors.Count} of {levels.Count})");
+            Check(doors.Any(d => d.card == Item.KeycardRed) && doors.Any(d => d.card == Item.KeycardBlue) && doors.Any(d => d.card == Item.KeycardGreen), "red in the lighthouse, blue in the lab, green in the mall basement");
+            var vd = doors.First();
+            var lvl = World.AreaAt(vd.transform.position);
+            G.player.Teleport(lvl.inside); Frames(3);
+            G.S.items[(int)vd.card] = 0;
+            vd.Interact(G.player); Frames(2);
+            Check(vd.barrier.activeSelf, "no keycard, no way in");
+            G.S.items[(int)vd.card] = 1;
+            vd.Interact(G.player); Frames(2);
+            Check(!vd.barrier.activeSelf && G.S.items[(int)vd.card] == 0 && !vd.Available, "a keycard opens the vault (and is used up)");
+            var vaultCrates = GameObject.Everything.Select(g => g.GetComponent<Cache>()).Where(c => c != null && lvl.Contains(c.transform.position) && c.label == "vault locker").ToList();
+            Check(vaultCrates.Count == 2 && vaultCrates.All(c => c.lootMult >= 2f), "inside: two vault lockers with double loot");
+            G.S.nights += 3; Frames(2);
+            Check(vd.barrier.activeSelf && vd.Available, "a few nights later it's locked again (like the crates, it resets)");
+            var crate = GameObject.Everything.Select(g => g.GetComponent<Cache>()).First(c => c != null && c.id.StartsWith("dun_") && c.bonus != Item.None && c.Ready);
+            crate.bonusChance = 1f; int had = G.S.items[(int)crate.bonus];
+            crate.Interact(G.player);
+            Check(G.S.items[(int)crate.bonus] == had + 1, "supply crates down here sometimes hold a keycard");
+            int cards0 = G.S.items[(int)lvl.keycard], tries = 0;
+            while (G.S.items[(int)lvl.keycard] == cards0 && tries++ < 80) { var c = Enemy.Spawn(EnemyKind.CaveBat, lvl.Center, 4, false); c.Damage(9999, true, true); Frames(1); }
+            Check(G.S.items[(int)lvl.keycard] > cards0, $"and enemies sometimes drop one ({tries} kills)");
+            // the mall basement
+            var mallStairs = Interactable.All.OfType<StairsDoor>().FirstOrDefault(d => d.label.Contains("Mall Basement"));
+            Check(mallStairs != null && World.AreaAt(mallStairs.transform.position)?.id == "exp_mall", "stairs in the Abandoned Mall lead down to the Mall Basement");
+            G.player.Teleport(mallStairs.transform.position + new Vector3(0, 0, -1.4f)); Frames(3);
+            mallStairs.Interact(G.player); Frames(60);
+            Check(World.AreaAt(G.player.transform.position)?.id == "dun_mall_0" && World.InCave(G.player.transform.position), "down into the dark basement");
+            Check(Interactable.All.OfType<StairsDoor>().Any(d => World.AreaAt(d.transform.position)?.id == "dun_mall_2" && d.needFlag == "dboss_mall"), "with a guardian at the bottom");
+            // the sinkhole
+            G.S.nights = (n0 / 5 + 2) * 5 + 1; Frames(2);
+            Check(!World.DiveOpen && World.DiveNextIn == 2, "the Sinkhole isn't always open");
+            G.S.nights += 2; Frames(2);
+            Check(World.DiveOpen, "one day in five it is");
+            G.player.Teleport(G.world.Spot("scout")); Frames(3);
+            int run0 = G.S.diveRun;
+            G.world.EnterDive(); Frames(60);
+            var dive = World.Areas.First(a => a.id == "dive");
+            Check(G.S.diveRun == run0 + 1 && dive.Contains(G.player.transform.position) && World.InCave(G.player.transform.position) && G.world.DiveDepth == 1, "go down: depth 1, dark");
+            var stairs = Interactable.All.OfType<DiveStairs>().First();
+            Vector3 stairs1 = stairs.transform.position;
+            stairs.Interact(G.player); Frames(60);
+            Check(G.world.DiveDepth == 1, "the way deeper needs this level's key");
+            Interactable.All.OfType<KeyPickup>().First(k => dive.Contains(k.transform.position)).Interact(G.player); Frames(2);
+            stairs.Interact(G.player); Frames(60);
+            Check(G.world.DiveDepth == 2 && dive.Contains(G.player.transform.position) && G.S.Stat("dive_best") >= 2, "deeper: depth 2 (best depth remembered)");
+            Check(!G.HasFlag("divekey") && Interactable.All.OfType<DiveStairs>().Count() == 1, "a fresh level with its own key");
+            Check(GameObject.Everything.Select(g => g.GetComponent<Cache>()).Where(c => c != null && dive.Contains(c.transform.position)).All(c => c.id.StartsWith("dive_")), "its crates are fresh every run");
+            var outUp = Interactable.All.OfType<StairsDoor>().First(d => dive.Contains(d.transform.position));
+            outUp.Interact(G.player); Frames(60);
+            Check(Vector3.Distance(G.player.transform.position, G.world.Spot("scout")) < 2f, "climb out any time, straight back to camp");
+            G.world.EnterDive(); Frames(60);
+            Check(G.world.DiveDepth == 1 && Interactable.All.OfType<DiveStairs>().Count() == 1, "next time it's a new layout from the top");
+            Interactable.All.OfType<StairsDoor>().First(d => dive.Contains(d.transform.position)).Interact(G.player); Frames(60);
+            G.S.nights = n0; Frames(2);
+        }
+
         // snapshots for the 3D preview (real generated world, fade state from the simulation)
         foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
         G.S.time = 0.4f;
@@ -1720,7 +1785,7 @@ public static class Program
             if (!tw1.IsBuilt) { G.S.built.Add(tw1.Id); tw1.Refresh(); }
             G.player.Teleport(tw1.Arrive); Frames(5);
             DumpNear(G.world.Root, G.player.transform, tw1.transform.position, 10f, System.IO.Path.Combine(dumpDir, "w_tower.json"));
-            foreach (var (aid, nm) in new[] { ("oldmine", "w_cave"), ("orchard", "w_side"), ("crystalmine", "w_cave2"), ("railyard", "w_side2"), ("exp_farmhouse", "w_exp"), ("exp_checkpoint", "w_exp2"), ("exp_mall", "w_exp3"), ("coast", "w_coast"), ("dun_lighthouse_0", "w_dun") })
+            foreach (var (aid, nm) in new[] { ("oldmine", "w_cave"), ("orchard", "w_side"), ("crystalmine", "w_cave2"), ("railyard", "w_side2"), ("exp_farmhouse", "w_exp"), ("exp_checkpoint", "w_exp2"), ("exp_mall", "w_exp3"), ("coast", "w_coast"), ("dun_lighthouse_0", "w_dun"), ("dun_mall_0", "w_dun2") })
             {
                 var ar = World.Areas.First(x => x.id == aid);
                 var c = ar.Center;

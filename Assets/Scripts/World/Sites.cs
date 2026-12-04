@@ -34,6 +34,8 @@ public class Cache : Interactable
     public Res main;
     public bool hidden; // a hidden stash (not at an explore site)
     public Transform lid;
+    public float lootMult = 1f;  // dungeon crates: deeper = more
+    public Item bonus; public float bonusChance; // dungeon crates: sometimes a keycard
 
     int Emptied => G.S.Get(G.S.caches, id);
     public bool Ready => !G.S.caches.Exists(k => k.k == id) || G.S.nights >= Emptied + RefillNights;
@@ -45,8 +47,9 @@ public class Cache : Interactable
         if (!Ready) return;
         G.S.Set(G.S.caches, id, G.S.nights);
         var got = new List<string>();
-        int n = Random.Range(8, 15);
-        if (main == Res.Crystal) n = Random.Range(3, 6);
+        int n = Mathf.RoundToInt(Random.Range(8, 15) * lootMult);
+        if (main == Res.Crystal) n = Mathf.RoundToInt(Random.Range(3, 6) * lootMult);
+        if (main == Res.Gold) n = Mathf.RoundToInt(Random.Range(2, 5) * lootMult);
         G.AddStored(main, n); // goes straight home: you're far away and the backpack would overflow
         got.Add($"{n} {Data.ResNames[(int)main]}");
         int other = main == Res.Scrap ? (int)Res.Stone : (int)Res.Scrap;
@@ -59,6 +62,7 @@ public class Cache : Interactable
         else if (r < 0.75f) { G.S.items[(int)Item.CannedFood] += 2; got.Add("2 Canned Food"); }
         else if (r < 0.85f) { G.S.items[(int)Item.Medkit]++; got.Add("a Medkit"); }
         foreach (var part in Data.Parts) if (G.GivePart(part, 0.12f, transform.position)) break;
+        if (bonus != Item.None && Random.value < bonusChance) { G.S.items[(int)bonus]++; got.Add("a " + Data.Name(bonus) + "!"); }
         G.S.AddStat("caches");
         if (hidden && !G.HasFlag("stash_" + id)) { G.SetFlag("stash_" + id); G.S.AddStat("stashes"); }
         G.Toast("Found " + string.Join(", ", got) + " (sent to camp)");

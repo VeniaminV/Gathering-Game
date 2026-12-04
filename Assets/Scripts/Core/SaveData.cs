@@ -37,6 +37,7 @@ public class SaveData
     public float genFuel;              // seconds of generator power left
     public int repScav, repRaid = -10;  // faction reputation (-100..100): Wayfarers, raiders
     public int questVer; // 1 = has the v0.16 coast act after the Heart
+    public int diveRun;  // how many times you've gone down the Sinkhole
     public int envoyNight = -1, tradeVisit = -1, tradeMask, wayStep, wayMark, raidStep;                            // the night the workers last had a shared meal
     public List<CraftJob> jobs = new List<CraftJob>();
     public int coins = 50;

@@ -693,6 +693,8 @@ public class Enemy : MonoBehaviour
         All.Remove(this);
         if (tele != null) Destroy(tele.gameObject);
         float r = Random.value;
+        var here = World.AreaAt(transform.position); // dungeon enemies sometimes carry the vault keycard
+        if (here != null && here.keycard != Item.None && Random.value < 0.1f) { G.S.items[(int)here.keycard]++; G.Toast($"It dropped a {Data.Name(here.keycard)}!"); }
         switch (kind)
         {
             case EnemyKind.Wolf:
