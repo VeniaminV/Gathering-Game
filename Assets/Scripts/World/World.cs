@@ -476,7 +476,7 @@ public partial class World : MonoBehaviour
         // north row: tech
         Ruin("radio", "Radio Mast", new Vector3(5.8f, 0, 28.4f), 180, Data.C(wood: 10, stone: 5, scrap: 15), 0, 0,
             null, false, StationType.Workbench, null, () => G.S.zonesUnlocked >= 2, "Explore further first",
-            () => G.Toast("Radio Mast up! Rebuild travel towers out in the zones to travel between them and camp."), null, null);
+            () => G.Toast("Radio Mast up! Open the map (M) to travel around the Suburb. Rebuild the travel towers to reach the other zones."), null, null);
         Ruin("lab", "Lab", new Vector3(-5.8f, 0, 28f), 180, Data.C(wood: 25, stone: 25, scrap: 30, crystal: 10), 3.6f, 3.6f,
             t => Models.Lab(t), true, StationType.Lab, "ilse", () => SurvivorById("ilse") != null && SurvivorById("ilse").Recruited,
             "Find someone who understands the crystal", null, null, null);

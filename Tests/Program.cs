@@ -431,6 +431,17 @@ public static class Program
         Frames(30);
         RunSweep(G, "every zone open");
 
+        // the world map: every place you can travel to drops you somewhere you can stand and walk from
+        foreach (var n in MapNodes.All.Where(n => n.where != null))
+        {
+            var w = n.where();
+            if (!w.HasValue) { Check(false, $"map pin {n.id} knows where it is"); continue; }
+            var land = MapNodes.FreeSpot(w.Value);
+            bool ok = Sweep.Free(land) && Sweep.CanReach(land, 1.2f);
+            if (!ok) { Console.WriteLine($"   map pin {n.id}: landing spot {land} isn't reachable"); Sweep.Explain(land); }
+            Check(ok, $"map travel to {n.name} lands somewhere you can walk from");
+        }
+
         // supply drops: 40 drop days, every crate lands somewhere you can walk to
         int bad = 0, made = 0;
         for (int k = 0; k < 40; k++)
@@ -2231,6 +2242,71 @@ public static class Program
             }
             Check(same == tried, $"the faster wall checks give the same answers ({same}/{tried})");
             Frames(2);
+        }
+
+        // v0.22: the world map
+        {
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            G.hud.win = HUD.Win.None; DevTools.God = true; Frames(2);
+            var nodes = MapNodes.All;
+            Check(nodes.Count >= 34 && nodes.Select(n => n.id).Distinct().Count() == nodes.Count, $"{nodes.Count} pins on the map, no duplicates");
+            Check(nodes.All(n => n.at.x > 0.02f && n.at.x < 0.98f && n.at.y > 0.02f && n.at.y < 0.98f), "every pin is on the picture");
+            foreach (var d in Data.Expeditions) Check(nodes.Any(n => n.exp == d), $"expedition {d.name} has a pin");
+            foreach (var a in World.Areas.Where(a => !a.id.StartsWith("exp_") && !a.id.StartsWith("dun_") && !a.id.StartsWith("vault_") && a.id != "dive" && a.id != "arena" && a.id != "coast"))
+                Check(nodes.Any(n => n.id == a.id), $"{a.name} has a pin");
+            foreach (var es in ExploreSite.All) Check(nodes.Any(n => n.id == es.id), $"{es.title} has a pin");
+            for (int i = 1; i <= 4; i++) { var gn = MapNodes.Get("gate" + i); var gg = G.world.gates.First(x => x.index == i); Check(gn != null && gn.extra.Contains(Data.Enemy(gg.boss).name), $"gate {i} pin names its boss ({gn?.extra})"); }
+            // danger colours follow your progress
+            int zu = G.S.zonesUnlocked; bool heart = G.HasFlag("boss_Heart");
+            G.S.zonesUnlocked = 1; G.S.flags.Remove("boss_Heart");
+            Check(G.hud.Risk(MapNodes.Get("camp")) == 0 && G.hud.Risk(MapNodes.Get("gas")) == 1 && G.hud.Risk(MapNodes.Get("quarry")) == 2 && G.hud.Risk(MapNodes.Get("gate1")) == 2, "early on: camp green, the Suburb yellow, the forest and its boss red");
+            G.S.zonesUnlocked = 5;
+            bool lhDone = G.HasFlag("dboss_lighthouse"); G.S.flags.Remove("dboss_lighthouse");
+            Check(G.hud.Risk(MapNodes.Get("gas")) == 0 && G.hud.Risk(MapNodes.Get("grotto")) == 1 && G.hud.Risk(MapNodes.Get("lighthouse")) == 2, "later: the Suburb green, the Hollow yellow, the Coast dungeons red");
+            G.SetFlag("dboss_lighthouse");
+            Check(G.hud.Risk(MapNodes.Get("lighthouse")) == 1, "a cleared dungeon gets a step easier");
+            if (!lhDone) G.S.flags.Remove("dboss_lighthouse");
+            // travelling
+            G.player.Teleport(World.BaseCenter + new Vector3(2, 0, -3)); Frames(3);
+            Check(G.hud.YouAreHere()?.id == "camp", "at camp, the map says you're at camp");
+            var q = MapNodes.Get("quarry");
+            bool radio = G.Built("radio"), t1 = G.Built("tower1"), qf = G.HasFlag("site_quarry");
+            G.S.built.Remove("tower1"); G.S.flags.Remove("site_quarry");
+            Check(G.hud.WhyNotTravel(q).Contains("Find it"), "you have to find a place on foot before you can travel there");
+            G.SetFlag("site_quarry"); if (!radio) G.S.built.Add("radio");
+            Check(G.hud.WhyNotTravel(q).Contains("travel tower"), "and rebuild that zone's travel tower");
+            G.S.built.Add("tower1");
+            Check(G.hud.CanTravel(q), "then you can travel there from anywhere");
+            var wolf2 = Enemy.Spawn(EnemyKind.Wolf, G.player.transform.position + new Vector3(4, 0, 0), 0, false); wolf2.Damage(1f, true, false);
+            Check(G.hud.WhyNotTravel(q).Contains("enemies"), "but not with enemies on you");
+            UnityEngine.Object.Destroy(wolf2.gameObject); Frames(2);
+            G.hud.TravelNow(q); Frames(60);
+            Check(Vector3.Distance(G.player.transform.position, q.where().Value) < 8f && G.hud.win == HUD.Win.None, "travel takes you there");
+            Check(G.hud.YouAreHere() == q, "and the map knows where you are");
+            // walk there: a marker that clears when you arrive
+            var orch = MapNodes.Get("orchard");
+            G.hud.waypoint = orch.where(); G.hud.waypointName = orch.name;
+            G.player.Teleport(orch.where().Value); Frames(2);
+            G.hud.win = HUD.Win.None;
+            var onGui2 = typeof(HUD).GetMethod("OnGUI", BindingFlags.Instance | BindingFlags.NonPublic);
+            GUI.skin = new GUISkin { label = new GUIStyle(), box = new GUIStyle(), button = new GUIStyle() }; GUIStyle.none = new GUIStyle();
+            foreach (var et in new[] { EventType.Layout, EventType.Repaint }) { Event.current = new Event { type = et }; try { onGui2.Invoke(G.hud, null); } catch (TargetInvocationException ex) when (ex.InnerException is ExitGUIException) { } }
+            Event.current = null;
+            Check(!G.hud.waypoint.HasValue, "the walk-there marker clears when you get there");
+            // the screen draws (pins, panel, every kind) without errors
+            G.hud.Open(HUD.Win.Map);
+            int errs = errors.Count;
+            foreach (var n in nodes)
+            {
+                typeof(HUD).GetField("mapSel", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(G.hud, n.id);
+                foreach (var et in new[] { EventType.Layout, EventType.Repaint }) { Event.current = new Event { type = et }; try { onGui2.Invoke(G.hud, null); } catch (TargetInvocationException ex) when (ex.InnerException is ExitGUIException) { } catch (TargetInvocationException ex) { errors["map " + n.id + ": " + ex.InnerException.Message] = 1; } }
+            }
+            Event.current = null;
+            Check(errors.Count == errs, "the map screen draws every pin's panel without errors");
+            G.hud.win = HUD.Win.None;
+            if (!t1) G.S.built.Remove("tower1"); if (!radio) G.S.built.Remove("radio"); if (!qf) G.S.flags.Remove("site_quarry");
+            G.S.zonesUnlocked = zu; if (heart) G.SetFlag("boss_Heart");
+            G.player.Teleport(World.BaseCenter + new Vector3(2, 0, -3)); Frames(30);
         }
 
         // snapshots for the 3D preview (real generated world, fade state from the simulation)

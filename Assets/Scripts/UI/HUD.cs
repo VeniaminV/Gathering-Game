@@ -330,7 +330,7 @@ public partial class HUD : MonoBehaviour
         DrawVignette();
         DrawWorldMarkers();
         DrawHUD();
-        if (G.InArena) DrawArenaHud(); else DrawQuestMarker();
+        if (G.InArena) DrawArenaHud(); else { DrawQuestMarker(); DrawWaypoint(); }
         if (Settings.ShowFps) Txt(new Rect(VW - 96, VH - 22, 90, 18), $"{Diagnostics.Fps:0} fps", new GUIStyle(tiny) { alignment = TextAnchor.UpperRight }, Diagnostics.Fps < 25 ? Bad : Muted, true);
         DrawTip();
         DrawBossBar();
@@ -999,6 +999,7 @@ public partial class HUD : MonoBehaviour
     {
         float w = 700, h = 580;
         if (win == Win.Note || win == Win.Offline || win == Win.Pause || win == Win.Customize || win == Win.NewGamePlus) { w = 520; h = win == Win.Pause ? 600 : 470; }
+        if (win == Win.Map) { w = VW - 24; h = VH - 24; } // the world map gets the whole screen
         w = Mathf.Min(w, VW - 24);
         h = Mathf.Min(h, VH - 24);
         float pop = Mathf.Clamp01((Time.unscaledTime - openedAt) * 7f);
@@ -1512,88 +1513,6 @@ public partial class HUD : MonoBehaviour
         if (LBtn("Close", Accent)) Close();
     }
 
-    void DrawMap()
-    {
-        var pos = G.player.transform.position;
-        bool atPoint = TravelTower.AtTravelPoint(pos);
-        Line1(!G.Built("radio") ? "Rebuild the Radio Mast at camp to start the travel network."
-            : atPoint ? "Pick where to go: camp, or any travel tower you've rebuilt."
-            : "Travel works from the Radio Mast at camp or a rebuilt travel tower (one ruin in each zone).", small, atPoint ? Cream : Muted);
-        var area = GUILayoutUtility.GetRect(10, 440, GUILayout.ExpandWidth(true));
-        Color[] cols = { new Color(0.52f, 0.75f, 0.35f), new Color(0.3f, 0.55f, 0.32f), new Color(0.55f, 0.56f, 0.6f), new Color(0.82f, 0.88f, 0.92f), new Color(0.38f, 0.3f, 0.48f) };
-        float mw = 400, zh = 84;
-        float totalH = World.ZoneCount * (zh + 4) - 4;
-        Vector2 MapPt(Vector3 w) => new Vector2(area.x + Mathf.InverseLerp(-World.HalfW, World.HalfW, w.x) * mw, area.y + (1 - Mathf.InverseLerp(0, World.WorldEnd, w.z)) * totalH);
-        for (int z = World.ZoneCount - 1; z >= 0; z--)
-        {
-            var zr = new Rect(area.x, area.y + (World.ZoneCount - 1 - z) * (zh + 4), mw, zh);
-            bool unlocked = G.S.zonesUnlocked > z;
-            RR(zr, unlocked ? cols[z] : new Color(0.28f, 0.26f, 0.25f), 14);
-            bool dark = z == 3 && unlocked;
-            Txt(new Rect(zr.x + 14, zr.y + 10, 300, 24), World.ZoneNames[z], h2, unlocked ? (dark ? new Color(0.2f, 0.25f, 0.3f) : Color.white) : Muted, !dark);
-            if (!unlocked) Txt(new Rect(zr.x + 14, zr.y + 34, 300, 20), "locked", small, Muted);
-            if (z == 0) Dot(MapPt(World.BaseCenter), 12, new Color(0.85f, 0.68f, 0.42f));
-            if (z == 2 && unlocked) Dot(MapPt(World.CraterCenter), 7, Models.Crystal);
-            if (z == 4 && unlocked) Dot(MapPt(World.HeartCenter), 10, Models.Crystal);
-            var tower = TravelTower.InZone(z);
-            bool hasStop = z == 0 ? G.Built("radio") : tower != null && tower.IsBuilt;
-            if (tower != null && unlocked)
-            {
-                var tp = MapPt(tower.transform.position);
-                RR(new Rect(tp.x - 4, tp.y - 10, 8, 16), tower.IsBuilt ? new Color(0.45f, 0.85f, 1f) : new Color(0.4f, 0.4f, 0.4f), 2);
-            }
-            if (z > 0 && unlocked && !hasStop) Txt(new Rect(zr.x + 14, zr.y + 34, 300, 20), tower != null ? "travel tower not rebuilt" : "", small, new Color(1, 1, 1, 0.6f));
-            bool here = World.ZoneAt(pos.z) == z && (z == 0 ? World.InBase(pos, 4f) : tower != null && Vector3.Distance(pos, tower.transform.position) < 8f);
-            if (Button(new Rect(zr.xMax - 106, zr.yMax - 44, 96, 34), z == 0 ? "Go home" : "Travel", Accent, atPoint && unlocked && hasStop && !here))
-            {
-                G.player.Teleport(z == 0 ? G.world.Spot("radio") + new Vector3(0, 0, -2.5f) : tower.Arrive);
-                Sfx.Play(Sfx.Build, 0.4f);
-                win = Win.None;
-            }
-        }
-        // side areas show as tabs on the edge of their zone, caves as a dark mark at the entrance
-        foreach (var ar in World.Areas)
-        {
-            if (G.S.zonesUnlocked <= ar.zone || ar.lit || ar.id.StartsWith("vault_") || ar.id.StartsWith("dun_") || ar.id == "dive") continue;
-            bool east = ar.x0 >= 0;
-            var a0 = MapPt(new Vector3(0, 0, ar.z1)); var a1 = MapPt(new Vector3(0, 0, ar.z0));
-            if (!ar.cave)
-            {
-                var tab = new Rect(east ? area.x + mw - 16 : area.x + 4, a0.y + 2, 12, a1.y - a0.y - 4);
-                RR(tab, new Color(0.95f, 0.9f, 0.7f, 0.55f), 4);
-                Txt(new Rect(east ? tab.x - 150 : tab.xMax + 4, tab.center.y - 9, 146, 18), ar.name, new GUIStyle(tiny) { alignment = east ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft }, Color.white, true);
-            }
-            else
-            {
-                var cp = MapPt(ar.outside);
-                bool seen = G.HasFlag("cave_" + ar.id);
-                RR(new Rect(cp.x - 7, cp.y - 6, 14, 12), new Color(0.12f, 0.1f, 0.1f), 6);
-                Txt(new Rect(east ? cp.x - 160 : cp.x + 10, cp.y - 9, 150, 18), seen ? ar.name : "a cave?", new GUIStyle(tiny) { alignment = east ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft }, Color.white, true);
-            }
-        }
-        if (G.drops != null && G.drops.Where.HasValue)
-        {
-            var dp = MapPt(G.drops.Where.Value);
-            RR(new Rect(dp.x - 6, dp.y - 6, 12, 12), new Color(0.3f, 0.45f, 0.25f), 2);
-            Dot(dp, 3, Bad);
-            Txt(new Rect(dp.x + 9, dp.y - 9, 160, 18), "Supply drop!", tiny, new Color(1f, 0.6f, 0.5f), true);
-        }
-        foreach (var site in ExploreSite.All)
-        {
-            if (!site.Found) continue;
-            var sp = MapPt(site.transform.position);
-            RR(new Rect(sp.x - 5, sp.y - 5, 10, 10), Gold, 2);
-            Txt(new Rect(sp.x + 8, sp.y - 9, 160, 18), site.title, tiny, Color.white, true);
-        }
-        var inArea = World.AreaAt(pos);
-        var pd = MapPt(inArea != null && inArea.cave ? inArea.outside : pos);
-        pd.x = Mathf.Clamp(pd.x, area.x + 6, area.x + mw - 6);
-        Dot(pd, 8, Color.white);
-        Dot(pd, 5, Blue);
-        var lg = new Rect(area.x + mw + 20, area.y, area.width - mw - 20, 260);
-        RR(lg, Panel2, 12);
-        Txt(new Rect(lg.x + 14, lg.y + 12, lg.width - 20, 240), "<b>Legend</b>\n\n<color=#61aeeb>●</color> you\n<color=#d9ad6b>●</color> your camp\n<color=#73d9ff>■</color> travel tower\n<color=#ffd166>■</color> places you've found\n<color=#b565ff>●</color> the crystal\n<color=#888888>■</color> side areas and caves\n\nStone, scrap and crystal take a couple of days to grow back - explore further out for more.", small);
-    }
 
     void DrawBuild()
     {

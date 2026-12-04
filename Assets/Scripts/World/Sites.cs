@@ -80,7 +80,7 @@ public class Cache : Interactable
 }
 
 // travel tower: a ruined relay out in each zone. Rebuild it, then use it (or the Radio Mast at camp)
-// to travel between camp and every tower you've fixed.
+// to travel (from the world map) to every place you've found in that zone.
 public class TravelTower : Interactable
 {
     public static readonly List<TravelTower> All = new List<TravelTower>();

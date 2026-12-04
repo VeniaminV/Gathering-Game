@@ -473,7 +473,7 @@ public static class Data
         { "lab", new BuildingDef { id = "lab", title = "Lab", maxLevel = 1, station = StationType.Lab,
             upCost = new int[0][], effects = new[] { "Crystal tech: lantern, rifle, tonic" } } },
         { "radio", new BuildingDef { id = "radio", title = "Radio Mast", maxLevel = 1,
-            upCost = new int[0][], effects = new[] { "Fast travel between zones" } } },
+            upCost = new int[0][], effects = new[] { "Travel from the world map" } } },
         { "tannery", new BuildingDef { id = "tannery", title = "Tanning Rack", maxLevel = 1, station = StationType.Tannery,
             upCost = new int[0][], effects = new[] { "Leather, leather gear and backpacks" } } },
         { "scout", new BuildingDef { id = "scout", title = "Expedition Table", maxLevel = 2,

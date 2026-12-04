@@ -275,7 +275,7 @@ namespace UnityEngine
         public void SetOverrideTag(string t, string v) { } public void SetShaderPassEnabled(string p, bool e) { }
     }
     [Flags] public enum MaterialGlobalIlluminationFlags { None, RealtimeEmissive }
-    public class Texture : Object { }
+    public class Texture : Object { public virtual int width => 0; public virtual int height => 0; }
     public class Texture2D : Texture
     {
         public Texture2D(int w, int h) { } public Texture2D(int w, int h, TextureFormat f, bool mip) { } public static Texture2D whiteTexture;
@@ -375,6 +375,7 @@ namespace UnityEngine
         public static bool operator ==(Vector2 a, Vector2 b) => (a - b).sqrMagnitude < 1e-10f; public static bool operator !=(Vector2 a, Vector2 b) => !(a == b);
         public override bool Equals(object o) => o is Vector2 v && v == this; public override int GetHashCode() => x.GetHashCode() ^ y.GetHashCode();
         public static float Dot(Vector2 a, Vector2 b) => a.x * b.x + a.y * b.y;
+        public static Vector2 Lerp(Vector2 a, Vector2 b, float t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return new Vector2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t); }
     }
     public struct Vector3
     {
@@ -653,7 +654,7 @@ namespace UnityEngine
         public static bool Button(string t, GUIStyle s, params GUILayoutOption[] o) => false;
         public static void Label(string t, GUIStyle s, params GUILayoutOption[] o) { }
         public static void Space(float p) { }
-        public static GUILayoutOption Width(float w) => null; public static GUILayoutOption Height(float h) => null; public static GUILayoutOption ExpandWidth(bool b) => null;
+        public static GUILayoutOption Width(float w) => null; public static GUILayoutOption Height(float h) => null; public static GUILayoutOption ExpandWidth(bool b) => null; public static GUILayoutOption ExpandHeight(bool b) => null;
     }
     public static class GUILayoutUtility { public static Rect GetRect(float w, float h, params GUILayoutOption[] o) => default; }
 }

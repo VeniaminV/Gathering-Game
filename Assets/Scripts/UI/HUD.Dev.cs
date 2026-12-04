@@ -143,6 +143,10 @@ public partial class HUD
         if (Diagnostics.Recent.Count == 0) Line1("None so far.", small, Muted);
         foreach (var e in Diagnostics.Recent) Line1($"{e.when} {e.msg}{(e.count > 1 ? $" x{e.count}" : "")}", tiny, Bad);
         Line1($"Feedback notes are saved in {FeedbackFile}", tiny, Muted);
+        Header("World map (v0.22)");
+        GUILayout.BeginHorizontal();
+        if (LBtn(pinEdit ? "Pin editing: ON" : "Pin editing: off", pinEdit ? Purple : Dim)) { pinEdit = !pinEdit; Toast(pinEdit ? "Open the map, pick a pin and drag it. 'Copy pins' copies the numbers." : "Pin editing off"); }
+        GUILayout.EndHorizontal();
         Header("Replay (v0.18)");
         GUILayout.BeginHorizontal();
         if (LBtn("Rescue Scout", Dim, G.S.dogState == 0)) { G.S.dogState = 1; G.S.dogHp = G.dog.MaxHp; G.dog.Place(); Toast("Scout is following you"); }
