@@ -321,8 +321,64 @@ namespace UnityEngine
         public static bool Raycast(Vector3 o, Vector3 d, float max, int mask, QueryTriggerInteraction q) => false;
     }
     public static class Debug { public static void Log(object o) { Console.WriteLine(o); } public static void LogWarning(object o) { Console.WriteLine("WARN " + o); } public static void LogException(Exception e) { Console.WriteLine(e); } public static void LogError(object o) { Console.WriteLine("ERROR " + o); } }
-    public static class JsonUtility { public static T FromJson<T>(string s) => default; public static string ToJson(object o) => null; }
-    public static class Application { public static bool isMobilePlatform; public static string persistentDataPath = System.IO.Path.GetTempPath(); public static int targetFrameRate; public static void Quit() { }
+    // like Unity's JsonUtility: public instance fields of [Serializable] classes, arrays, Lists, enums as numbers
+    public static class JsonUtility
+    {
+        static System.Collections.Generic.IEnumerable<System.Reflection.FieldInfo> Fields(Type t) =>
+            t.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public).Where(f => !f.IsInitOnly && !f.IsDefined(typeof(NonSerializedAttribute), false));
+        public static string ToJson(object o) { var sb = new System.Text.StringBuilder(); Write(sb, o, o.GetType()); return sb.ToString(); }
+        static void Write(System.Text.StringBuilder sb, object v, Type t)
+        {
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            if (t == typeof(string)) { sb.Append(System.Text.Json.JsonSerializer.Serialize((string)v ?? "")); return; }
+            if (t == typeof(bool)) { sb.Append((bool)v ? "true" : "false"); return; }
+            if (t.IsEnum) { sb.Append(Convert.ToInt64(v)); return; }
+            if (t == typeof(float)) { sb.Append(((float)v).ToString("R", ci)); return; }
+            if (t == typeof(double)) { sb.Append(((double)v).ToString("R", ci)); return; }
+            if (t.IsPrimitive || t == typeof(decimal)) { sb.Append(Convert.ToString(v, ci)); return; }
+            var et = t.IsArray ? t.GetElementType() : t.IsGenericType && t.GetGenericTypeDefinition() == typeof(System.Collections.Generic.List<>) ? t.GetGenericArguments()[0] : null;
+            if (et != null)
+            {
+                sb.Append('['); bool first = true;
+                if (v != null) foreach (var x in (System.Collections.IEnumerable)v) { if (!first) sb.Append(','); first = false; Write(sb, x ?? Activator.CreateInstance(et), et); }
+                sb.Append(']'); return;
+            }
+            sb.Append('{'); bool f1 = true;
+            if (v == null) v = Activator.CreateInstance(t);
+            foreach (var f in Fields(t)) { if (!f1) sb.Append(','); f1 = false; sb.Append('"').Append(f.Name).Append("\":"); Write(sb, f.GetValue(v), f.FieldType); }
+            sb.Append('}');
+        }
+        public static T FromJson<T>(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return default;
+            try { return (T)Read(System.Text.Json.Nodes.JsonNode.Parse(s), typeof(T), null); } catch (System.Text.Json.JsonException e) { throw new ArgumentException(e.Message); }
+        }
+        static object Read(System.Text.Json.Nodes.JsonNode n, Type t, object into)
+        {
+            if (n == null) return t.IsValueType ? Activator.CreateInstance(t) : null;
+            if (t == typeof(string)) return n.GetValue<string>();
+            if (t == typeof(bool)) return n.GetValue<bool>();
+            if (t.IsEnum) return Enum.ToObject(t, n.GetValue<long>());
+            if (t == typeof(long)) return long.Parse(n.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture);
+            if (t.IsPrimitive) return Convert.ChangeType(double.Parse(n.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture), t, System.Globalization.CultureInfo.InvariantCulture);
+            if (t.IsArray)
+            {
+                var a = n.AsArray(); var arr = Array.CreateInstance(t.GetElementType(), a.Count);
+                for (int i = 0; i < a.Count; i++) arr.SetValue(Read(a[i], t.GetElementType(), null), i);
+                return arr;
+            }
+            if (t.IsGenericType && t.GetGenericTypeDefinition() == typeof(System.Collections.Generic.List<>))
+            {
+                var list = (System.Collections.IList)Activator.CreateInstance(t);
+                foreach (var x in n.AsArray()) list.Add(Read(x, t.GetGenericArguments()[0], null));
+                return list;
+            }
+            var o = into ?? Activator.CreateInstance(t); var obj = n.AsObject();
+            foreach (var f in Fields(t)) if (obj.TryGetPropertyValue(f.Name, out var c)) f.SetValue(o, Read(c, f.FieldType, null));
+            return o;
+        }
+    }
+    public static class Application { public static bool isMobilePlatform; public static string persistentDataPath = System.IO.Directory.CreateDirectory(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sc_test_" + Environment.ProcessId)).FullName; /* a fresh save folder per test run */ public static int targetFrameRate; public static void Quit() { }
         public static string version = "0.0", unityVersion = "6000.6"; public static RuntimePlatform platform = RuntimePlatform.LinuxPlayer;
         public static List<string> opened = new List<string>(); public static void OpenURL(string u) { opened.Add(u); }
         public static event LogCallback logMessageReceived; public static void FireLog(string c, string st, LogType t) => logMessageReceived?.Invoke(c, st, t); }
@@ -610,13 +666,15 @@ namespace UnityEngine
     }
     public class GUISkin { public GUIStyle box, label, button; }
     public class GUIContent { public static GUIContent none; }
-    public class GUILayoutOption { }
+    public class GUILayoutOption { public int k; public float v; public GUILayoutOption(int k, float v) { this.k = k; this.v = v; } }
     public static class GUI
     {
         public static string TextArea(Rect r, string text, GUIStyle st) => text; public static string TextField(Rect r, string text, GUIStyle st) => text;
         public static GUISkin skin; public static Color color; public static int depth; public static bool enabled; public static Matrix4x4 matrix;
         public static void Box(Rect r, GUIContent c, GUIStyle s) { }
-        public static bool Button(Rect r, string t, GUIStyle s) => false; public static bool Button(Rect r, GUIContent c, GUIStyle s) => false;
+        // like Unity: a button "fires" on the mouse-up inside it (the tests send clicks this way)
+        public static bool Clicked(Rect r) => Event.current != null && Event.current.type == EventType.MouseUp && r.Contains(Event.current.mousePosition);
+        public static bool Button(Rect r, string t, GUIStyle s) => Clicked(r); public static bool Button(Rect r, GUIContent c, GUIStyle s) => Clicked(r);
         public static void Label(Rect r, string t) { }
         public static void Label(Rect r, string t, GUIStyle s)
         {
@@ -645,18 +703,84 @@ namespace UnityEngine
         }
         static string Json(string t) => "\"" + (t ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n") + "\"";
     }
+    // a small layout engine, so layout buttons get real rects the tests can click
     public static class GUILayout
     {
-        public static void BeginArea(Rect r) { } public static void EndArea() { }
-        public static void BeginHorizontal(params GUILayoutOption[] o) { } public static void BeginHorizontal(GUIStyle s, params GUILayoutOption[] o) { } public static void EndHorizontal() { }
-        public static void BeginVertical(params GUILayoutOption[] o) { } public static void EndVertical() { }
-        public static Vector2 BeginScrollView(Vector2 p, params GUILayoutOption[] o) => p; public static void EndScrollView() { }
-        public static bool Button(string t, GUIStyle s, params GUILayoutOption[] o) => false;
-        public static void Label(string t, GUIStyle s, params GUILayoutOption[] o) { }
-        public static void Space(float p) { }
-        public static GUILayoutOption Width(float w) => null; public static GUILayoutOption Height(float h) => null; public static GUILayoutOption ExpandWidth(bool b) => null; public static GUILayoutOption ExpandHeight(bool b) => null;
+        public class Frame { public float x0, y0, w, x, y, maxH, maxW, h = 1080; public bool horiz; }
+        static readonly System.Collections.Generic.List<Frame> stack = new System.Collections.Generic.List<Frame>();
+        public static void Reset() { stack.Clear(); }
+        // Unity's rule: each event is drawn after its own Layout pass, and has to ask for the same layout controls
+        // in the same groups. Asking for more than Layout recorded throws (a classic real-Unity-only bug).
+        class LGroup { public System.Collections.Generic.List<object> e = new System.Collections.Generic.List<object>(); }
+        static LGroup recRoot; static readonly System.Collections.Generic.List<LGroup> recStack = new System.Collections.Generic.List<LGroup>();
+        static readonly System.Collections.Generic.List<(LGroup g, int i)> cur = new System.Collections.Generic.List<(LGroup, int)>();
+        public static bool Strict;
+        static readonly System.Collections.Generic.Dictionary<object, LGroup> roots = new System.Collections.Generic.Dictionary<object, LGroup>();
+        public static void BeginPass(object owner = null)
+        {
+            recStack.Clear(); cur.Clear(); owner = owner ?? "";
+            if (Event.current != null && Event.current.type == EventType.Layout) { recRoot = new LGroup(); roots[owner] = recRoot; recStack.Add(recRoot); }
+            else if (roots.TryGetValue(owner, out var r)) cur.Add((r, 0));
+        }
+        static bool Layout => Event.current != null && Event.current.type == EventType.Layout;
+        static void Entry(bool group)
+        {
+            if (!Strict) return;
+            if (Layout) { if (recStack.Count == 0) return; var g = group ? new LGroup() : null; recStack[recStack.Count - 1].e.Add((object)g ?? "c"); if (g != null) recStack.Add(g); return; }
+            if (cur.Count == 0) return;
+            var (cg, ci) = cur[cur.Count - 1];
+            if (ci >= cg.e.Count) throw new ArgumentException($"Getting control {ci}'s position in a group with only {cg.e.Count} controls when doing {Event.current?.type}");
+            bool isGroup = cg.e[ci] is LGroup;
+            if (isGroup != group) throw new ArgumentException($"GUILayout: Mismatched LayoutGroup.{Event.current?.type}");
+            cur[cur.Count - 1] = (cg, ci + 1);
+            if (group) cur.Add(((LGroup)cg.e[ci], 0));
+        }
+        static void EndEntry()
+        {
+            if (!Strict) return;
+            if (Layout) { if (recStack.Count > 1) recStack.RemoveAt(recStack.Count - 1); return; }
+            if (cur.Count > 1) cur.RemoveAt(cur.Count - 1);
+        }
+        static Frame Top { get { if (stack.Count == 0) stack.Add(new Frame { w = 1920 }); return stack[stack.Count - 1]; } }
+        static float Opt(GUILayoutOption[] o, int k, float def) { if (o != null) foreach (var x in o) if (x != null && x.k == k) return x.v; return def; }
+        internal static Rect Take(float w, float h, GUILayoutOption[] o)
+        {
+            Entry(false);
+            var f = Top;
+            float avail = f.horiz ? f.w - (f.x - f.x0) : f.w;
+            float rw = Opt(o, 0, Opt(o, 2, 0) > 0 ? Mathf.Max(avail, 1) : w), rh = Opt(o, 1, Opt(o, 3, 0) > 0 ? Mathf.Max(h, f.y0 + f.h - f.y) : h);
+            var r = new Rect(f.x, f.y, rw, rh);
+            if (f.horiz) { f.x += rw + 4; f.maxH = Mathf.Max(f.maxH, rh); } else { f.y += rh + 4; f.maxW = Mathf.Max(f.maxW, rw); }
+            return r;
+        }
+        static void Push(bool horiz, GUILayoutOption[] o)
+        {
+            Entry(true);
+            var p = Top;
+            float w = p.horiz ? Opt(o, 0, 200) : p.w;
+            stack.Add(new Frame { x0 = p.x, y0 = p.y, x = p.x, y = p.y, w = w, h = p.y0 + p.h - p.y, horiz = horiz });
+        }
+        static void Pop()
+        {
+            EndEntry();
+            if (stack.Count < 2) return;
+            var f = stack[stack.Count - 1]; stack.RemoveAt(stack.Count - 1);
+            var p = Top;
+            float usedW = f.horiz ? f.x - f.x0 : Mathf.Max(f.maxW, f.w), usedH = f.horiz ? f.maxH : f.y - f.y0;
+            if (p.horiz) { p.x += usedW + 4; p.maxH = Mathf.Max(p.maxH, usedH); } else { p.y += usedH + 4; p.maxW = Mathf.Max(p.maxW, usedW); }
+        }
+        public static void BeginArea(Rect r) { Entry(true); stack.Add(new Frame { x0 = r.x, y0 = r.y, x = r.x, y = r.y, w = r.width, h = r.height }); }
+        public static void EndArea() { EndEntry(); if (stack.Count > 0) stack.RemoveAt(stack.Count - 1); }
+        public static void BeginHorizontal(params GUILayoutOption[] o) { Push(true, o); } public static void BeginHorizontal(GUIStyle s, params GUILayoutOption[] o) { Push(true, o); } public static void EndHorizontal() { Pop(); }
+        public static void BeginVertical(params GUILayoutOption[] o) { Push(false, o); } public static void EndVertical() { Pop(); }
+        public static Vector2 BeginScrollView(Vector2 p, params GUILayoutOption[] o) { Push(false, o); return p; } public static void EndScrollView() { Pop(); }
+        public static bool Button(string t, GUIStyle s, params GUILayoutOption[] o) => GUI.Clicked(Take(80, 30, o));
+        public static void Label(string t, GUIStyle s, params GUILayoutOption[] o) { Take(10, 20, o); }
+        public static void Space(float p) { Entry(false); var f = Top; if (f.horiz) f.x += p; else f.y += p; }
+        public static GUILayoutOption Width(float w) => new GUILayoutOption(0, w); public static GUILayoutOption Height(float h) => new GUILayoutOption(1, h);
+        public static GUILayoutOption ExpandWidth(bool b) => new GUILayoutOption(2, b ? 1 : 0); public static GUILayoutOption ExpandHeight(bool b) => new GUILayoutOption(3, b ? 1 : 0);
     }
-    public static class GUILayoutUtility { public static Rect GetRect(float w, float h, params GUILayoutOption[] o) => default; }
+    public static class GUILayoutUtility { public static Rect GetRect(float w, float h, params GUILayoutOption[] o) => GUILayout.Take(w, h, o); }
 }
 
 namespace UnityEngine.Rendering

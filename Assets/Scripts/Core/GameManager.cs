@@ -6,7 +6,7 @@ using UnityEngine;
 public class GameManager : MonoBehaviour
 {
     public static GameManager I;
-    public const string Version = "0.23 (Dec 4 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
+    public const string Version = "0.24 (Dec 4 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
 
     public SaveData S;
     public Player player;
@@ -182,7 +182,7 @@ public class GameManager : MonoBehaviour
     public SaveData NewGamePlusSave()
     {
         var o = S;
-        var n = new SaveData();
+        var n = SaveData.Fresh();
         n.ngLoop = o.ngLoop + 1;
         n.lastSaveTicks = DateTime.UtcNow.Ticks;
         n.coins = o.coins; n.adFree = o.adFree;

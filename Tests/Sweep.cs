@@ -17,6 +17,7 @@ public static class Sweep
 
     static (int, int) Key(float x, float z) => ((int)Mathf.Floor(x / GridCell), (int)Mathf.Floor(z / GridCell));
 
+    public static void Reindex() => Index();
     static void Index()
     {
         cols = new List<Col>(); floors = new List<Col>();
@@ -41,12 +42,12 @@ public static class Sweep
                     col.kind = go.primitive == PrimitiveType.Sphere ? 1 : 2; // Unity: sphere -> SphereCollider, cylinder/capsule -> CapsuleCollider
                     ext = Mathf.Max(Mathf.Abs(ls.x), Mathf.Max(Mathf.Abs(ls.y), Mathf.Abs(ls.z))) * 1.1f;
                 }
-                // ground slabs and floors you walk on (top below knee height) never block
+                // ground slabs, floors and anything the real CharacterController steps onto (step offset 0.4) never block
                 var p = go.transform.position;
                 if (col.kind == 0)
                 {
                     float top = p.y + (b2(c).center.y + b2(c).size.y * 0.5f) * Mathf.Abs(ls.y);
-                    if (top < 0.35f && Mathf.Abs(go.transform.eulerAngles.x) < 1 && Mathf.Abs(go.transform.eulerAngles.z) < 1) { floors.Add(col); continue; }
+                    if (top <= 0.42f && Mathf.Abs(go.transform.eulerAngles.x) < 1 && Mathf.Abs(go.transform.eulerAngles.z) < 1) { floors.Add(col); continue; }
                 }
                 int idx = cols.Count;
                 cols.Add(col);
@@ -243,4 +244,42 @@ public static class Sweep
     static float Flat(Vector3 v) { v.y = 0; return v.magnitude; }
     static string Where(Vector3 p) { var a = World.AreaAt(p); return a != null ? " in " + a.id : $" zone {World.ZoneAt(p.z)}"; }
     static string Safe(Interactable i) { try { return i.Prompt; } catch { return i.name; } }
+
+    // colliders low enough that the real CharacterController (step offset 0.4) could climb them, or use as a step
+    public static void StepAudit()
+    {
+        var groups = new Dictionary<string, (int n, Vector3 at, float top)>();
+        foreach (var go in GameObject.Everything)
+        {
+            if (!go.activeInHierarchy || go.GetComponent<Player>() != null || go.GetComponent<Enemy>() != null) continue;
+            foreach (var c in go.components.OfType<Collider>())
+            {
+                if (!c.enabled || c is CharacterController) continue;
+                float top;
+                if (c is BoxCollider b)
+                {
+                    top = float.MinValue;
+                    for (int k = 0; k < 8; k++)
+                    {
+                        var corner = b.center + Vector3.Scale(b.size * 0.5f, new Vector3((k & 1) == 0 ? -1 : 1, (k & 2) == 0 ? -1 : 1, (k & 4) == 0 ? -1 : 1));
+                        top = Mathf.Max(top, go.transform.TransformPoint(corner).y);
+                    }
+                }
+                else
+                {
+                    var ls = go.transform.lossyScale;
+                    Vector3 up = go.transform.TransformPoint(Vector3.up) - go.transform.position;
+                    float r = 0.5f * Mathf.Max(Mathf.Abs(ls.x), Mathf.Abs(ls.z));
+                    top = go.transform.position.y + (go.primitive == PrimitiveType.Sphere ? 0.5f * Mathf.Max(Mathf.Abs(ls.x), Mathf.Abs(ls.y)) : Mathf.Abs(up.y) + r);
+                }
+                if (top <= 0.05f || top > 0.85f) continue;
+                string path = go.name; var t = go.transform.parent;
+                for (int d = 0; d < 3 && t != null; d++, t = t.parent) path = t.name + "/" + path;
+                path = System.Text.RegularExpressions.Regex.Replace(path, @"\d+", "#");
+                var key = $"{path} [{(c is BoxCollider ? "box" : go.primitive.ToString())}] top {Mathf.Round(top * 20) / 20:0.00}";
+                groups[key] = groups.TryGetValue(key, out var g) ? (g.n + 1, g.at, g.top) : (1, go.transform.position, top);
+            }
+        }
+        foreach (var kv in groups.OrderBy(k => k.Value.top)) Console.WriteLine($"  {kv.Value.n,4}x  {kv.Key}   e.g. ({kv.Value.at.x:0.0},{kv.Value.at.z:0.0})");
+    }
 }

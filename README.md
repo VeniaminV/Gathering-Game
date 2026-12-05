@@ -73,6 +73,14 @@ With a controller, menus get a gold outline: move it with the D-pad or left stic
 - **Dungeons (Last Day on Earth style bunkers):** every level is a 3x3 grid of dark rooms with a winding way through, a key for the stairs down, supply crates, and a guardian with a hoard at the bottom. Most levels also have a **vault** behind a keycard door (red in the Lighthouse Cellar, blue in the Flooded Lab, green in the Mall Basement): keycards turn up in crates and on enemies down there, get used up, and the vault lockers hold double loot. Crates refill and vaults lock again every 3 nights; enemies come back while you're away.
 - **Mall Basement:** service stairs in the Abandoned Mall (expedition place) lead down three levels of raiders and mutants to a huge Raider Brute guarding its hoard.
 - **The Sinkhole (event):** one day in five a sinkhole opens near camp; go down from the Expedition Table. A fresh random layout every time, each level darker, busier and richer than the last (elites every third level, gold for every third level reached), with your best depth remembered. Climb out whenever you like.
+- **Bug hunt (v0.24):** a new random-play test (`chaos`) and a reload-anywhere test (`loadspots`) found these:
+  - Clicking a button that changes the menu (a tab, using the last of an item, closing a window) made Unity throw "Getting control N's position in a group..." errors on that click. Harmless to play, but it spammed the console and the error log that goes with bug reports. The menu now ends that draw pass cleanly.
+  - **Save bug:** a brand-new game's save started at "version 0", like a save from before v0.8. The first time it was loaded from disk (next launch, or moving it with a transfer code), the old-save upgrades ran on it: past the Crystal Heart, the quest skipped the whole Coast act, and a bat at tier 3+ got swapped for a different weapon. New saves now start up to date. (Old saves still upgrade.)
+  - Quitting inside the Sinkhole loaded you over empty space next time (the Sinkhole is rebuilt every run). You now wake up at camp.
+  - A boss you ran from, or that knocked you out, stays at its gate, and that blocked map travel and the Crystal Storm everywhere ("Not in the middle of a boss fight!"). Now only a boss within 30 m counts.
+  - Junk piles made of low pieces (the log piles) could be stepped over in real Unity (the character climbs anything up to 0.4 m). Every pile now has one solid block 1.2 m tall. The sweep test now treats anything up to 0.4 m as climbable, and checks every pile and gate is solid.
+  - The map's travel animation ran 2-3x too fast in Unity (it counted UI events, not frames).
+  - Two screen fades at once dropped the first one's action (for the Storm's exit, that's the one that revives you). Not seen in normal play, but both actions run now.
 - **Playtest fixes (v0.23):**
   - Fixed falling through the world at the Wayfarer caravan (the ground behind camp had no collider). The two end-of-world walls now span the whole width, so you can't walk round them into the void either. If you ever do slip through the ground, you pop back to the last spot you stood on. The sweep test now checks there's solid ground under every walkable spot.
   - Sprinting is slower (1.35x instead of 1.6x).
@@ -207,9 +215,16 @@ These run as **test versions** right now so the whole game is playable. Going li
 cd Tests
 dotnet run            # builds every walk-in building: walls, doors, furniture inside the walls, fading, searching (~250 checks)
 dotnet run -- sim     # boots the whole game, checks where buildings landed, then simulates ~55000 frames (~6800 checks: every system, act and version)
-dotnet run -- sweep   # opens every zone and checks everything can be reached and used, with real collider shapes (~170 checks, ~1 min)
+dotnet run -- sweep   # opens every zone and checks everything can be reached and used, with real collider shapes (~200 checks, ~1 min)
 dotnet run -- profile # which scripts cost the most per frame at camp, in a fight, and in a raid
+dotnet run -- loadspots       # quits and reloads inside every cave, dungeon level, vault, expedition, the Coast and the Sinkhole (~1 min)
+dotnet run -- chaos 7 700     # plays at random (seed 7, 700 steps): clicks every menu button, keys, walking, fights, travel,
+                              # knockouts, story jumps, slot switches; checks the game stays sane after every step (~20 min)
 ```
+
+The stand-in behaves like Unity where it matters for bugs: buttons fire on mouse-up, layout buttons get real rects, the
+Layout pass is checked against the next event (Unity's "Getting control N's position" errors), saves really serialize
+like JsonUtility, and each test run gets a fresh save folder.
 
 ## Notes for building to a device
 

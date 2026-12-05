@@ -81,7 +81,7 @@ public partial class HUD
         var a = World.AreaAt(p);
         if (a != null && a.cave && a.id != "coast") return "Walk out of here first.";
         if (G.raids != null && G.raids.Active) return "Not during a raid! Your camp needs you.";
-        if (Enemy.ActiveBoss != null) return "Not in the middle of a boss fight!";
+        if (Enemy.BossFightNear(p)) return "Not in the middle of a boss fight!";
         foreach (var e in Enemy.All) if (e.Hostile && (e.transform.position - p).magnitude < 12f) return "Not with enemies on you!";
         return null;
     }
@@ -162,7 +162,7 @@ public partial class HUD
         // travelling: a little marker walking the line
         if (travelTo != null)
         {
-            travelT += Time.unscaledDeltaTime;
+            if (Repaint) travelT += Time.unscaledDeltaTime; // OnGUI runs several times a frame in Unity: count frames, not events
             float k = Mathf.Clamp01(travelT / travelDur);
             var a = new Vector2(mapImg.x + travelA.x * mapImg.width, mapImg.y + (1 - travelA.y) * mapImg.height);
             var b = new Vector2(mapImg.x + travelB.x * mapImg.width, mapImg.y + (1 - travelB.y) * mapImg.height);

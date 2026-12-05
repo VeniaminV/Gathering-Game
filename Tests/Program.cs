@@ -13,9 +13,10 @@ using UnityEngine;
 //   add "--dump <folder>"     -> also writes scene snapshots as JSON
 //   dotnet run -- sweep       -> opens every zone and checks everything can be reached and used (real collider shapes)
 //   dotnet run -- profile     -> which scripts cost the most per frame
-public static class Program
+public static partial class Program
 {
     static int fails, passes;
+    static string[] args0 = new string[0];
     static string dumpDir; // optional: write scene snapshots (JSON) for a 3D preview
     static bool verbose = Environment.GetEnvironmentVariable("VERBOSE") == "1";
     static void Check(bool ok, string what)
@@ -33,8 +34,10 @@ public static class Program
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
         dumpDir = args.SkipWhile(a => a != "--dump").Skip(1).FirstOrDefault();
         if (args.Contains("sim")) return Sim();
-        if (args.Contains("sweep")) return SweepWorld();
+        if (args.Contains("sweep")) { args0 = args; return SweepWorld(); }
         if (args.Contains("profile")) return Profile();
+        if (args.Contains("loadspots")) return LoadSpots();
+        if (args.Contains("chaos")) { var nums = args.Where(a => int.TryParse(a, out _)).Select(int.Parse).ToArray(); return Chaos(nums.Length > 0 ? nums[0] : 1, nums.Length > 1 ? nums[1] : 1500); }
         var scene = new GameObject("Scene").transform;
         var list = new List<Built>();
 
@@ -424,11 +427,31 @@ public static class Program
         G.S.loginClaimed = true;
         Frames(5);
         G.S.zonesUnlocked = World.ZoneCount;
-        foreach (var g in G.world.gates) if (g.blocker != null) g.blocker.SetActive(false);
+        foreach (var g in G.world.gates) if (g.blocker != null)
+            {
+                float top = 0;
+                foreach (var t in g.blocker.GetComponentsInChildren<Transform>(true))
+                    foreach (var bc in t.gameObject.components.OfType<BoxCollider>()) top = Mathf.Max(top, t.position.y + (bc.center.y + bc.size.y * 0.5f) * Mathf.Abs(t.lossyScale.y));
+                Check(top >= 1f, $"gate {g.index} blocker is solid and tall ({top:0.0} m)");
+                g.blocker.SetActive(false);
+            }
         // and everything you'd have opened by then: debris cleared, keycard doors unlocked
+        // every junk pile and boss gate is a solid block you can't step over (the real controller climbs 0.4 m)
+        float SolidTop(GameObject root)
+        {
+            float best = 0;
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                foreach (var bc in t.gameObject.components.OfType<BoxCollider>())
+                    best = Mathf.Max(best, t.position.y + (bc.center.y + bc.size.y * 0.5f) * Mathf.Abs(t.lossyScale.y));
+            return best;
+        }
+        var piles = GameObject.Everything.Select(o => o.GetComponent<Debris>()).Where(d => d != null && d.blocker != null).ToList();
+        int low = piles.Count(d => SolidTop(d.blocker) < 1f);
+        Check(piles.Count > 100 && low == 0, $"every junk pile has a solid block at least 1 m tall ({piles.Count} piles, {low} too low)");
         foreach (var d in GameObject.Everything.Select(o => o.GetComponent<Debris>()).Where(d => d != null).ToList()) if (d.blocker != null) d.blocker.SetActive(false);
         foreach (var k in GameObject.Everything.Select(o => o.GetComponent<KeycardDoor>()).Where(k => k != null).ToList()) G.SetFlag((string)typeof(KeycardDoor).GetProperty("Flag", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(k));
         Frames(30);
+        if (args0.Contains("steps")) { Sweep.StepAudit(); return 0; }
         RunSweep(G, "every zone open");
 
         // the world map: every place you can travel to drops you somewhere you can stand and walk from
@@ -2316,6 +2339,14 @@ public static class Program
             var wolf2 = Enemy.Spawn(EnemyKind.Wolf, G.player.transform.position + new Vector3(4, 0, 0), 0, false); wolf2.Damage(1f, true, false);
             Check(G.hud.WhyNotTravel(q).Contains("enemies"), "but not with enemies on you");
             UnityEngine.Object.Destroy(wolf2.gameObject); Frames(2);
+            // a boss you walked away from (or that knocked you out) doesn't lock travel everywhere (v0.24)
+            var farBoss = G.world.SpawnBoss(EnemyKind.AlphaWolf, G.player.transform.position + new Vector3(0, 0, 60)); Frames(2);
+            Check(Enemy.ActiveBoss == farBoss && G.hud.CanTravel(q), "a boss far away doesn't stop map travel");
+            var stoodAt = G.player.transform.position;
+            G.player.Teleport(farBoss.transform.position + new Vector3(6, 0, 0)); Frames(1);
+            Check((G.hud.WhyNotTravel(q) ?? "").Contains("boss"), "but a boss right next to you does");
+            UnityEngine.Object.Destroy(farBoss.gameObject); Frames(2);
+            G.player.Teleport(stoodAt); Frames(2);
             G.hud.TravelNow(q); Frames(60);
             Check(Vector3.Distance(G.player.transform.position, q.where().Value) < 8f && G.hud.win == HUD.Win.None, "travel takes you there");
             Check(G.hud.YouAreHere() == q, "and the map knows where you are");
@@ -2343,6 +2374,17 @@ public static class Program
             if (!t1) G.S.built.Remove("tower1"); if (!radio) G.S.built.Remove("radio"); if (!qf) G.S.flags.Remove("site_quarry");
             G.S.zonesUnlocked = zu; if (heart) G.SetFlag("boss_Heart");
             G.player.Teleport(World.BaseCenter + new Vector3(2, 0, -3)); Frames(30);
+        }
+
+        // v0.24: a brand-new save loads back exactly as it was (it used to get "upgraded" like an ancient save)
+        {
+            var fresh = SaveData.Fresh();
+            fresh.quest = QuestManager.HeartStep + 2; fresh.batTier = 3;
+            var back = SaveSystem.Import(SaveSystem.Export(fresh));
+            Check(back != null && back.quest == fresh.quest && back.batTier == 3, $"a new game's save reloads unchanged (quest {back?.quest} vs {fresh.quest}, bat {back?.batTier})");
+            var old = new SaveData { quest = QuestManager.HeartStep + 2, batTier = 3 };
+            var up = SaveSystem.Import(SaveSystem.Export(old));
+            Check(up.quest == old.quest + QuestManager.CoastSteps && up.batTier == 4, "a really old save still gets upgraded");
         }
 
         // v0.23: playtest fixes (trader fall, sprint, hand gathering)

@@ -14,5 +14,6 @@
     <Compile Include="UnityStandIn.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Sweep.cs" />
+    <Compile Include="Chaos.cs" />
   </ItemGroup>
 </Project>

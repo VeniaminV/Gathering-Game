@@ -13,6 +13,10 @@ using UnityEngine;
 [Serializable]
 public class SaveData
 {
+    // a brand-new save is already up to date. (Starting at version 0 made the first reload "upgrade" it like an
+    // ancient save: past the Heart, the quest skipped the whole Coast act; a tier-3+ bat got swapped. v0.24)
+    public static SaveData Fresh() => new SaveData { meleeVer = 1, questVer = 1 };
+
     public int[] carried = new int[Data.ResCount];
     public int[] stored = new int[Data.ResCount];
     public int[] gathered = new int[Data.ResCount];
@@ -126,7 +130,7 @@ public static class SaveSystem
             }
         }
         catch (Exception e) { Debug.LogWarning("Couldn't load save: " + e.Message); }
-        var n = new SaveData();
+        var n = SaveData.Fresh();
         n.lastSaveTicks = DateTime.UtcNow.Ticks;
         return n;
     }

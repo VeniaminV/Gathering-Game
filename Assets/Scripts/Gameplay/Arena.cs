@@ -50,7 +50,7 @@ public class Arena : MonoBehaviour
             if (Active) return "You're already in the storm.";
             if (G.player.dead) return "Wait until you're back on your feet.";
             if (G.raids != null && G.raids.Active) return "Not during a raid! Your camp needs you.";
-            if (Enemy.ActiveBoss != null) return "Finish the boss fight first.";
+            if (Enemy.BossFightNear(G.player.transform.position)) return "Finish the boss fight first.";
             return null;
         }
     }

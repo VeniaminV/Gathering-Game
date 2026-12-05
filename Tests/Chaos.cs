@@ -1,0 +1,277 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using UnityEngine;
+
+// dotnet run -- chaos [seed] [steps]
+// Plays the real game at random like a very confused player: clicks random buttons in every menu,
+// presses keys, walks, gathers, fights, uses whatever is nearby, travels, dies, skips time, unlocks zones.
+// After every step it checks the game is still sane. Any problem is printed with the last steps that led to it.
+public static partial class Program
+{
+    static string Diff(string a, string b)
+    {
+        int i = 0; while (i < a.Length && i < b.Length && a[i] == b[i]) i++;
+        int k = a.LastIndexOf('"', Math.Max(0, Math.Min(i, a.Length - 1)));
+        k = Math.Max(0, a.LastIndexOf('"', Math.Max(0, k - 1)));
+        return $"...{a.Substring(k, Math.Min(60, a.Length - k))} vs ...{b.Substring(k, Math.Min(60, b.Length - k))}";
+    }
+
+    static int Chaos(int seed, int steps)
+    {
+        var rng = new System.Random(seed);
+        GUILayout.Strict = true;
+        bool story = Environment.GetEnvironmentVariable("CHAOS_STORY") != "0";
+        var gmGo = new GameObject("Game");
+        GameObject.RunLifecycle = true;
+        gmGo.AddComponent<GameManager>();
+        var G = GameManager.I;
+        G.SetFlag("intro"); G.SetFlag("customized");
+        typeof(GameManager).GetField("newGame", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(G, false);
+        G.S.loginClaimed = true;
+        Frames(10);
+        GUI.skin = new GUISkin { label = new GUIStyle(), box = new GUIStyle(), button = new GUIStyle() };
+        GUIStyle.none = new GUIStyle();
+        var hud = G.hud;
+        var uiRects = Priv<List<Rect>>(hud, "uiRects");
+        var sField = typeof(HUD).GetField("s", BindingFlags.Instance | BindingFlags.NonPublic);
+        var onGui = typeof(HUD).GetMethod("OnGUI", BindingFlags.Instance | BindingFlags.NonPublic);
+        var mobGui = G.mobile.GetType().GetMethod("OnGUI", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        var log = new List<string>();
+        string State()
+        {
+            var pl = G.player;
+            return $"dead {pl.dead} deadTimer {Priv<float>(pl, "deadTimer"):0.0} enabled {pl.enabled} active {pl.gameObject.activeInHierarchy} inArena {G.InArena} arenaRunning {G.arena.Running} " +
+                   $"cutscene {G.cutscene.Playing} win {hud.win} modal {hud.Modal} fade {Priv<int>(hud, "fadeDir")} area {World.AreaAt(pl.transform.position)?.id ?? "-"} heartFlag {G.HasFlag("boss_Heart")}";
+        }
+        var problems = new Dictionary<string, string>(); // problem -> steps that led to it
+        var seen = new HashSet<string>();
+        void Problem(string what)
+        {
+            var key = System.Text.RegularExpressions.Regex.Replace(what, @"-?\d+(\.\d+)?", "#");
+            if (seen.Add(key)) problems[what] = string.Join("\n      ", log.Skip(Math.Max(0, log.Count - 25))) + "\n      state: " + State();
+        }
+
+        void Gui(EventType t, Vector2 m)
+        {
+            Event.current = new Event { type = t, mousePosition = m };
+            foreach (var (o, mi) in new[] { ((object)hud, onGui), (G.mobile, mobGui) })
+            {
+                if (mi == null || (o == (object)G.mobile && !GameInput.UsingTouch)) continue;
+                GUILayout.Reset(); GUILayout.BeginPass(o);
+                try { mi.Invoke(o, null); }
+                catch (TargetInvocationException e) when (e.InnerException is ExitGUIException) { }
+                catch (TargetInvocationException e)
+                {
+                    var ex = e.InnerException;
+                    var where = ex.StackTrace?.Split('\n').Where(l => l.Contains("/Assets/Scripts/")).Take(2).Select(l => l.Trim().Replace("/home/claude/gathering-game/", "")) ?? new string[0];
+                    string key = $"{o.GetType().Name}.OnGUI({t}) in {hud.win}: {ex.GetType().Name}: {ex.Message} @ {string.Join(" <- ", where)}";
+                    errors[key] = errors.TryGetValue(key, out var n) ? n + 1 : 1;
+                }
+            }
+            Event.current = null;
+        }
+        void Draw() { Gui(EventType.Layout, new Vector2(-50, -50)); Gui(EventType.Repaint, new Vector2(-50, -50)); }
+        string Click()
+        {
+            Draw();
+            if (uiRects.Count == 0) return "nothing to click";
+            var r = uiRects[rng.Next(uiRects.Count)];
+            float s = (float)sField.GetValue(hud);
+            var c = new Vector2((r.x + r.width * (0.2f + 0.6f * (float)rng.NextDouble())) / s, (r.y + r.height * (0.2f + 0.6f * (float)rng.NextDouble())) / s);
+            string before = hud.win.ToString();
+            Gui(EventType.Layout, c); Gui(EventType.MouseDown, c); Gui(EventType.Layout, c); Gui(EventType.MouseUp, c); Gui(EventType.Layout, c); Gui(EventType.Repaint, c);
+            Frames(2);
+            return $"click ({c.x:0},{c.y:0}) in {before} -> {hud.win}";
+        }
+        void Key(KeyCode k) { Input.pressed.Add(k); Frames(1); Input.pressed.Clear(); Draw(); }
+
+        KeyCode[] keys = { KeyCode.E, KeyCode.Tab, KeyCode.M, KeyCode.B, KeyCode.J, KeyCode.Escape, KeyCode.Q, KeyCode.R, KeyCode.F, KeyCode.G, KeyCode.H, KeyCode.I, KeyCode.T, KeyCode.X,
+            KeyCode.Alpha1, KeyCode.Alpha2, KeyCode.Alpha3, KeyCode.Alpha4, KeyCode.Return, KeyCode.Space, KeyCode.Backspace };
+        HUD.Win[] wins = { HUD.Win.Inventory, HUD.Win.Map, HUD.Win.Build, HUD.Win.Pause, HUD.Win.Journal, HUD.Win.Tasks, HUD.Win.Settings, HUD.Win.Collection, HUD.Win.Feedback };
+        string[] buildings = { "stash", "workbench", "campfire", "workshop", "gunsmith", "forge", "lab", "radio", "scout", "house1", "farm", "tanning", "well", "generator" };
+        var kinds = Enum.GetValues(typeof(EnemyKind)).Cast<EnemyKind>().ToArray();
+
+        int startObjects = GameObject.Everything.Count, peakObjects = startObjects;
+        float deadSince = -1, sceneSince = -1, stillSince = -1; Vector3 lastPos = G.player.transform.position;
+        int errs0 = 0, baseEnemies = Enemy.All.Count, reboots = 0;
+        for (int step = 0; step < steps; step++)
+        {
+            // switching save slots / loading / New Game+ reboots the whole game: follow it
+            if (GameManager.I != null && GameManager.I != G)
+            {
+                G = GameManager.I; hud = G.hud; uiRects = Priv<List<Rect>>(hud, "uiRects");
+                log.Add($"#{step} (the game rebooted: slot {SaveSystem.Slot})"); reboots++;
+                Frames(30); deadSince = sceneSince = -1;
+            }
+            if (GameManager.I == null) { Frames(5); if (GameManager.I == null) { Problem("the game didn't come back after a reboot"); break; } continue; }
+            string what;
+            int a = rng.Next(100);
+            try
+            {
+                if (G.cutscene.Playing && a < 50) { Key(KeyCode.Space); Click(); Frames(30); what = "skip through cutscene"; }
+                else if (hud.win != HUD.Win.None && a < 45) what = Click();
+                else if (a < 52) { var w = wins[rng.Next(wins.Length)]; hud.Open(w); Draw(); what = "open " + w; }
+                else if (a < 56) { var b = buildings[rng.Next(buildings.Length)]; hud.OpenBuilding(b); Draw(); what = "open building " + b; }
+                else if (a < 64) { var k = keys[rng.Next(keys.Length)]; Key(k); what = "key " + k; }
+                else if (a < 74)
+                {
+                    if (rng.Next(10) < 7) hud.win = HUD.Win.None;
+                    float ang = (float)rng.NextDouble() * Mathf.PI * 2;
+                    GameInput.touchMove = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
+                    bool sprint = rng.Next(3) == 0; if (sprint) Input.held.Add(KeyCode.LeftShift);
+                    bool act = rng.Next(2) == 0; if (act) { if (rng.Next(2) == 0) GameInput.touchGather = true; else GameInput.touchAttack = true; }
+                    int n = 20 + rng.Next(120);
+                    for (int f = 0; f < n; f += 10) { Frames(10); Draw(); }
+                    GameInput.touchMove = Vector2.zero; GameInput.touchGather = GameInput.touchAttack = false; Input.held.Clear();
+                    what = $"walk {n} frames{(sprint ? " sprinting" : "")}{(act ? " gathering/attacking" : "")}";
+                }
+                else if (a < 82)
+                {
+                    // go use something: a random interactable that's switched on
+                    var all = Interactable.All.Where(i => i != null && i.enabled && i.gameObject.activeInHierarchy).ToList();
+                    if (all.Count == 0) { what = "nothing to use"; }
+                    else
+                    {
+                        var it = all[rng.Next(all.Count)];
+                        var p = it.transform.position;
+                        // stand somewhere you could walk to: same area, a clear line to it, not inside anything
+                        var itArea = World.AreaAt(p);
+                        Vector3? spot = null;
+                        int a0 = rng.Next(8);
+                        for (int k = 0; k < 8 && spot == null; k++)
+                        {
+                            float ang = (a0 + k) * Mathf.PI / 4;
+                            var c = p + new Vector3(Mathf.Cos(ang), 0, Mathf.Sin(ang)) * (it.range * 0.6f);
+                            if (World.AreaAt(c) == itArea && (Obstacles.Resolve(c, 0.45f) - c).magnitude < 0.05f && !Obstacles.Blocked(c, p)) spot = c;
+                        }
+                        if (G.cutscene.Playing || G.player.dead) what = "busy";
+                        else if (spot == null) what = $"no spot to stand by {it.GetType().Name} '{it.name}'";
+                        else
+                        {
+                            G.player.Teleport(spot.Value); Frames(3);
+                            Key(KeyCode.E); Frames(20); Draw();
+                            what = $"use {it.GetType().Name} '{it.name}' at ({p.x:0},{p.z:0}) -> {hud.win}";
+                        }
+                    }
+                }
+                else if (a < 85)
+                {
+                    var n = MapNodes.All[rng.Next(MapNodes.All.Count)];
+                    string why = hud.WhyNotTravel(n);
+                    if (why == null && n.where != null) { hud.TravelNow(n); Frames(60); }
+                    what = $"map travel to {n.id}: {why ?? "ok"}";
+                }
+                else if (a < 88)
+                {
+                    int n = 1 + rng.Next(3);
+                    for (int k = 0; k < n; k++)
+                    {
+                        var kind = kinds[rng.Next(kinds.Length)];
+                        var e = Enemy.Spawn(kind, G.player.transform.position + new Vector3(rng.Next(-8, 9), 0, rng.Next(-8, 9)), Mathf.Min(G.S.zonesUnlocked - 1, 4), false);
+                    }
+                    GameInput.touchAttack = true; Frames(60 + rng.Next(240)); GameInput.touchAttack = false;
+                    what = $"fight {n} enemies";
+                }
+                else if (a < 91) { G.S.time = (float)rng.NextDouble(); Frames(30); what = $"time -> {G.S.time:0.00}"; }
+                else if (a < 92) { G.player.Damage(9999); Frames(60 * 6); what = "die"; }
+                else if (a < 97)
+                {
+                    int g = rng.Next(story ? 8 : 7);
+                    if (g >= 6) { int to = Mathf.Min(G.S.quest + 1 + rng.Next(8), G.quests.steps.Count - 1); G.quests.JumpTo(to); Frames(30); what = $"story jump to step {to} ({G.quests.Current?.title})"; } else
+                    if (g == 0) { DevTools.AddRes(30 + rng.Next(100)); what = "get resources"; }
+                    else if (g == 1) { var it = (Item)rng.Next(1, Data.ItemCount); G.S.items[(int)it] += 1 + rng.Next(3); what = "get " + it; }
+                    else if (g == 2) { G.S.coins += rng.Next(50); what = "get coins"; }
+                    else if (g == 3 && G.S.zonesUnlocked < World.ZoneCount) { DevTools.OpenGate(G.S.zonesUnlocked); Frames(5); what = "open zone " + G.S.zonesUnlocked; }
+                    else if (g == 4) { var b = buildings[rng.Next(buildings.Length)]; DevTools.Build(b); Frames(5); what = "build " + b; }
+                    else { G.S.nights++; G.S.time = 0.77f; Frames(120); what = "next night (" + G.S.nights + ")"; }
+                }
+                else { Frames(60 + rng.Next(300)); Draw(); what = "wait"; }
+            }
+            catch (Exception ex) { what = "harness: " + ex.GetType().Name + " " + ex.Message; }
+            Input.pressed.Clear(); Input.held.Clear();
+            var pp = G.player.transform.position;
+            log.Add($"#{step} {what} | at ({pp.x:0.0},{pp.y:0.0},{pp.z:0.0}) zone {World.ZoneAt(pp.z)} hp {G.player.health:0} win {hud.win}");
+
+            // ---- is the game still sane?
+            if (errors.Count > errs0) { foreach (var k in errors.Keys.Skip(errs0)) Problem("error: " + k); errs0 = errors.Count; }
+            if (float.IsNaN(pp.x) || float.IsNaN(pp.z) || float.IsInfinity(pp.x)) Problem("player position is NaN");
+            if (pp.y < -2f || pp.y > 6f) Problem($"player at a strange height ({pp.y:0.0})");
+            var area = World.AreaAt(pp);
+            if (area == null && (Mathf.Abs(pp.x) > World.HalfW + 1.5f || pp.z < -6.5f || pp.z > World.WorldEnd + 1.5f) && !G.InArena) Problem($"player outside the world ({pp.x:0.0}, {pp.z:0.0})");
+            if (!G.player.dead && !G.cutscene.Playing && (Obstacles.Resolve(pp, 0.3f) - pp).magnitude > 0.25f) Problem($"player stuck inside something at ({pp.x:0.0}, {pp.z:0.0})");
+            for (int i = 0; i < Data.ResCount; i++) if (G.S.carried[i] < 0 || G.S.stored[i] < 0) Problem($"negative {(Res)i}");
+            for (int i = 0; i < Data.ItemCount; i++) if (G.S.items[i] < 0) Problem($"negative {(Item)i}");
+            if (G.S.coins < 0) Problem("negative coins");
+            if (G.player.health > G.player.maxHealth + 0.01f || float.IsNaN(G.player.health)) Problem($"health {G.player.health} > max {G.player.maxHealth}");
+            if (Enemy.All.Count > baseEnemies + 80) Problem($"too many enemies ({Enemy.All.Count})");
+            if (G.player.dead) { if (deadSince < 0) deadSince = Time.time; else if (Time.time - deadSince > 30f) Problem("dead for 30+ seconds (no respawn?)"); } else deadSince = -1;
+            if (G.cutscene.Playing) { if (sceneSince < 0) sceneSince = Time.time; else if (Time.time - sceneSince > 180f) Problem("a cutscene ran for 3+ minutes"); } else sceneSince = -1;
+            if (step % 100 == 50)
+            {
+                string j1 = JsonUtility.ToJson(G.S);
+                var back = SaveSystem.Import(SaveSystem.Export(G.S));
+                if (back == null) Problem("the transfer code didn't load back");
+                else if (JsonUtility.ToJson(back) != JsonUtility.ToJson(G.S)) Problem("save -> transfer code -> load changed the save: " + Diff(JsonUtility.ToJson(G.S), JsonUtility.ToJson(back)));
+                var j2 = JsonUtility.ToJson(JsonUtility.FromJson<SaveData>(j1));
+                if (j2 != j1) Problem("save -> load changed the save: " + Diff(j1, j2));
+            }
+            peakObjects = Mathf.Max(peakObjects, GameObject.Everything.Count);
+            lastPos = pp;
+            // clean up enemies now and then so the run keeps moving
+            if (step % 40 == 39) foreach (var e in Enemy.All.ToArray()) if ((e.transform.position - pp).magnitude > 30) UnityEngine.Object.Destroy(e.gameObject);
+            if (step % 250 == 249) Console.WriteLine($"  ...step {step + 1}: zone {G.S.zonesUnlocked}, quest {G.S.quest}, objects {GameObject.Everything.Count}, problems {problems.Count}");
+        }
+        Console.WriteLine($"\nchaos seed {seed}: {steps} steps, {reboots} reboots, objects {startObjects} -> {GameObject.Everything.Count} (peak {peakObjects})");
+        if (GameObject.Everything.Count > startObjects * 2 + 2000) Problem($"objects keep piling up ({startObjects} -> {GameObject.Everything.Count})");
+        foreach (var kv in problems) Console.WriteLine($"\n  PROBLEM: {kv.Key}\n    last steps:\n      {kv.Value}");
+        Console.WriteLine($"\n{problems.Count} problems");
+        return problems.Count == 0 ? 0 : 1;
+    }
+
+    // dotnet run -- loadspots: quit and reload inside every kind of place (caves, dungeons, the Sinkhole, expeditions, the Coast...)
+    // through the game's own reboot path, and check you come back somewhere you can stand
+    static int LoadSpots()
+    {
+        var gmGo = new GameObject("Game");
+        GameObject.RunLifecycle = true;
+        gmGo.AddComponent<GameManager>();
+        var G = GameManager.I;
+        G.SetFlag("intro"); G.SetFlag("customized");
+        for (int c = 1; c <= 5; c++) G.SetFlag("chapter_" + c);
+        typeof(GameManager).GetField("newGame", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(G, false);
+        G.S.loginClaimed = true;
+        G.S.zonesUnlocked = World.ZoneCount;
+        Frames(10);
+        var spots = new List<(string, Vector3)> { ("camp", World.BaseCenter), ("the road", World.ZoneEntry(2) + new Vector3(0, 0, 10)), ("the Sinkhole (rebuilt every run)", new Vector3(World.DiveX + 9, 0, 19)) };
+        foreach (var a in World.Areas.ToList())
+        {
+            if (a.id == "arena") continue; // the Storm always saves the story position
+            spots.Add((a.id, a.cave ? a.inside : MapNodes.FreeSpot(a.Center)));
+        }
+        int errs = errors.Count, bad = 0;
+        foreach (var (name, at) in spots)
+        {
+            var d = JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(G.S));
+            d.px = at.x; d.pz = at.z;
+            G.LoadOther(d);
+            Frames(6);
+            G = GameManager.I;
+            if (G == null) { Check(false, $"{name}: the game came back after reloading"); bad++; break; }
+            Frames(60);
+            Sweep.Reindex();
+            var p = G.player.transform.position;
+            var here = World.AreaAt(p);
+            bool ground = Sweep.Supported(p), stuck = (Obstacles.Resolve(p, 0.3f) - p).magnitude > 0.25f;
+            bool ok = ground && !stuck && errors.Count == errs && p.y > -1f;
+            if (!ok) { bad++; Console.WriteLine($"   {name}: at ({p.x:0.0},{p.z:0.0}) area {here?.id ?? "-"} ground {ground} stuck {stuck}"); foreach (var k in errors.Keys.Skip(errs)) Console.WriteLine("     error: " + k); }
+            if (verbose) Console.WriteLine($"   {name}: saved at ({at.x:0.0},{at.z:0.0}) -> back at ({p.x:0.0},{p.z:0.0}) in {here?.id ?? "-"}, game #{G.GetHashCode()}");
+            Check(ok, $"quit and reload in {name}: you're back on solid ground, not stuck, no errors");
+            errs = errors.Count;
+        }
+        Console.WriteLine($"\n{passes} passed, {fails} failed ({spots.Count} places, {bad} bad)");
+        return fails == 0 ? 0 : 1;
+    }
+}

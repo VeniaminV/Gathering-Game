@@ -10,7 +10,9 @@ public partial class HUD : MonoBehaviour
 
     // a quick fade to black and back, with something happening in the dark (going into a cave)
     float fadeA; int fadeDir; System.Action fadeMid;
-    public void FadeThrough(System.Action mid) { fadeMid = mid; fadeDir = 1; }
+    // two fades at once (say, the Storm sending you home while a door fades you somewhere) used to drop the first
+    // one's action - the one that revives you and ends the Storm. Now both run in the dark (v0.24)
+    public void FadeThrough(System.Action mid) { if (fadeDir == 1 && fadeMid != null) fadeMid += mid; else fadeMid = mid; fadeDir = 1; }
     void UpdateFade()
     {
         if (fadeDir == 0) return;
@@ -238,7 +240,7 @@ public partial class HUD : MonoBehaviour
         RR(r, fill, 10);
         RR(new Rect(r.x + 4, r.y + 3, r.width - 8, r.height * 0.35f), new Color(1, 1, 1, enabled ? 0.15f : 0.05f), 8);
         Txt(r, label, st ?? centerS, enabled ? Color.white : new Color(1, 1, 1, 0.45f), enabled);
-        if ((GUI.Button(r, GUIContent.none, GUIStyle.none) || pad) && enabled) { Sfx.Play(Sfx.Click); return true; }
+        if ((GUI.Button(r, GUIContent.none, GUIStyle.none) || pad) && enabled) { Sfx.Play(Sfx.Click); clickedNow = true; return true; }
         return false;
     }
 
@@ -247,7 +249,7 @@ public partial class HUD : MonoBehaviour
         Reg(r);
         if (PadButton(r)) { Sfx.Play(Sfx.Click); return true; }
         if (r.Contains(Event.current.mousePosition)) RR(r, new Color(1, 1, 1, 0.06f), 12);
-        if (GUI.Button(r, GUIContent.none, GUIStyle.none)) { Sfx.Play(Sfx.Click); return true; }
+        if (GUI.Button(r, GUIContent.none, GUIStyle.none)) { Sfx.Play(Sfx.Click); clickedNow = true; return true; }
         return false;
     }
 
@@ -314,7 +316,18 @@ public partial class HUD : MonoBehaviour
     }
 
     // main ------------------------------------------------------------------
+    // a click that changes the screen (a new tab, an item used up, a window closing) makes the rest of this pass
+    // ask for different layout controls than Unity measured before the click. Unity then throws "Getting control N's
+    // position..." / "Mismatched LayoutGroup". That's harmless, so end the pass cleanly instead (v0.24).
+    bool clickedNow;
     void OnGUI()
+    {
+        clickedNow = false;
+        try { DrawGui(); }
+        catch (ArgumentException e) when (clickedNow && (e.Message.Contains("position in a group") || e.Message.StartsWith("GUILayout: Mismatched"))) { GUIUtility.ExitGUI(); }
+    }
+
+    void DrawGui()
     {
         if (G == null || G.player == null) return;
         Init();

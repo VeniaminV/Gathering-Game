@@ -5,6 +5,9 @@ public class Enemy : MonoBehaviour
 {
     public static readonly List<Enemy> All = new List<Enemy>();
     public static Enemy ActiveBoss;
+    // are you actually in a boss fight? (a boss you ran from, or that knocked you out, stays alive at its gate -
+    // that shouldn't lock map travel or the Crystal Storm everywhere else, v0.24)
+    public static bool BossFightNear(Vector3 p, float r = 30f) => ActiveBoss != null && !ActiveBoss.dying && (ActiveBoss.transform.position - p).magnitude < r;
 
     public EnemyKind kind;
     public float hp, maxHp, dmg, speed, aggro, meleeRes = 1f, radius = 0.6f;

@@ -32,7 +32,8 @@ public class Player : MonoBehaviour
 
     void Awake()
     {
-        transform.position = new Vector3(G.S.px, 0.05f, G.S.pz);
+        transform.position = StartSpot() + Vector3.up * 0.05f;
+        safeSpot = transform.position;
         cc = gameObject.AddComponent<CharacterController>();
         cc.height = 1.6f;
         cc.radius = 0.35f;
@@ -41,6 +42,14 @@ public class Player : MonoBehaviour
         BuildModel();
         health = G.S.health > 0 ? G.S.health : maxHealth;
         if (G.S.weapon != 0 && !G.Has(Weapon)) G.S.weapon = 0;
+    }
+
+    // where you were when you saved, unless that place isn't there anymore: the Sinkhole is rebuilt for every
+    // run, so quitting down there used to drop you into empty space on the next load. Now you wake up at camp (v0.24)
+    Vector3 StartSpot()
+    {
+        var p = new Vector3(G.S.px, 0, G.S.pz);
+        return World.AreaAt(p) != null || Mathf.Abs(p.x) <= World.HalfW + 80f ? p : World.BaseCenter;
     }
 
     public void BuildModel()

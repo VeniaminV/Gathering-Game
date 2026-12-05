@@ -820,6 +820,10 @@ public partial class World : MonoBehaviour
     // one pile in the ring, w wide along local x. Made with its own random numbers so the world's don't shift.
     static void JunkPile(Transform t, Debris.Kind kind, float w, int seed)
     {
+        // one solid block for the whole pile: the real character controller climbs anything under 0.4 m, so a pile
+        // built from low pieces (a log on a dirt base) could be stepped over. This can't be (v0.24)
+        var solid = Art.Node("solid", t, new Vector3(0, 0.6f, 0));
+        solid.gameObject.AddComponent<BoxCollider>().size = new Vector3(w, 1.2f, 1.1f);
         var rng = new System.Random(seed);
         float Rn(float a, float b) => a + (float)rng.NextDouble() * (b - a);
         Vector3 Tilt(float max) => new Vector3(Rn(-max, max), Rn(0, 360), Rn(-max, max));
@@ -827,7 +831,7 @@ public partial class World : MonoBehaviour
         switch (kind)
         {
             case Debris.Kind.Rubble: // a mound of broken concrete with bent rebar
-                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.3f, 0), new Vector3(w, 0.6f, 1.1f), new Vector3(0, Rn(-4, 4), 0), dirt, true);
+                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.3f, 0), new Vector3(w, 0.6f, 1.1f), new Vector3(0, Rn(-4, 4), 0), dirt);
                 for (int k = 0; k < 5; k++)
                 {
                     float x = -w / 2 + 0.35f + k * (w - 0.7f) / 4f + Rn(-0.15f, 0.15f);
@@ -837,7 +841,7 @@ public partial class World : MonoBehaviour
                 for (int k = 0; k < 2; k++) Art.P(PrimitiveType.Cube, t, new Vector3(Rn(-w / 3, w / 3), 0.95f, Rn(-0.2f, 0.2f)), new Vector3(0.05f, Rn(0.5f, 0.8f), 0.05f), new Vector3(Rn(-35, 35), 0, Rn(-35, 35)), Models.Rust);
                 break;
             case Debris.Kind.Junk: // a scrap heap: rusty sheets, a tire, a barrel, old planks
-                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.3f, 0), new Vector3(w, 0.6f, 1.1f), new Vector3(0, Rn(-4, 4), 0), Art.Hex("#6E6558"), true);
+                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.3f, 0), new Vector3(w, 0.6f, 1.1f), new Vector3(0, Rn(-4, 4), 0), Art.Hex("#6E6558"));
                 for (int k = 0; k < 3; k++)
                     Art.P(PrimitiveType.Cube, t, new Vector3(Rn(-w / 2 + 0.4f, w / 2 - 0.4f), 0.7f + Rn(0, 0.2f), Rn(-0.25f, 0.25f)), new Vector3(Rn(0.6f, 1f), 0.05f, Rn(0.5f, 0.8f)), new Vector3(Rn(-30, 30), Rn(0, 360), Rn(-30, 30)),
                         k == 1 ? Art.Hex("#5A6A7A") : Models.Rust);
@@ -846,22 +850,22 @@ public partial class World : MonoBehaviour
                 Art.P(PrimitiveType.Cube, t, new Vector3(Rn(-w / 3, w / 3), 0.9f, 0), new Vector3(Rn(0.9f, 1.3f), 0.08f, 0.18f), new Vector3(0, Rn(-40, 40), Rn(-20, 20)), Models.Wood);
                 break;
             case Debris.Kind.Logs: // fallen logs and branches
-                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.15f, 0), new Vector3(w, 0.3f, 1f), dirt, true);
+                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.15f, 0), new Vector3(w, 0.3f, 1f), dirt);
                 for (int k = 0; k < 3; k++)
-                    Art.P(PrimitiveType.Cylinder, t, new Vector3(Rn(-0.2f, 0.2f), 0.3f + k * 0.32f, (k - 1) * 0.2f), new Vector3(0.42f, w / 2f + Rn(0, 0.3f), 0.42f), new Vector3(0, Rn(-14, 14), 90), k == 1 ? Models.DarkWood : Models.Wood, k == 0);
+                    Art.P(PrimitiveType.Cylinder, t, new Vector3(Rn(-0.2f, 0.2f), 0.3f + k * 0.32f, (k - 1) * 0.2f), new Vector3(0.42f, w / 2f + Rn(0, 0.3f), 0.42f), new Vector3(0, Rn(-14, 14), 90), k == 1 ? Models.DarkWood : Models.Wood);
                 Art.P(PrimitiveType.Cube, t, new Vector3(Rn(-w / 3, w / 3), 1f, 0), new Vector3(0.6f, 0.35f, 0.5f), Tilt(15), Models.Leaf);
                 break;
             case Debris.Kind.Wreck: // a crushed car body or plane panels
-                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.5f, 0), new Vector3(w, 1f, 1f), new Vector3(0, Rn(-6, 6), Rn(-5, 5)), Models.Rust, true);
+                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.5f, 0), new Vector3(w, 1f, 1f), new Vector3(0, Rn(-6, 6), Rn(-5, 5)), Models.Rust);
                 Art.P(PrimitiveType.Cube, t, new Vector3(Rn(-w / 4, w / 4), 1.15f, 0), new Vector3(w * 0.45f, 0.35f, 0.8f), new Vector3(0, Rn(-12, 12), Rn(-10, 10)), Art.Hex("#5A6A7A"));
                 Art.P(PrimitiveType.Cylinder, t, new Vector3(Rn(-w / 3, w / 3), 0.35f, -0.55f), new Vector3(0.7f, 0.12f, 0.7f), new Vector3(90, 0, 0), Art.Hex("#222222"));
                 break;
             case Debris.Kind.Ice: // a snow drift with ice blocks frozen into it
-                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.4f, 0), new Vector3(w, 0.8f, 1.1f), new Vector3(0, Rn(-4, 4), 0), Models.Snow, true);
+                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.4f, 0), new Vector3(w, 0.8f, 1.1f), new Vector3(0, Rn(-4, 4), 0), Models.Snow);
                 for (int k = 0; k < 3; k++) Art.P(PrimitiveType.Cube, t, new Vector3(-w / 3 + k * w / 3 + Rn(-0.2f, 0.2f), 0.9f, Rn(-0.2f, 0.2f)), new Vector3(Rn(0.4f, 0.7f), Rn(0.4f, 0.8f), 0.5f), Tilt(15), Models.Ice, false, 0.2f);
                 break;
             default: // crystal growth out of dark rock
-                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.35f, 0), new Vector3(w, 0.7f, 1f), new Vector3(0, Rn(-4, 4), 0), Art.Hex("#4A4058"), true);
+                Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.35f, 0), new Vector3(w, 0.7f, 1f), new Vector3(0, Rn(-4, 4), 0), Art.Hex("#4A4058"));
                 for (int k = 0; k < 4; k++)
                     Art.P(PrimitiveType.Cube, t, new Vector3(-w / 2 + 0.4f + k * (w - 0.8f) / 3f, 0.9f, Rn(-0.2f, 0.2f)), new Vector3(0.4f, Rn(1f, 1.6f), 0.4f), new Vector3(Rn(-15, 15), Rn(0, 90), Rn(-15, 15)), Models.Crystal, false, 1.2f);
                 break;
