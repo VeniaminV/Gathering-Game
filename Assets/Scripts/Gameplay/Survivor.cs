@@ -52,7 +52,7 @@ public class Survivor : Interactable
     {
         rig = r; range = 2.6f;
         string key = robot ? new[] { "HelperRobot", "HaulerRobot", "GuardRobot" }[Mathf.Clamp(GameManager.I.GetSurvivor(id).role, 0, 2)]
-            : id == "ilse" ? "DrIlse" : char.ToUpper(id[0]) + id.Substring(1);
+            : id == "ilse" ? "DrIlse" : id == "ada" ? "Ruvim" : char.ToUpper(id[0]) + id.Substring(1); // the engineer's id is still "ada"
         NewArt.Apply(r.root, key, follow: r.body);
     }
 
