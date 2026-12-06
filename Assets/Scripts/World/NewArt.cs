@@ -83,6 +83,81 @@ public static class NewArt
 
     static int Longest(Vector3 v) => v.x >= v.y && v.x >= v.z ? 0 : v.y >= v.z ? 1 : 2;
 
+    // v0.26 walk-in buildings. The model is only the outside: its walls are lined up with the room's walls, so you
+    // walk in through the real doorway and the model gets out of the way (see Exterior).
+    // measured on each model, in its own units (door side = +z, middle of the bounds = 0):
+    // h = full height, w/d = wall box, cx/cz = middle of the wall box, eave = top of the walls, chimney = top of it
+    class Shape { public float h, w, d, cx, cz, eave; public Vector3 chimney; }
+    static readonly Dictionary<string, Shape> Shapes = new Dictionary<string, Shape>
+    {
+        ["HouseRuined"] = new Shape { h = 4.0f, w = 4.16f, d = 3.2f, cx = 0.12f, cz = -0.2f, eave = 2.0f },
+        ["HouseRebuilt"] = new Shape { h = 4.0f, w = 3.7f, d = 2.7f, cx = 0f, cz = -0.15f, eave = 1.95f, chimney = new Vector3(1.09f, 4.0f, -0.67f) },
+        ["HouseUpgraded"] = new Shape { h = 4.5f, w = 4.2f, d = 3.0f, cx = 0.1f, cz = -0.5f, eave = 2.0f, chimney = new Vector3(1.85f, 4.5f, -1.38f) },
+    };
+
+    // stands the model on parent's floor with its walls on a w x d box (height h up to the eaves), door toward
+    // parent's +z turned by yaw. Returns the holder (null if there's no model). chimney: where its smoke goes (world)
+    public static Transform Footprint(Transform parent, string key, float w, float d, float h, float yaw, out Vector3 chimney)
+    {
+        chimney = Vector3.zero;
+        if (parent == null || !Has(key)) return null;
+        Placed[key] = Placed.TryGetValue(key, out var n0) ? n0 + 1 : 1;
+        var hold = Art.Node("model " + key, parent, Vector3.zero);
+        hold.localEulerAngles = new Vector3(0, yaw, 0);
+        var m = Object.Instantiate(Get(key), hold, false).transform;
+        m.localPosition = Vector3.zero;
+        m.localRotation = Get(key).transform.localRotation;
+        foreach (var c in m.GetComponentsInChildren<Collider>()) c.enabled = false;
+        var parts = new List<Renderer>(m.GetComponentsInChildren<Renderer>());
+        var b = LocalBounds(hold, parts);
+        if (b.size.y < 1e-4f) return hold;
+        Shapes.TryGetValue(key, out var s);
+        if (s == null) s = new Shape { h = b.size.y, w = b.size.x * 0.85f, d = b.size.z * 0.85f, eave = b.size.y * 0.5f }; // roofs stick out ~15%
+        float u = b.size.y / s.h;
+        var mid = new Vector3(b.center.x + s.cx * u, b.min.y, b.center.z + s.cz * u);
+        m.localPosition = -mid;
+        hold.localScale = new Vector3(w / (s.w * u), h / (s.eave * u), d / (s.d * u));
+        if (s.chimney != Vector3.zero)
+            chimney = hold.TransformPoint(new Vector3((s.chimney.x - s.cx) * u, s.chimney.y * u, (s.chimney.z - s.cz) * u));
+        return hold;
+    }
+
+    // a walk-in building (Shell) gets a model outside. looks: key + when it shows (first match wins, null = always).
+    // hideToo: extra blocky bits that belong to the outside (a porch), but not anything named "cot" (it's in the room)
+    public static Exterior Outside(WalkIn walk, Shell s, Transform hideToo, params (string key, System.Func<bool> when)[] looks)
+    {
+        if (walk == null || s == null) return null;
+        Exterior ex = null;
+        foreach (var (key, when) in looks)
+        {
+            // the shell's front (door) is -z
+            var hold = Footprint(s.root, key, s.W, s.D, s.H, 180f, out var chim);
+            if (hold == null) continue;
+            if (ex == null) ex = s.root.gameObject.AddComponent<Exterior>();
+            ex.Add(hold, when, chim);
+            if (walk.fader != null) walk.fader.Add(hold); // fades when it's between the camera and you
+        }
+        if (ex == null) return null;
+        ex.walk = walk;
+        var smoke = s.root.Find("smoke");
+        foreach (var r in s.root.GetComponentsInChildren<Renderer>(true))
+        {
+            if (Under(r.transform, "model ", s.root) || r.transform.IsChildOf(s.yard) || (smoke != null && r.transform.IsChildOf(smoke))) continue; // the yard stays
+            if (r.enabled) ex.blocks.Add(r);
+        }
+        if (hideToo != null)
+            foreach (var r in hideToo.GetComponentsInChildren<Renderer>(true))
+                if (r.enabled && !Under(r.transform, "cot", hideToo)) ex.blocks.Add(r);
+        ex.smoke = smoke;
+        return ex;
+    }
+
+    static bool Under(Transform t, string prefix, Transform stop)
+    {
+        for (; t != null && t != stop; t = t.parent) if (t.name.StartsWith(prefix)) return true;
+        return false;
+    }
+
     // bounds of some renderers in root's own space (so a turned or tilted root doesn't throw the sizes off)
     public static Bounds LocalBounds(Transform root, List<Renderer> rs)
     {
@@ -100,5 +175,48 @@ public static class NewArt
             }
         }
         return b;
+    }
+}
+
+// v0.26: a walk-in building seen from outside is its CellCog model. Step through the door and the model goes away,
+// the blocky room (walls, roof, furniture) comes back with its roof and upper walls faded like before.
+// Colliders are the room's own the whole time, so walking in and out doesn't change.
+public class Exterior : MonoBehaviour
+{
+    class Look { public Transform t; public Renderer[] rs; public System.Func<bool> when; public Vector3 smoke; }
+
+    public WalkIn walk;
+    public Transform smoke;
+    public readonly List<Renderer> blocks = new List<Renderer>();
+    readonly List<Look> looks = new List<Look>();
+    Look shown;
+    bool started, wasInside;
+    Vector3 smokeHome;
+
+    public void Add(Transform hold, System.Func<bool> when, Vector3 chimney)
+    {
+        looks.Add(new Look { t = hold, rs = hold.GetComponentsInChildren<Renderer>(true), when = when, smoke = chimney });
+    }
+
+    public bool ShowingModel => shown != null;
+
+    void LateUpdate()
+    {
+        bool inside = walk != null && walk.PlayerInside;
+        Look want = null;
+        if (!inside) foreach (var l in looks) if (l.when == null || l.when()) { want = l; break; }
+        if (started && want == shown && inside == wasInside) return;
+        if (!started && smoke != null) smokeHome = smoke.localPosition;
+        bool entered = started && inside && !wasInside;
+        started = true; wasInside = inside; shown = want;
+        foreach (var l in looks) foreach (var r in l.rs) if (r != null) r.enabled = l == want;
+        foreach (var r in blocks) if (r != null) r.enabled = want == null;
+        if (smoke != null)
+        {
+            if (want != null && want.smoke != Vector3.zero) smoke.position = want.smoke;
+            else smoke.localPosition = smokeHome;
+        }
+        // no pop of a solid blocky house on the way in: the roof starts see-through
+        if (entered && walk.fader != null) walk.fader.SnapInside();
     }
 }

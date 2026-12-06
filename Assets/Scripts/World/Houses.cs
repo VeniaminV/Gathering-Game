@@ -27,6 +27,7 @@ public class Shell
         room = Art.Node("room", root, Vector3.zero);
         yard = Art.Node("yard", root, Vector3.zero);
         walk = root.gameObject.AddComponent<WalkIn>();
+        walk.shell = this;
         walk.halfX = IX;
         walk.halfZ = IZ;
     }

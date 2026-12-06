@@ -54,6 +54,15 @@ public class Fader : MonoBehaviour
 
     public void Occlude() { occludedUntil = Time.time + 0.25f; }
 
+    // jump straight to the see-through inside look (Exterior: the model just went away)
+    public void SnapInside()
+    {
+        inside = true;
+        alpha = insideAlpha;
+        if (!faded) Begin();
+        foreach (var m in fades.Values) Art.SetAlpha(m, alpha);
+    }
+
     void LateUpdate()
     {
         float want = inside ? insideAlpha : Time.time < occludedUntil ? occludeAlpha : 1f;
@@ -130,6 +139,7 @@ public class WalkIn : MonoBehaviour
     public static WalkIn Current;
 
     public string id, title;
+    public Shell shell; // the blocky building it belongs to (v0.26: the model swap needs its size)
     public float halfX, halfZ; // inner floor area (local)
     public Fader fader;
     public Light lamp;

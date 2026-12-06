@@ -1,6 +1,6 @@
 # 3D models
 
-All 218 CellCog models are in `Assets/Resources/Models/<Name>.fbx` (image-to-3D from the Gemini reference sheets, trimmed in Blender, one mesh each, texture embedded). `World/NewArt.cs` swaps a model in wherever the code asks for its name; anything not asked for yet keeps its blocks. 1 m = 1 unit, base at the origin.
+All 218 CellCog models are in `Assets/Resources/Models/<Name>.fbx` (image-to-3D from the Gemini reference sheets, trimmed in Blender, one mesh each, texture embedded; front facing +Z in Unity, the same way the blocky versions face). `World/NewArt.cs` swaps a model in wherever the code asks for its name; anything not asked for yet keeps its blocks. 1 m = 1 unit, base at the origin.
 
 - Characters and creatures: 18k triangles, 1K texture (Player, PlayerGirl and bosses: 2K).
 - World objects: 3k-15k triangles depending on size, 1K texture (hand-held items and furniture: 512).
@@ -19,3 +19,4 @@ Every model the game needs now has a CellCog version. The scripted models stay a
 - The Crystal Heart stays the scripted crystal core (`Scripted/CrystalHeart.fbx`).
 - TwinDaggers is one model of both daggers crossed; split it into two for the hands when hooking up.
 - Models are not rigged yet: characters need a skeleton before they can walk/attack (or keep the current code animation by splitting limbs).
+- Walk-in buildings (v0.26): the model is only the outside; inside you see the blocky room. For this to line up, each walk-in model needs its wall box measured (width, depth, middle, wall height, chimney) in the `Shapes` table in `World/NewArt.cs`. Done: HouseRuined, HouseRebuilt, HouseUpgraded. A new walk-in model (CornerStore, Pharmacy, RangerCabin, ResearchHut...) needs measuring and a line in `World.cs`/`Houses.cs`, not just the FBX drop; the door also has to be where the room's door is (Maple Street doors are off-center).

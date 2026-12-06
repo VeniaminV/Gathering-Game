@@ -526,6 +526,15 @@ public partial class World : MonoBehaviour
         if (walk != null && walk.fader != null)
             foreach (var lv in new[] { l2, l3 })
                 if (lv != null && lv.Find("porchRoof") != null) walk.fader.Add(lv.Find("porchRoof"));
+        // v0.26 camp houses: CellCog model outside (ruined / rebuilt / upgraded with its porch), the room inside
+        if (id == "house1" || id == "house2")
+        {
+            if (NewArt.Footprint(ruinT, "HouseRuined", 5.4f, 4.4f, 2.5f, 0f, out _) != null)
+                foreach (var r in ruinT.GetComponentsInChildren<Renderer>(true))
+                    if (!r.transform.IsChildOf(ruinT.Find("model HouseRuined"))) r.enabled = false;
+            if (walk != null)
+                NewArt.Outside(walk, walk.shell, l2, ("HouseUpgraded", () => G.BLevel(id) >= 2), ("HouseRebuilt", null));
+        }
     }
 
     // shows the extra bits a building gets as it levels up

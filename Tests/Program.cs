@@ -2433,6 +2433,61 @@ public static partial class Program
             Frames(2);
         }
 
+        // v0.26: walk-in houses: the CellCog model is the outside, walking in through the door shows the room
+        {
+            var fakes = new List<GameObject>();
+            void Fake(string key, Vector3 size)
+            {
+                var root = new GameObject("fake " + key);
+                var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                part.transform.SetParent(root.transform, false);
+                part.transform.localPosition = new Vector3(0, size.y / 2, 0); part.transform.localScale = size;
+                root.SetActive(false);
+                Resources.Fake["Models/" + key] = root; fakes.Add(root);
+            }
+            Fake("HouseRebuilt", new Vector3(4.08f, 4.0f, 3.58f)); Fake("HouseUpgraded", new Vector3(5.28f, 4.5f, 4.74f));
+            var cache = typeof(NewArt).GetField("cache", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+            cache.GetType().GetMethod("Clear").Invoke(cache, null);
+            Settings.NewModels = true;
+            var hsp = Art.Node("test camp house", G.world.Root, World.BaseCenter + new Vector3(-40, 0, 40));
+            hsp.localEulerAngles = new Vector3(0, -90, 0);
+            Houses.CampHouse(hsp, Art.Hex("#C0504D"), "test_house");
+            var walk = hsp.GetComponentInChildren<WalkIn>(true);
+            var s = walk.shell;
+            bool upgraded = false;
+            var ex = NewArt.Outside(walk, s, null, ("HouseUpgraded", () => upgraded), ("HouseRebuilt", null));
+            Frames(2);
+            var holds = s.root.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("model House")).ToList();
+            var reb = holds.FirstOrDefault(t => t.name == "model HouseRebuilt");
+            bool ModelOn(Transform h) => h != null && h.GetComponentsInChildren<Renderer>(true).All(r => r.enabled);
+            Check(ex != null && holds.Count == 2 && ModelOn(reb) && ex.blocks.Count > 20 && ex.blocks.All(r => !r.enabled),
+                $"a camp house shows its CellCog model from outside, the blocky one is hidden ({ex?.blocks.Count} blocks)");
+            if (reb != null)
+            {
+                // the model's wall box (measured on the model) lands on the room's walls, door side to the door
+                var m = reb.GetChild(0);
+                Vector3 Wall(float fx, float fz) => s.root.InverseTransformPoint(reb.TransformPoint(m.localPosition + new Vector3(fx * 3.7f / 2, 0, -0.15f + fz * 2.7f / 2)));
+                var fr = Wall(0, 1); var bk = Wall(0, -1); var lf = Wall(-1, 0); var rt = Wall(1, 0);
+                Check(Mathf.Abs(fr.z + s.D / 2) < 0.03f && Mathf.Abs(bk.z - s.D / 2) < 0.03f && Mathf.Abs(Mathf.Abs(lf.x) - s.W / 2) < 0.03f && Mathf.Abs(Mathf.Abs(rt.x) - s.W / 2) < 0.03f && Mathf.Abs(fr.x) < 0.03f && Mathf.Abs(fr.y) < 0.03f,
+                    $"its walls sit on the room's walls with the door at the doorway (front {fr}, back {bk}, sides {lf.x:0.00}/{rt.x:0.00}; room {s.W}x{s.D})");
+                var smoke = s.root.Find("smoke");
+                Check(smoke != null && smoke.position.y > 4.5f && Vector3.Distance(s.root.InverseTransformPoint(smoke.position), s.chimneyTop) > 0.3f, "chimney smoke moved onto the model's chimney");
+            }
+            var pp = G.player.transform.position;
+            G.player.Teleport(s.root.TransformPoint(new Vector3(0, 0, 0.3f))); Frames(3);
+            Check(walk.PlayerInside && holds.All(h => h.GetComponentsInChildren<Renderer>(true).All(r => !r.enabled)) && ex.blocks.All(r => r.enabled) && walk.fader.Alpha < 0.5f,
+                $"step inside: the model goes away, the room and its furniture show, roof already see-through (alpha {walk.fader.Alpha:0.00})");
+            G.player.Teleport(s.root.TransformPoint(new Vector3(0, 0, -s.D / 2 - 2.5f))); Frames(3);
+            Check(!walk.PlayerInside && ModelOn(reb) && ex.blocks.All(r => !r.enabled), "step back out: the model again");
+            upgraded = true; Frames(2);
+            Check(ModelOn(holds.FirstOrDefault(t => t.name == "model HouseUpgraded")) && reb.GetComponentsInChildren<Renderer>(true).All(r => !r.enabled), "after the upgrade it switches to the upgraded house");
+            G.player.Teleport(pp); Frames(2);
+            UnityEngine.Object.Destroy(hsp.gameObject);
+            Resources.Fake.Clear(); foreach (var f in fakes) UnityEngine.Object.Destroy(f);
+            cache.GetType().GetMethod("Clear").Invoke(cache, null);
+            Frames(2);
+        }
+
         // v0.24: a brand-new save loads back exactly as it was (it used to get "upgraded" like an ancient save)
         {
             var fresh = SaveData.Fresh();
