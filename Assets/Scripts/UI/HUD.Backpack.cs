@@ -380,7 +380,8 @@ public partial class HUD
         int keep = gridPage; gridPage = 0;
         Grid(new Rect(right.x + 10, right.y + 34, half - 20, right.height - 44), mine, null, i => { Chests.Parse(mine[i].Item1, out var r, out _); Chests.PutBack(c, r); }, null);
         gridPage = keep;
-        if (Button(new Rect(area.x, area.yMax - 42, half, 40), "Take all", GoldBtn, c.items.Count > 0))
+        bool full = carried >= cap && c.items.Exists(kv => kv.k.StartsWith("r:"));
+        if (Button(new Rect(area.x, area.yMax - 42, half, 40), full ? "Backpack full" : "Take all", full ? Bad : GoldBtn, c.items.Count > 0))
         {
             int before = c.items.Count;
             Chests.TakeAll(c);

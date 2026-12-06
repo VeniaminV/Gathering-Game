@@ -26,6 +26,34 @@ public static partial class Program
         G.hud.win = HUD.Win.None;
         return n;
     }
+    static void GuiEvent(object owner, EventType t, Vector2 m)
+    {
+        Event.current = new Event { type = t, mousePosition = m };
+        GUILayout.Reset(); GUILayout.BeginPass(owner);
+        try { owner.GetType().GetMethod("OnGUI", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).Invoke(owner, null); }
+        catch (TargetInvocationException e) when (e.InnerException is ExitGUIException) { }
+        Event.current = null;
+    }
+    // a whole tap the way Unity sends it: layout, press, layout, release, layout, repaint
+    static void GuiClick(object owner, Vector2 m)
+    {
+        foreach (var t in new[] { EventType.Layout, EventType.MouseDown, EventType.Layout, EventType.MouseUp, EventType.Layout, EventType.Repaint }) GuiEvent(owner, t, m);
+    }
+    // where a label was drawn (needs a repaint)
+    static Rect? GuiFind(object owner, string text)
+    {
+        GUI.Rec = new List<string>();
+        GuiEvent(owner, EventType.Layout, new Vector2(-9, -9)); GuiEvent(owner, EventType.Repaint, new Vector2(-9, -9));
+        var rec = GUI.Rec; GUI.Rec = null;
+        foreach (var e in rec)
+        {
+            if (!e.Contains("\"s\":\"" + text + "\"")) continue;
+            var m = System.Text.RegularExpressions.Regex.Match(e, @"""r"":\[([^\]]+)\]");
+            var v = m.Groups[1].Value.Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            return new Rect(v[0], v[1], v[2], v[3]);
+        }
+        return null;
+    }
     static string[] args0 = new string[0];
     static string dumpDir; // optional: write scene snapshots (JSON) for a 3D preview
     static bool verbose = Environment.GetEnvironmentVariable("VERBOSE") == "1";
@@ -1261,6 +1289,7 @@ public static partial class Program
                 Check(closed == 24, $"the ring is closed all the way round ({closed}/24)");
                 Check(!Debris.RingOpen("site_gas") && G.quests.SitesCleared() < World.SiteIds.Length, "not open yet");
                 var sidePile = piles.First(d => d.id != "site_gas" && d.kind == Debris.Kind.Junk);
+                G.DepositAll(); // room in the backpack for what the pile gives
                 int cl0 = G.S.Stat("cleared"), scrap0 = G.S.carried[(int)Res.Scrap] + G.S.stored[(int)Res.Scrap];
                 var spOut = sidePile.transform.position + (sidePile.transform.position - gc).normalized * 1.4f;
                 G.player.Teleport(spOut); Frames(3);
@@ -2416,6 +2445,19 @@ public static partial class Program
             G.hud.win = HUD.Win.None; G.DepositAll();
             box.Interact(G.player);
             Check(G.hud.win == HUD.Win.Chest && Chests.Find(cid).items[0].v == 15, "opening it again shows the leftovers (no refill yet)");
+            {   // v0.29: tap the real "Take all" button (the quick bar under the window used to grab the click)
+                G.DepositAll(); int stone0 = G.S.carried[(int)Res.Stone];
+                var take = GuiFind(G.hud, "Take all");
+                Check(take.HasValue, "the chest window has a Take all button");
+                if (take.HasValue) GuiClick(G.hud, take.Value.center);
+                Check(G.S.carried[(int)Res.Stone] == stone0 + 15 && !Chests.HasLoot(cid), $"tapping Take all takes everything ({G.S.carried[(int)Res.Stone] - stone0} stone)");
+                G.S.carried[(int)Res.Stone] -= 15; Chests.Put(Chests.Find(cid) ?? Chests.Fresh(cid), Chests.K(Res.Stone), 15);
+                box.Interact(G.player);
+                // a full backpack: the button says so (the "backpack full" message used to hide behind the window)
+                G.S.carried[(int)Res.Wood] = G.S.backpackCap;
+                Check(GuiFind(G.hud, "Take all") == null && GuiFind(G.hud, "Backpack full") != null, "with a full backpack the button says Backpack full");
+                G.S.carried[(int)Res.Wood] = 0;
+            }
             G.S.carried[(int)Res.Scrap] = 4;
             Chests.PutBack(Chests.Find(cid), Res.Scrap);
             Check(G.S.carried[(int)Res.Scrap] == 0 && Chests.Find(cid).items.Exists(k => k.k == "r:Scrap" && k.v == 4), "you can leave something of yours in it to make room");

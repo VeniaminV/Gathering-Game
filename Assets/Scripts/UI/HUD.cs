@@ -230,22 +230,25 @@ public partial class HUD : MonoBehaviour
         RR(new Rect(fr.x + 3, fr.y + 2, fr.width - 6, r.height * 0.3f), new Color(1, 1, 1, 0.22f), r.height * 0.15f);
     }
 
+    bool under; // drawing the play screen beneath an open window: show it, but its buttons mustn't take the window's clicks
     bool Button(Rect r, string label, Color c, bool enabled = true, GUIStyle st = null)
     {
         Reg(r);
-        bool pad = PadButton(r);
+        bool pad = !under && PadButton(r);
         bool hover = enabled && r.Contains(Event.current.mousePosition);
         Color fill = !enabled ? new Color(0.35f, 0.32f, 0.3f, 0.9f) : hover ? Color.Lerp(c, Color.white, 0.15f) : c;
         RR(new Rect(r.x, r.y + 3, r.width, r.height), new Color(c.r * 0.55f, c.g * 0.55f, c.b * 0.55f, (enabled ? 1f : 0.5f) * c.a), 10);
         RR(r, fill, 10);
         RR(new Rect(r.x + 4, r.y + 3, r.width - 8, r.height * 0.35f), new Color(1, 1, 1, enabled ? 0.15f : 0.05f), 8);
         Txt(r, label, st ?? centerS, enabled ? Color.white : new Color(1, 1, 1, 0.45f), enabled);
+        if (under) return false;
         if ((GUI.Button(r, GUIContent.none, GUIStyle.none) || pad) && enabled) { Sfx.Play(Sfx.Click); clickedNow = true; return true; }
         return false;
     }
 
     bool Hit(Rect r)
     {
+        if (under) return false;
         Reg(r);
         if (PadButton(r)) { Sfx.Play(Sfx.Click); return true; }
         if (r.Contains(Event.current.mousePosition)) RR(r, new Color(1, 1, 1, 0.06f), 12);
@@ -340,6 +343,7 @@ public partial class HUD : MonoBehaviour
 
         if (G.cutscene.Playing) { DrawCutscene(); return; }
 
+        under = win != Win.None || G.ads.Showing;
         DrawVignette();
         DrawWorldMarkers();
         DrawHUD();
@@ -347,7 +351,6 @@ public partial class HUD : MonoBehaviour
         if (Settings.ShowFps) Txt(new Rect(VW - 96, VH - 22, 90, 18), $"{Diagnostics.Fps:0} fps", new GUIStyle(tiny) { alignment = TextAnchor.UpperRight }, Diagnostics.Fps < 25 ? Bad : Muted, true);
         DrawTip();
         DrawBossBar();
-        DrawToasts();
         DrawAchievement();
         if (G.player.dead)
         {
@@ -356,7 +359,9 @@ public partial class HUD : MonoBehaviour
             Txt(new Rect(0, VH / 2, VW, 30), G.InArena ? "the storm passes over you" : "waking up at camp", centerS, Muted, true);
         }
         if (BuildMode) DrawBuildBar();
+        under = false;
         if (win != Win.None) DrawWindow();
+        DrawToasts(); // on top, so messages like "Backpack full" show over an open window
         if (G.ads.Showing) DrawAd();
         DrawCrosshair();
         if (fadeA > 0) RR(new Rect(0, 0, VW, VH), new Color(0, 0, 0, fadeA), 0);

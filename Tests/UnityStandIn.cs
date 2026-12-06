@@ -672,8 +672,13 @@ namespace UnityEngine
     public class ExitGUIException : Exception { }
 
     // IMGUI
-    public enum EventType { Repaint, Layout, MouseDown, MouseDrag, MouseUp, ScrollWheel }
-    public class Event { public static Event current; public EventType type; public Vector2 mousePosition, delta; public void Use() { } }
+    public enum EventType { Repaint, Layout, MouseDown, MouseDrag, MouseUp, ScrollWheel, Used }
+    public class Event
+    {
+        // like Unity: the first button under the mouse claims the press (its control id), and only that button fires on release
+        static Event cur; public static Event current { get => cur; set { cur = value; GUI.ids = 0; if (value != null && value.type == EventType.MouseDown) GUI.hot = (null, -1); } }
+        public EventType type; public Vector2 mousePosition, delta; public void Use() { type = EventType.Used; }
+    }
     public enum TextAnchor { MiddleCenter, UpperLeft, UpperRight, UpperCenter, MiddleLeft, MiddleRight, LowerLeft, LowerCenter, LowerRight }
     public enum FontStyle { Normal, Bold, Italic, BoldAndItalic }
     public enum ScaleMode { StretchToFill }
@@ -695,7 +700,16 @@ namespace UnityEngine
         public static GUISkin skin; public static Color color; public static int depth; public static bool enabled; public static Matrix4x4 matrix;
         public static void Box(Rect r, GUIContent c, GUIStyle s) { }
         // like Unity: a button "fires" on the mouse-up inside it (the tests send clicks this way)
-        public static bool Clicked(Rect r) => Event.current != null && Event.current.type == EventType.MouseUp && r.Contains(Event.current.mousePosition);
+        public static int ids; public static (object, int) hot = (null, -1); public static object owner;
+        public static bool Clicked(Rect r)
+        {
+            var e = Event.current; if (e == null) return false;
+            int id = ids++;
+            if (e.type == EventType.MouseDown && r.Contains(e.mousePosition)) { hot = (owner, id); e.Use(); return false; }
+            if (e.type == EventType.MouseUp && hot.Item2 >= 0) { bool mine = Equals(hot, (owner, id)); if (mine) { hot = (null, -1); e.Use(); } return mine && r.Contains(e.mousePosition); }
+            if (e.type == EventType.MouseUp && r.Contains(e.mousePosition)) { e.Use(); return true; } // a release with no press seen (old tests)
+            return false;
+        }
         public static bool Button(Rect r, string t, GUIStyle s) => Clicked(r); public static bool Button(Rect r, GUIContent c, GUIStyle s) => Clicked(r);
         public static void Label(Rect r, string t) { }
         public static void Label(Rect r, string t, GUIStyle s)
@@ -740,7 +754,7 @@ namespace UnityEngine
         static readonly System.Collections.Generic.Dictionary<object, LGroup> roots = new System.Collections.Generic.Dictionary<object, LGroup>();
         public static void BeginPass(object owner = null)
         {
-            recStack.Clear(); cur.Clear(); owner = owner ?? "";
+            recStack.Clear(); cur.Clear(); owner = owner ?? ""; GUI.owner = owner; GUI.ids = 0;
             if (Event.current != null && Event.current.type == EventType.Layout) { recRoot = new LGroup(); roots[owner] = recRoot; recStack.Add(recRoot); }
             else if (roots.TryGetValue(owner, out var r)) cur.Add((r, 0));
         }
