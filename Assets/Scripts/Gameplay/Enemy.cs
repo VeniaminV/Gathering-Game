@@ -27,12 +27,31 @@ public class Enemy : MonoBehaviour
     bool angry, dying;
     public bool Hostile => angry || raid || hunt || boss; // already coming for you (Scout only joins fights, he doesn't start them)
     Telegraph tele;
+    Puppet pup; // v0.31: the model acts out wind-ups, hits and flinches
+    float drawT, volleyT; Vector3 moveVel, volleyTo; int volleyN; float volleySpread, volleySpd, volleyD; bool roared;
     Raids.Target raidTarget;
     float retargetT, fuse, rageT;
 
     GameManager G => GameManager.I;
     public bool IsMutant => kind == EnemyKind.Mutant || kind == EnemyKind.SeaMutant || kind == EnemyKind.MutantBoar || kind == EnemyKind.Crawler || kind == EnemyKind.CrystalBrute || kind == EnemyKind.Heart;
     float Reach => 1.3f + radius;
+    bool FourLegs => kind == EnemyKind.Wolf || kind == EnemyKind.FrostWolf || kind == EnemyKind.AlphaWolf || kind == EnemyKind.Boar || kind == EnemyKind.MutantBoar
+        || kind == EnemyKind.FrostStalker || kind == EnemyKind.Crawler || kind == EnemyKind.Bomber || kind == EnemyKind.Crab || kind == EnemyKind.TideWarden;
+    Puppet.Move MeleeMove => FourLegs || kind == EnemyKind.CaveBat ? Puppet.Move.Bite : kind == EnemyKind.RaiderBrute || kind == EnemyKind.CrystalBrute ? Puppet.Move.Slam : Puppet.Move.Swing;
+    float MovePower => boss ? 1.3f : kind == EnemyKind.RaiderBrute ? 1.15f : kind == EnemyKind.Crawler || kind == EnemyKind.CaveBat ? 0.8f : 1f;
+    Color HitColor => IsMutant ? Models.Crystal : kind == EnemyKind.FrostWolf || kind == EnemyKind.FrostStalker ? Models.Ice : new Color(1f, 0.85f, 0.7f);
+
+    // the blow lands: a slash where it swings, and the player knows where it came from
+    void ShowBlow(Vector3 dir)
+    {
+        float h = pup != null ? pup.WorldSize : 1.2f * scale;
+        dir.y = 0;
+        if (dir.sqrMagnitude < 1e-4f) dir = rig.root.forward;
+        dir = dir.normalized;
+        var m = MeleeMove;
+        Slash.Spawn(transform.position + Vector3.up * h * (m == Puppet.Move.Bite ? 0.45f : 0.6f) + dir * (radius + 0.35f), dir, 0.55f + radius * 0.5f, HitColor, m != Puppet.Move.Bite);
+        if (m == Puppet.Move.Slam) Shockwave.Spawn(transform.position + dir * (radius + 0.3f), 1.6f + radius, new Color(0.62f, 0.55f, 0.45f));
+    }
 
     public static Enemy NearestTo(Vector3 p, float maxDist)
     {
@@ -145,6 +164,8 @@ public class Enemy : MonoBehaviour
         }
         e.rig.root.localScale = Vector3.one * e.scale;
         NewArt.Apply(e.rig.root, ModelKey(k), follow: e.rig.body);
+        e.pup = Puppet.Of(e.rig);
+        if (e.pup != null) { e.pup.quad = e.FourLegs; e.pup.fly = k == EnemyKind.CaveBat; }
         if (!NoScale)
         {
             // New Game+ loops and the difficulty setting
@@ -317,7 +338,7 @@ public class Enemy : MonoBehaviour
         {
             dashT -= dt;
             vel = dashDir * spd * 3.4f;
-            if (dist < Reach + 0.4f && attackCd <= 0 && !Obstacles.Blocked(transform.position, p.transform.position)) { p.Damage(dmg * 1.4f); attackCd = 1f; G.cam.Shake(0.3f); }
+            if (dist < Reach + 0.4f && attackCd <= 0 && !Obstacles.Blocked(transform.position, p.transform.position)) { p.Damage(dmg * 1.4f, transform.position); attackCd = 1f; G.cam.Shake(0.3f); ShowBlow(dashDir); }
         }
         else if (windup > 0)
         {
@@ -326,7 +347,8 @@ public class Enemy : MonoBehaviour
             {
                 punch = 1f;
                 attackCd = boss ? 0.9f : 1.15f;
-                if (dist <= Reach + 0.6f && !Obstacles.Blocked(transform.position, p.transform.position)) p.Damage(dmg);
+                ShowBlow(to);
+                if (dist <= Reach + 0.6f && !Obstacles.Blocked(transform.position, p.transform.position)) p.Damage(dmg, transform.position);
                 else Sfx.Play(Sfx.Swing, 0.3f);
             }
         }
@@ -345,11 +367,22 @@ public class Enemy : MonoBehaviour
             bool clear = !Obstacles.Blocked(transform.position, p.transform.position);
             if (dist < 6f) vel = -to.normalized * spd * 0.8f;
             else if (dist > 12f || !clear) vel = to.normalized * spd;
-            if (clear && dist < 15f && attackCd <= 0)
+            if (drawT > 0)
             {
-                attackCd = 1.7f; punch = 1f;
-                EnemyProjectile.Spawn(transform.position + Vector3.up * 1.1f + to.normalized * 0.6f, to, 17f, dmg, Art.Hex("#E8D8B0"));
-                Sfx.Play(Sfx.Shoot, 0.3f);
+                // drawing the bow: stands still, so you can see the shot coming and step aside
+                drawT -= dt;
+                vel = Vector3.zero;
+                if (drawT <= 0)
+                {
+                    punch = 1f;
+                    EnemyProjectile.Spawn(transform.position + Vector3.up * 1.1f + to.normalized * 0.6f, to, 17f, dmg, Art.Hex("#E8D8B0"));
+                    Sfx.Play(Sfx.Shoot, 0.3f);
+                }
+            }
+            else if (clear && dist < 15f && attackCd <= 0)
+            {
+                drawT = 0.4f; attackCd = 2.1f;
+                pup?.Attack(Puppet.Move.Shoot, drawT);
             }
         }
         else if (chase && kind == EnemyKind.Bomber)
@@ -362,7 +395,11 @@ public class Enemy : MonoBehaviour
             if (rageT > 0) spd *= 1.6f; // bosses charge you when you plink them from far away
             if (boss && specialCd <= 0) StartSpecial(to, dist);
             else if (dist > Reach || Obstacles.Blocked(transform.position, p.transform.position)) vel = to.normalized * spd; // a wall in the way: go around
-            else if (attackCd <= 0) windup = boss ? 0.45f : 0.38f;
+            else if (attackCd <= 0)
+            {
+                windup = boss ? 0.45f : kind == EnemyKind.RaiderBrute ? 0.5f : 0.38f;
+                pup?.Attack(MeleeMove, windup, MovePower);
+            }
         }
         else if (raid)
         {
@@ -387,6 +424,7 @@ public class Enemy : MonoBehaviour
                 {
                     attackCd = kind == EnemyKind.RaiderArcher ? 1.8f : 1.2f;
                     punch = 1f;
+                    pup?.Attack(kind == EnemyKind.RaiderArcher ? Puppet.Move.Shoot : MeleeMove, 0.08f, MovePower, false);
                     float mult = kind == EnemyKind.RaiderBrute ? 1.8f : kind == EnemyKind.RaiderArcher ? 0.6f : 1f;
                     Raids.Hit(raidTarget, Mathf.Max(6f, dmg) * mult);
                     Fx.Burst(raidTarget.pos + Vector3.up * 1.2f + (transform.position - raidTarget.pos).normalized * raidTarget.radius, new Color(0.7f, 0.6f, 0.45f), 5, 2.5f);
@@ -407,7 +445,9 @@ public class Enemy : MonoBehaviour
             else vel = w.normalized * spd * 0.35f;
         }
 
-        Vector3 np = transform.position + (vel + knock) * dt;
+        // speed up and slow down over a moment instead of jumping straight to full speed (v0.31)
+        moveVel = Vector3.MoveTowards(moveVel, vel, Mathf.Max(spd, vel.magnitude) * 9f * dt);
+        Vector3 np = transform.position + (moveVel + knock) * dt;
         knock = Vector3.Lerp(knock, Vector3.zero, 8f * dt);
 
         // walls block us; chew through them
@@ -415,7 +455,7 @@ public class Enemy : MonoBehaviour
         {
             if (b.Distance(np) > radius + 0.4f) continue;
             np = transform.position;
-            if (attackCd <= 0 && windup <= 0) { attackCd = 1.1f; punch = 1f; b.Damage(dmg); }
+            if (attackCd <= 0 && windup <= 0) { attackCd = 1.1f; punch = 1f; b.Damage(dmg); pup?.Attack(MeleeMove, 0.08f, MovePower, false); }
             Face(b.transform.position - transform.position, dt);
             break;
         }
@@ -445,9 +485,10 @@ public class Enemy : MonoBehaviour
         np.y = 0;
         transform.position = np;
 
-        Vector3 face = chase && pending == 0 && dashT <= 0 ? to : dashT > 0 ? dashDir : vel;
+        if (drawT > 0 && !(chase && kind == EnemyKind.RaiderArcher)) { drawT = 0; pup?.Cancel(); } // lost you mid-draw: lower the bow
+        Vector3 face = chase && pending == 0 && dashT <= 0 ? to : dashT > 0 ? dashDir : moveVel;
         Face(face, dt);
-        Animate(vel.sqrMagnitude > 0.1f || dashT > 0, dt);
+        Animate(moveVel.sqrMagnitude > 0.1f || dashT > 0, dt);
 
         if (nightOnly && !raid && !G.dayNight.IsNight && dist > 14f) Destroy(gameObject);
     }
@@ -455,11 +496,21 @@ public class Enemy : MonoBehaviour
     void Face(Vector3 dir, float dt)
     {
         dir.y = 0;
-        if (dir.sqrMagnitude > 0.001f) rig.root.rotation = Quaternion.Slerp(rig.root.rotation, Quaternion.LookRotation(dir), 10f * dt);
+        // turns ease in; mid-swing they commit to where they aimed
+        float rate = windup > 0 || drawT > 0 ? 4f : pending != 0 ? 3f : 10f;
+        if (dir.sqrMagnitude > 0.001f) rig.root.rotation = Quaternion.Slerp(rig.root.rotation, Quaternion.LookRotation(dir), 1f - Mathf.Exp(-rate * dt));
     }
 
     void Animate(bool moving, float dt)
     {
+        if (pup != null)
+        {
+            // the model does its own walking and moves; the root just stays put (a bat still hovers)
+            punch = Mathf.Max(0, punch - dt * 3f);
+            if (fuse <= 0) rig.root.localScale = Vector3.one * scale;
+            rig.root.localPosition = kind == EnemyKind.CaveBat ? new Vector3(0, Mathf.Sin(animT * 3f) * 0.15f, 0) : Vector3.zero;
+            return;
+        }
         if (kind == EnemyKind.CaveBat)
         {
             float flap = Mathf.Sin(animT * 22f) * 45f;
@@ -501,6 +552,7 @@ public class Enemy : MonoBehaviour
                 if (specialCount % 2 == 1 && CountAdds() < 3)
                 {
                     Sfx.Play(Sfx.Howl, 0.7f);
+                    pup?.Attack(Puppet.Move.Roar, 0.25f, 1.4f, false);
                     G.Toast("The Alpha howls for its pack!");
                     for (int i = 0; i < 2; i++)
                     {
@@ -546,6 +598,7 @@ public class Enemy : MonoBehaviour
     {
         pending = 1; pendingT = delay; specialCd = cd * Phase2;
         tele = Telegraph.Circle(transform.position, r, delay);
+        pup?.Attack(FourLegs ? Puppet.Move.Roar : Puppet.Move.Slam, delay, 1.4f);
         slamR = r;
     }
     float slamR;
@@ -555,6 +608,7 @@ public class Enemy : MonoBehaviour
         pending = 2; pendingT = delay; specialCd = cd * Phase2;
         dashDir = to.sqrMagnitude > 0.01f ? to.normalized : rig.root.forward;
         tele = Telegraph.Line(transform.position, dashDir, len, radius * 2f, delay);
+        pup?.Attack(Puppet.Move.Charge, delay, 1.3f);
     }
 
     void Resolve(float dist)
@@ -564,18 +618,34 @@ public class Enemy : MonoBehaviour
             G.cam.Shake(0.5f);
             Sfx.Play(Sfx.Build, 0.8f);
             Fx.Burst(transform.position + Vector3.up * 0.2f, kind == EnemyKind.CrystalBrute ? Models.Crystal : new Color(0.6f, 0.5f, 0.4f), 26, 6f);
-            if (dist < slamR + 0.35f && !Obstacles.Blocked(transform.position, G.player.transform.position)) G.player.Damage(dmg * 1.4f);
+            Shockwave.Spawn(transform.position, slamR, kind == EnemyKind.CrystalBrute ? Models.Crystal : new Color(0.62f, 0.55f, 0.45f));
+            if (dist < slamR + 0.35f && !Obstacles.Blocked(transform.position, G.player.transform.position)) G.player.Damage(dmg * 1.4f, transform.position);
             punch = 1f;
         }
         else if (pending == 2)
         {
             dashT = kind == EnemyKind.FrostStalker ? 0.75f : 0.5f;
             attackCd = 0;
+            pup?.Hold(dashT);
+        }
+        else if (pending == 3)
+        {
+            Vector3 to = G.player.transform.position - transform.position; to.y = 0;
+            Fire(to.sqrMagnitude > 0.01f ? to : volleyTo, volleyN, volleySpread, volleySpd, volleyD);
         }
         pending = 0;
     }
 
+    // v0.31: a volley winds up first (rears back, glows) so you see it coming, then fires where you are by then
     void Volley(Vector3 to, int n, float spread, float spd, float d)
+    {
+        if (pup == null) { Fire(to, n, spread, spd, d); return; }
+        pending = 3; pendingT = 0.5f;
+        volleyTo = to; volleyN = n; volleySpread = spread; volleySpd = spd; volleyD = d;
+        pup.Attack(FourLegs ? Puppet.Move.Roar : Puppet.Move.Shoot, pendingT, 1.3f, true, kind == EnemyKind.FrostStalker ? Models.Ice : Models.Crystal);
+    }
+
+    void Fire(Vector3 to, int n, float spread, float spd, float d)
     {
         Vector3 dir = to.sqrMagnitude > 0.01f ? to.normalized : Vector3.forward;
         for (int i = 0; i < n; i++)
@@ -630,6 +700,7 @@ public class Enemy : MonoBehaviour
         if (fuse > 0) return;
         fuse = 0.8f;
         tele = Telegraph.Circle(transform.position, 3.2f, 0.8f);
+        pup?.Attack(Puppet.Move.Slam, fuse, 1.2f, true, new Color(1f, 0.55f, 0.2f));
         Sfx.Play(Sfx.Hurt, 0.4f);
     }
 
@@ -642,7 +713,7 @@ public class Enemy : MonoBehaviour
         G.cam.Shake(0.5f);
         Sfx.Play(Sfx.Build, 1f);
         var p = G.player;
-        if (Vector3.Distance(p.transform.position, c) < R && !Obstacles.Blocked(c, p.transform.position)) p.Damage(24f);
+        if (Vector3.Distance(p.transform.position, c) < R && !Obstacles.Blocked(c, p.transform.position)) p.Damage(24f, c);
         foreach (var pl in Placed.All.ToArray())
             if (Vector3.Distance(pl.Pos, c) < R + pl.Radius) pl.Damage(80f);
         foreach (var id in GameManager.RaidableBuildings)
@@ -694,11 +765,20 @@ public class Enemy : MonoBehaviour
         hp -= d;
         punch = 0.6f;
         angry = true;
+        pup?.Hit(G.player.transform.position, boss ? 0.35f : melee ? 1f : 0.6f);
         if (!boss)
         {
             Vector3 away = transform.position - G.player.transform.position; away.y = 0;
             if (away.sqrMagnitude > 0.01f) knock = away.normalized * (melee ? 7f : 3f);
-            if (windup > 0 && melee) windup = 0.25f; // a hit interrupts a little
+            if (windup > 0 && melee) { windup = 0.25f; pup?.Retime(windup); } // a hit interrupts a little
+        }
+        else if (!roared && hp < maxHp * 0.5f && hp > 0)
+        {
+            // half health: the boss roars and gets faster (Phase2)
+            roared = true;
+            pup?.Attack(Puppet.Move.Roar, 0.3f, 1.3f, true);
+            Sfx.Play(kind == EnemyKind.AlphaWolf ? Sfx.Howl : Sfx.Hurt, 0.7f);
+            G.cam.Shake(0.25f);
         }
         Sfx.Play(Sfx.Hit, 0.55f);
         Fx.Burst(transform.position + Vector3.up * 0.8f * scale, IsMutant ? Models.Crystal : new Color(0.85f, 0.25f, 0.2f), boss ? 8 : 5, 3f);
@@ -714,6 +794,7 @@ public class Enemy : MonoBehaviour
         if (IsMutant) d *= 0.6f;
         hp -= d;
         punch = 0.5f;
+        pup?.Hit(transform.position + rig.root.forward, 0.5f);
         angry = true;
         Fx.Burst(transform.position + Vector3.up * 0.6f * scale, IsMutant ? Models.Crystal : new Color(0.85f, 0.25f, 0.2f), 3, 2f);
         if (Settings.DamageNumbers) G.hud.Popup(transform.position + Vector3.up * (scale - 1f), Mathf.RoundToInt(d).ToString(), new Color(1f, 0.85f, 0.55f));
@@ -813,16 +894,31 @@ public class Enemy : MonoBehaviour
         Fx.Burst(transform.position + Vector3.up * 0.6f, IsMutant ? Models.Crystal : new Color(0.75f, 0.72f, 0.68f), 16, 4.5f);
     }
 
+    // v0.31: knocked back, topple over with a bump, lie still a moment, then sink into the ground
     void DeathAnim(float dt)
     {
+        if (deathT == 0f)
+        {
+            pup?.Hit(G.player.transform.position, 1.4f);
+            Vector3 away = transform.position - G.player.transform.position; away.y = 0;
+            deathDir = away.sqrMagnitude > 0.01f ? away.normalized : -rig.root.forward;
+            deathYaw = rig.root.eulerAngles.y;
+        }
         deathT += dt;
-        float f = Mathf.Clamp01(deathT * 4f);
-        var e = rig.root.localEulerAngles;
-        rig.root.localEulerAngles = new Vector3(0, e.y, -85f * f);
-        rig.root.localPosition = new Vector3(0, 0.2f * f, 0);
-        if (deathT > 0.5f) rig.root.localScale = Vector3.one * scale * Mathf.Clamp01(1f - (deathT - 0.5f) * 3f);
-        if (deathT > 0.85f) Destroy(gameObject);
+        float len = boss ? 2.2f : 1.3f, fall = boss ? 0.6f : 0.38f;
+        transform.position += deathDir * Mathf.Max(0f, 2.2f - deathT * 6f) * dt; // slide a little with the blow
+        float k = Mathf.Clamp01(deathT / fall);
+        float tip = k < 1f ? k * k : 1f - Mathf.Sin(Mathf.Clamp01((deathT - fall) / 0.18f) * Mathf.PI) * 0.08f; // falls faster and faster, then a bump
+        // animals go over on their side, people fall over backwards (away from you, they were facing you)
+        Quaternion over = FourLegs ? Quaternion.Euler(0, 0, -88f * tip) : Quaternion.Euler(-84f * tip, 0, 0);
+        rig.root.rotation = Quaternion.Euler(0, deathYaw, 0) * over;
+        float h = pup != null ? pup.WorldSize : 1.2f * scale;
+        float sink = Mathf.Clamp01((deathT - len * 0.6f) / (len * 0.4f));
+        rig.root.localPosition = new Vector3(0, (FourLegs ? 0.15f : 0.1f) * h * tip - sink * sink * h * 0.6f, 0);
+        rig.root.localScale = Vector3.one * scale * (1f - sink * 0.35f);
+        if (deathT > len) Destroy(gameObject);
     }
+    Vector3 deathDir; float deathYaw;
 }
 
 // red warning shapes on the ground before a boss attack lands
@@ -950,7 +1046,7 @@ public class EnemyProjectile : MonoBehaviour
         Vector3 flat = pp - transform.position; flat.y = 0; // big bosses shoot from up high: only the ground distance counts
         if (!g.player.dead && flat.magnitude < 0.8f)
         {
-            g.player.Damage(dmg);
+            g.player.Damage(dmg, transform.position - dir);
             Destroy(gameObject);
             return;
         }

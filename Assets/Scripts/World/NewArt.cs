@@ -81,7 +81,17 @@ public static partial class NewArt
         if (ob.size.sqrMagnitude < 1e-6f) return null;
         foreach (var r in olds) r.enabled = false;
 
-        var m = Object.Instantiate(Get(key), follow != null ? follow : root, false).transform;
+        // characters hang off a "puppet" node at their feet (v0.31): it acts out walks, wind-ups, hits and flinches.
+        // It sits under the root, not under the old body cube, whose odd scale used to squash the model out of shape.
+        Puppet pup = null;
+        if (follow != null)
+        {
+            var pv = Art.Node("puppet", root, Vector3.zero);
+            pup = pv.gameObject.AddComponent<Puppet>();
+            pup.follow = follow;
+            pup.size = ob.size.y;
+        }
+        var m = Object.Instantiate(Get(key), pup != null ? pup.transform : root, false).transform;
         m.name = "model " + key;
         m.localPosition = Vector3.zero;
         m.localRotation = BaseTurn(key);
@@ -131,8 +141,6 @@ public static partial class NewArt
         }
         m.localScale = Vector3.one * s * scale;
         mb = LocalBounds(root, parts);
-        // characters and animals are one solid mesh (no limbs to swing): give them a waddle and a lean as they walk
-        if (follow != null) m.gameObject.AddComponent<Wiggle>();
         // stand it where the blocks stood: same middle, same bottom
         var shift = new Vector3(ob.center.x - mb.center.x, ob.min.y - mb.min.y, ob.center.z - mb.center.z);
         if (align) shift.y = ob.center.y - mb.center.y;
@@ -362,34 +370,5 @@ public class LevelSwap : MonoBehaviour
         foreach (var r in b1) if (r != null) r.enabled = want == 1;
         foreach (var r in b2) if (r != null) r.enabled = want == 2;
         foreach (var r in b3) if (r != null) r.enabled = want == 3;
-    }
-}
-
-// v0.27: life for the one-piece CellCog characters. Their legs can't swing, so the whole model rocks side to side
-// with each step, leans into the walk and sways a little when standing. Driven by how far it actually moved.
-public class Wiggle : MonoBehaviour
-{
-    Quaternion home;
-    Vector3 last;
-    float stride, blend, t, seed;
-    bool init;
-
-    void LateUpdate()
-    {
-        float dt = Time.deltaTime;
-        if (!init) { home = transform.localRotation; last = transform.position; seed = Mathf.Repeat(transform.position.x * 3.1f + transform.position.z * 1.7f, 6.28f); init = true; return; }
-        if (dt <= 0) return;
-        var p = transform.position;
-        var d = p - last; d.y = 0; last = p;
-        float dist = d.magnitude;
-        if (dist > 2f) dist = 0; // teleported
-        // size-aware: a 1.2 m survivor takes short quick steps, a boss long slow ones
-        float h = Mathf.Max(0.4f, transform.lossyScale.y);
-        blend = Mathf.MoveTowards(blend, Mathf.Clamp01(dist / dt / (2.2f * h)), dt * 5f);
-        stride += dist * 3.4f / h;
-        t += dt;
-        float roll = Mathf.Sin(stride) * 7f * blend + Mathf.Sin(t * 1.6f + seed) * 1.2f * (1f - blend);
-        float lean = 7f * blend;
-        transform.localRotation = Quaternion.Euler(lean, 0, roll) * home;
     }
 }

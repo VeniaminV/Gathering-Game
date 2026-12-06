@@ -1059,7 +1059,7 @@ public static partial class Program
             G.player.Teleport(World.ZoneEntry(1) + new Vector3(-10, 0, 30)); Frames(5);
             DevTools.God = true;
             var archer = Enemy.Spawn(EnemyKind.RaiderArcher, G.player.transform.position + new Vector3(0, 0, 11), 1, false);
-            archer.raid = true;
+            // (not a raider: a raid archer heads for camp, and gets pulled back into the suburb right away)
             int arrowsSeen = 0;
             for (int i = 0; i < 60 * 6; i++) { Frames(1); arrowsSeen = Math.Max(arrowsSeen, GameObject.Everything.Count(g => g.GetComponent<EnemyProjectile>() != null)); }
             Check(arrowsSeen > 0, "raider archers shoot at you");
@@ -1076,6 +1076,7 @@ public static partial class Program
             Console.WriteLine("\n-- hauler / deposits / sites / towers --");
             foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
             DevTools.God = true;
+            if (G.player.dead) { Console.WriteLine("  (the player was still knocked out from the boss fights - back up)"); G.player.Revive(G.player.maxHealth); }
             G.S.time = 0.3f;
 
             // spare parts at Ruvim's workshop
@@ -2530,11 +2531,44 @@ public static partial class Program
             Check(model != null && blocks.Count > 3 && blocks.All(r => !r.enabled), $"a wolf gets its 3D model and the blocks are hidden ({blocks.Count} blocks)");
             if (model != null)
             {
+                if (model.parent.GetComponent<Puppet>() != null) { model.parent.localPosition = Vector3.zero; model.parent.localRotation = Quaternion.identity; model.parent.localScale = Vector3.one; } // measure it standing still, not mid-breath
                 var ob = NewArt.LocalBounds(Priv<Models.Rig>(wolf, "rig").root, blocks);
                 var mb = NewArt.LocalBounds(Priv<Models.Rig>(wolf, "rig").root, model.GetComponentsInChildren<Renderer>().ToList());
                 Check(Mathf.Abs(mb.size.y - ob.size.y) < 0.02f && Mathf.Abs(mb.min.y - ob.min.y) < 0.02f && Mathf.Abs(mb.center.x - ob.center.x) < 0.02f && Mathf.Abs(mb.center.z - ob.center.z) < 0.02f,
                     $"same height and spot as the blocks (model {mb.size.y:0.00} tall at {mb.center}, blocks {ob.size.y:0.00} at {ob.center})");
-                Check(model.parent == Priv<Models.Rig>(wolf, "rig").body, "and it moves with the body");
+                var wrig = Priv<Models.Rig>(wolf, "rig");
+                var pup = model.parent.GetComponent<Puppet>();
+                Check(pup != null && pup.follow == wrig.body && model.parent.parent == wrig.root, "and it hangs off a puppet node that follows the body (v0.31)");
+                var ls = model.lossyScale;
+                Check(Mathf.Abs(ls.x - ls.y) < 0.01f * ls.y && Mathf.Abs(ls.z - ls.y) < 0.01f * ls.y, $"the model keeps its own shape, not squashed by the body cube's scale ({ls})");
+                if (pup != null)
+                {
+                    // v0.31: wind up (rear back, glow), then lunge into the bite, then settle
+                    pup.Attack(Puppet.Move.Bite, 0.4f); Frames(18);
+                    var wind = pup.transform.localRotation.eulerAngles.x; float windX = wind > 180 ? wind - 360 : wind;
+                    var rends = model.GetComponentsInChildren<Renderer>();
+                    Check(pup.Winding && windX < -4f && pup.transform.localPosition.z < 0f && rends.All(r => r.block != null), $"a wind-up rears back and glows before the bite (pitch {windX:0.0}, z {pup.transform.localPosition.z:0.00})");
+                    Frames(9);
+                    Check(!pup.Winding && pup.transform.localPosition.z > 0.05f, $"then it lunges forward into the bite (z {pup.transform.localPosition.z:0.00})");
+                    Frames(120);
+                    Check(pup.transform.localPosition.magnitude < 0.03f && rends.All(r => r.block == null), $"and settles back, glow gone ({pup.transform.localPosition})");
+                    pup.Hit(wolf.transform.position + wrig.root.forward * 3f); Frames(4);
+                    var hx = pup.transform.localRotation.eulerAngles.x; float hitX = hx > 180 ? hx - 360 : hx;
+                    Check(hitX < -2f && rends.All(r => r.block != null), $"struck from the front, it flinches back and flashes (pitch {hitX:0.0})");
+                    Frames(60);
+                    // a real attack: the wind-up shows on the model, and the blow leaves a slash where it lands
+                    var pp0 = G.player.transform.position;
+                    wolf.raid = true; wolf.transform.position = pp0 + new Vector3(1.6f, 0, 0);
+                    bool wound = false, slash = false;
+                    for (int i = 0; i < 90 && !(wound && slash); i++)
+                    {
+                        Frames(1);
+                        if (pup.Winding) wound = true;
+                        if (G.world.Root.GetComponentsInChildren<Transform>(true).Any(t => t.name == "Slash")) slash = true;
+                    }
+                    Check(wound && slash, $"an enemy's attack winds up on the model first, then a slash shows where it hits (wind-up {wound}, slash {slash})");
+                    wolf.raid = false;
+                }
             }
             UnityEngine.Object.Destroy(wolf.gameObject);
             var tn = Art.Node("test tree", G.world.Root, World.BaseCenter + new Vector3(40, 0, 40));

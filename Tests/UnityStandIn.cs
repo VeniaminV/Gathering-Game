@@ -253,6 +253,7 @@ namespace UnityEngine
         public Material sharedMaterial;
         public Material[] sharedMaterials { get => sharedMaterial != null ? new[] { sharedMaterial } : new Material[0]; set { sharedMaterial = value != null && value.Length > 0 ? value[0] : null; } }
         public Rendering.ShadowCastingMode shadowCastingMode = Rendering.ShadowCastingMode.On;
+        public MaterialPropertyBlock block; public void SetPropertyBlock(MaterialPropertyBlock b) { block = b; }
         // world AABB of the primitive mesh (unit cube / sphere, cylinder is 2 tall)
         public Bounds bounds
         {
@@ -268,6 +269,7 @@ namespace UnityEngine
         }
     }
     public class MeshRenderer : Renderer { }
+    public class MaterialPropertyBlock { public readonly Dictionary<string, Color> colors = new Dictionary<string, Color>(); public void SetColor(string n, Color c) { colors[n] = c; } public void Clear() { colors.Clear(); } }
     public class AudioListener : Behaviour { }
     public class Camera : Behaviour
     {
@@ -457,6 +459,7 @@ namespace UnityEngine
         public float magnitude => (float)Math.Sqrt(x * x + y * y + z * z); public float sqrMagnitude => x * x + y * y + z * z;
         public Vector3 normalized { get { float m = magnitude; return m > 1e-5f ? this / m : zero; } }
         public static Vector3 zero => default; public static Vector3 one => new Vector3(1, 1, 1); public static Vector3 up => new Vector3(0, 1, 0); public static Vector3 down => new Vector3(0, -1, 0);
+        public static Vector3 back => new Vector3(0, 0, -1);
         public static Vector3 forward => new Vector3(0, 0, 1); public static Vector3 right => new Vector3(1, 0, 0);
         public static float Angle(Vector3 a, Vector3 b) { float d = a.magnitude * b.magnitude; return d < 1e-6f ? 0f : (float)(Math.Acos(Math.Max(-1.0, Math.Min(1.0, Dot(a, b) / d))) * 180.0 / Math.PI); }
         public static float Distance(Vector3 a, Vector3 b) => (a - b).magnitude; public static float Dot(Vector3 a, Vector3 b) => a.x * b.x + a.y * b.y + a.z * b.z;

@@ -44,7 +44,10 @@ public class Dog : Interactable
         Art.P(PrimitiveType.Cube, rig.root, new Vector3(0, 0.5f, 0.1f), new Vector3(0.42f, 0.12f, 0.7f), Art.Hex("#F2E4CC"));    // pale belly
         rig.root.localScale = Vector3.one * 0.78f;
         NewArt.Apply(rig.root, "ScoutDog", follow: rig.body);
+        pup = Puppet.Of(rig);
+        if (pup != null) pup.quad = true;
     }
+    Puppet pup;
 
     public void Place()
     {
@@ -150,6 +153,7 @@ public class Dog : Interactable
                 if (biteCd <= 0)
                 {
                     biteCd = 0.9f;
+                    pup?.Attack(Puppet.Move.Bite, 0.06f, 0.8f, false);
                     target.PetBite(BiteDmg);
                     Sfx.Play(Sfx.Bark, 0.35f);
                 }
@@ -280,7 +284,7 @@ public class Dog : Interactable
         Vector3 face = target != null ? target.transform.position - transform.position : v;
         face.y = 0;
         if (face.sqrMagnitude > 0.01f) rig.root.rotation = Quaternion.Slerp(rig.root.rotation, Quaternion.LookRotation(face), 10f * dt);
-        rig.root.localPosition = new Vector3(0, moving ? Mathf.Abs(Mathf.Sin(animT * 16f)) * 0.05f : 0, 0);
+        rig.root.localPosition = pup != null ? Vector3.zero : new Vector3(0, moving ? Mathf.Abs(Mathf.Sin(animT * 16f)) * 0.05f : 0, 0); // the model steps by itself
     }
 }
 

@@ -60,6 +60,8 @@ public class Player : MonoBehaviour
             Models.Pants[S.pants % Models.Pants.Length], Models.Hairs[S.hair % Models.Hairs.Length]);
         handL = Art.Node("HandL", rig.armL, rig.hand.localPosition);
         modelOn = NewArt.Apply(rig.root, S.body == 1 ? "PlayerGirl" : "Player", follow: rig.body) != null;
+        pup = Puppet.Of(rig);
+        if (pup != null) pup.loco = 0.35f; // the root already leans and banks; the model adds a little waddle
         if (lamp == null) { lamp = Art.PointLight(transform, new Vector3(0, 2.2f, 0.3f), new Color(1f, 0.85f, 0.6f), 8f, 1.4f); lamp.enabled = false; }
         heldKey = "";
         gearKey = "";
@@ -68,6 +70,7 @@ public class Player : MonoBehaviour
     // what you're wearing shows on your character
     string gearKey = "";
     Transform gearVis;
+    Puppet pup; // v0.31: swings, flinches and steps for the one-piece model
     bool modelOn; // wearing the new 3D model: armour pieces are hidden (they were made for the blocky body)
     void UpdateGear()
     {
@@ -259,6 +262,7 @@ public class Player : MonoBehaviour
         if (gatherTimer > 0) return;
         gatherTimer = 1.15f;
         swing = 1f;
+        pup?.Attack(Puppet.Move.Swing, 0.06f, 0.5f, false);
 
         if (!focusNode.berries && !G.AddCarried(focusNode.res, 1))
         {
@@ -285,6 +289,7 @@ public class Player : MonoBehaviour
         attackCd = w.rate;
         swing = 1f;
         aimDir = AssistedAim(w, out _); // soft aim assist: snaps to an enemy close to where you point
+        pup?.Attack(w.ranged ? Puppet.Move.Shoot : Puppet.Move.Swing, w.ranged ? 0.03f : 0.06f, w.ranged ? 0.5f : 0.75f, false);
         if (w.ranged)
         {
             if (G.Has(Item.Grip)) attackCd *= 0.8f;
@@ -478,12 +483,14 @@ public class Player : MonoBehaviour
 
     public void Heal(float amt) { health = Mathf.Min(maxHealth, health + amt); }
 
-    public void Damage(float dmg)
+    // from: where the blow came from (the model flinches away from it); left out = from the front
+    public void Damage(float dmg, Vector3 from = default)
     {
         if (dead || G.Blocked || DevTools.God || G.hud.BuildMode) return; // nothing hurts you while you're in build mode
         dmg *= 1f - G.ArmorReduction;
         health -= dmg;
         hurtT = 1f;
+        pup?.Hit(from == default ? transform.position + rig.root.forward : from, 0.9f);
         G.cam.Shake(Settings.Shake ? 0.15f : 0f);
         G.hud.Hurt();
         Sfx.Play(Sfx.Hurt, 0.5f);
