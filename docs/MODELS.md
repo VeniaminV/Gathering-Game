@@ -6,6 +6,8 @@ All 218 CellCog models are in `Assets/Resources/Models/<Name>.fbx` (image-to-3D 
 - World objects: 3k-15k triangles depending on size, 1K texture (hand-held items and furniture: 512).
 - `Assets/Models/Scripted/` - the 111 earlier Blender models (backup, not used by the game).
 - Preview renders: `docs/model-previews/<Name>_preview.png`.
+- Textures: `Assets/Resources/Models/Textures/<Name>.jpg`. Unity can't use the texture inside the FBX (every file names it "Image_0" with no extension), so the game paints each model with its JPG at runtime (`NewArt.Paint`). A new model needs its texture saved there too.
+- Straightening: `docs/tools/measure_models.py` measures how far each model is turned on its footprint and saves the textures. Run it with Blender's Python (`pip install bpy`): `python measure_models.py Assets/Resources/Models <texture folder> measure.json`, then copy the turns you want into `World/NewArt.Straighten.cs`.
 
 ## Done with CellCog: all 218
 **Characters, creatures, bosses, robots (38):** Player, Mara, Tobi, Lena, Rook, Ruvim, DrIlse, Nell, Priya, Kai, Jonah, Dana, Raider, Marisol, Vex, Wayfarer, Boar, FrostWolf, RaiderBomber, RaiderArcher, Wolf, CaveBat, Crab, Crawler, Mutant, PlayerGirl, SeaMutant, RaiderBrute, ScoutDog, AlphaWolf, Brick, CrystalBrute, FrostStalker, TideWarden, DrownedSentinel, HelperRobot, GuardRobot, HaulerRobot

@@ -4,7 +4,7 @@ using UnityEngine;
 // v0.25: the CellCog 3D models (Assets/Resources/Models/<key>.fbx). A model replaces the blocky version of the same
 // thing: it's sized and placed like the blocks were, and the blocks are hidden. Their colliders stay, so gameplay
 // doesn't change. Anything without a model yet keeps its blocks. Settings > "3D models" switches back to blocks.
-public static class NewArt
+public static partial class NewArt
 {
     public enum Fit { Height, Longest, Stretch }
     static readonly Dictionary<string, GameObject> cache = new Dictionary<string, GameObject>();
@@ -26,6 +26,44 @@ public static class NewArt
         return p;
     }
 
+    // v0.29: the colour. Each model file carries its texture, but under a name with no file type ("Image_0"), so Unity
+    // couldn't load it and every model came out white. The textures now sit next to the models as
+    // Models/Textures/<key>.jpg, and every copy of a model is painted with its own one here.
+    static readonly Dictionary<string, Material> paint = new Dictionary<string, Material>();
+    public static Material Paint(string key, Material like)
+    {
+        if (paint.TryGetValue(key, out var mat)) return mat;
+        var tex = Resources.Load<Texture2D>("Models/Textures/" + key);
+        if (tex != null)
+        {
+            mat = like != null ? new Material(like) : new Material(Shader.Find("Standard"));
+            mat.name = key + " (painted)";
+            mat.mainTexture = tex;
+            mat.color = Color.white;
+            if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0.12f); // matte, like the rest of the game
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
+            mat.enableInstancing = true;
+        }
+        paint[key] = mat;
+        return mat;
+    }
+
+    static void PaintAll(Transform m, string key)
+    {
+        foreach (var r in m.GetComponentsInChildren<Renderer>(true))
+        {
+            var mat = Paint(key, r.sharedMaterial);
+            if (mat == null) return;
+            var mats = r.sharedMaterials;
+            for (int i = 0; i < mats.Length; i++) mats[i] = mat;
+            r.sharedMaterials = mats.Length > 0 ? mats : new[] { mat };
+        }
+    }
+
+    // how the model sits before sizing: the import's own turn, straightened (v0.29), plus any hand fix from Yaw
+    static Quaternion BaseTurn(string key) =>
+        Quaternion.Euler(0, (Yaw.TryGetValue(key, out var y) ? y : 0) + (Straighten.TryGetValue(key, out var s) ? s : 0), 0) * Get(key).transform.localRotation;
+
     public static Transform Wrap(Transform t, string key, Fit fit = Fit.Height) { Apply(t, key, fit); return t; }
 
     public static bool Has(string key) => Settings.NewModels && Get(key) != null;
@@ -46,8 +84,8 @@ public static class NewArt
         var m = Object.Instantiate(Get(key), follow != null ? follow : root, false).transform;
         m.name = "model " + key;
         m.localPosition = Vector3.zero;
-        // keep the import's own root turn (Blender FBX files can come in turned 90°), then any fix from the Yaw table
-        m.localRotation = Quaternion.Euler(0, Yaw.TryGetValue(key, out var y) ? y : 0, 0) * Get(key).transform.localRotation;
+        m.localRotation = BaseTurn(key);
+        PaintAll(m, key);
         m.localScale = Vector3.one;
         var parts = new List<Renderer>(m.GetComponentsInChildren<Renderer>());
         foreach (var c in m.GetComponentsInChildren<Collider>()) c.enabled = false; // the blocks' colliders do the work
@@ -186,7 +224,8 @@ public static class NewArt
         hold.localEulerAngles = new Vector3(0, yaw, 0);
         var m = Object.Instantiate(Get(key), hold, false).transform;
         m.localPosition = Vector3.zero;
-        m.localRotation = Get(key).transform.localRotation;
+        m.localRotation = Get(key).transform.localRotation; // walk-in shapes were measured on the model as it comes
+        PaintAll(m, key);
         foreach (var c in m.GetComponentsInChildren<Collider>()) c.enabled = false;
         var parts = new List<Renderer>(m.GetComponentsInChildren<Renderer>());
         var b = LocalBounds(hold, parts);

@@ -2478,8 +2478,12 @@ public static partial class Program
             var fakes = new[] { FakeModel("Wolf", new Vector3(1, 3, 2), new Vector3(5, 1.5f, 0)), FakeModel("BaseballBat", new Vector3(0.2f, 2f, 0.2f), new Vector3(0, 1, 0)), FakeModel("OakTree", new Vector3(4, 10, 4), Vector3.zero) };
             typeof(NewArt).GetField("cache", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null).GetType().GetMethod("Clear").Invoke(typeof(NewArt).GetField("cache", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null), null);
             Settings.NewModels = true;
+            var wolfTex = new Texture2D(4, 4); Resources.Fake["Models/Textures/Wolf"] = wolfTex; // v0.29: each model's colour
+            var paintCache = typeof(NewArt).GetField("paint", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+            paintCache.GetType().GetMethod("Clear").Invoke(paintCache, null);
             var wolf = Enemy.Spawn(EnemyKind.Wolf, World.BaseCenter + new Vector3(30, 0, 30), 0, false); Frames(1);
             var model = wolf.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "model Wolf");
+            Check(model != null && model.GetComponentsInChildren<Renderer>().All(r => r.sharedMaterial != null && r.sharedMaterial.mainTexture == wolfTex), "the model is painted with its own texture (they came out white before)");
             var blocks = Priv<Models.Rig>(wolf, "rig").root.GetComponentsInChildren<Renderer>(true).Where(r => model == null || !r.transform.IsChildOf(model)).ToList();
             Check(model != null && blocks.Count > 3 && blocks.All(r => !r.enabled), $"a wolf gets its 3D model and the blocks are hidden ({blocks.Count} blocks)");
             if (model != null)
@@ -2506,6 +2510,14 @@ public static partial class Program
             Check(bm != null && mbb.size.z > mbb.size.y && Mathf.Abs(mbb.size.z - bb.size.z) < 0.05f, $"a held bat lies along the arm like the blocky one ({mbb.size} vs {bb.size})");
             G.S.batTier = bt;
             UnityEngine.Object.Destroy(hand.gameObject);
+            // a turned model (the wardrobe is 26.75 degrees off square) is straightened before it's sized, so it isn't skewed
+            var fakeW = FakeModel("Wardrobe", new Vector3(1, 2, 0.6f), Vector3.zero);
+            var wn = Art.Node("test wardrobe", G.world.Root, World.BaseCenter + new Vector3(44, 0, 44));
+            Art.P(PrimitiveType.Cube, wn, new Vector3(0, 1, 0), new Vector3(1.2f, 2f, 0.6f), new Color(.5f, .5f, .5f));
+            var wm = NewArt.Apply(wn, "Wardrobe", NewArt.Fit.Stretch);
+            var mesh = wm == null ? null : wm.Find("mesh");
+            Check(mesh != null && Mathf.Abs(Mathf.DeltaAngle(mesh.localEulerAngles.y, 26.75f)) < 0.1f, $"a turned model is turned square first ({(mesh != null ? mesh.localEulerAngles.y : -1):0.00} deg)");
+            UnityEngine.Object.Destroy(wn.gameObject); UnityEngine.Object.Destroy(fakeW);
             Settings.NewModels = false;
             var wolf2 = Enemy.Spawn(EnemyKind.Wolf, World.BaseCenter + new Vector3(30, 0, 30), 0, false); Frames(1);
             Check(wolf2.GetComponentsInChildren<Transform>(true).All(t => !t.name.StartsWith("model")) && Priv<Models.Rig>(wolf2, "rig").root.GetComponentsInChildren<Renderer>(true).All(r => r.enabled), "with 3D models off in Settings you get the blocks");

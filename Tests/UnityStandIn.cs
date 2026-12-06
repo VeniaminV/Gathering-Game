@@ -280,7 +280,7 @@ namespace UnityEngine
     public enum LightShadows { None, Hard, Soft }
     public class Shader : Object { public static Shader Find(string n) => new Shader { name = n }; }
     public class Material : Object
-    { public bool enableInstancing;
+    { public Texture mainTexture; public bool enableInstancing;
         readonly Dictionary<string, float> floats = new Dictionary<string, float>();
         public readonly HashSet<string> keywords = new HashSet<string>();
         public Material(Shader s) { }
