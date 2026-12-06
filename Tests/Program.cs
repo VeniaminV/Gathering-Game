@@ -1560,6 +1560,7 @@ public static partial class Program
             Check(plots.Count == 3 && plots.All(f => World.InBase(f.transform.position)), "three farm plots at camp");
             var plot = plots[0];
             var P = plot.P;
+            var jonahS = G.world.SurvivorById("jonah"); if (jonahS != null) jonahS.enabled = false; // he'd water/harvest this plot mid-test
             P.crop = -1; P.grow = 0; P.wet = 0;
             Check(plot.Prompt == "Plant something", "an empty plot asks you to plant something");
             G.S.items[(int)Item.Carrot] = 2;
@@ -1607,6 +1608,7 @@ public static partial class Program
             G.S.lastSaveTicks = saved;
             Check(P.grow > 0.45f && P.grow < 0.55f, $"crops keep growing while the game is closed ({P.grow:0.00} after 6 of 12 min)");
             // Jonah looks after it
+            if (jonahS != null) jonahS.enabled = true;
             Check(G.HasPerk("jonah"), "Jonah is at camp");
             P.grow = 1f; int pot0 = G.S.items[(int)Item.Potato];
             Frames(60 * 6);
