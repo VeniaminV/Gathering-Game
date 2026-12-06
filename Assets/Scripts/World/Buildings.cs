@@ -215,8 +215,9 @@ public class Searchable : Interactable
 
     public bool Searched => G != null && G.HasFlag("loot_" + id);
     public bool Searching => searching;
-    public override bool Available => !Searched && (house == null || house.PlayerInside);
-    public override string Prompt => searching ? "Searching..." : "Search the " + label.ToLower();
+    public override bool Available => (!Searched || Chests.HasLoot("loot_" + id)) && (house == null || house.PlayerInside);
+    public override string Prompt => searching ? "Searching..." : Searched ? "Open the " + label.ToLower() : "Search the " + label.ToLower();
+    string Title => char.ToUpper(label[0]) + label.Substring(1);
 
     // doors swing / drawers slide when it's opened
     public void AddMover(Transform t, Vector3 rotDelta, Vector3 posDelta)
@@ -232,6 +233,7 @@ public class Searchable : Interactable
 
     public override void Interact(Player p)
     {
+        if (Searched && Chests.HasLoot("loot_" + id)) { G.hud.OpenChest(this, "loot_" + id, Title); return; }
         if (searching || Searched) return;
         searching = true;
         progress = 0f;
@@ -295,13 +297,14 @@ public class Searchable : Interactable
                 if (!G.GivePart(Item.AxeHead, 0.25f, transform.position)) G.GivePart(Item.HuntingKnife, 0.2f, transform.position);
                 break;
         }
-        string got = Loot.Roll(kind);
+        Chests.Into = Chests.Fresh("loot_" + id); // v0.26: what you find goes in it, then you take what you want
+        string got;
+        try { got = Loot.Roll(kind); } finally { Chests.Into = null; }
         Sfx.Play(Sfx.Creak, 0.45f);
         if (got != null)
         {
             Sfx.Play(Sfx.Coin, 0.6f);
             G.hud.Popup(transform.position, got, new Color(1f, 0.86f, 0.4f));
-            G.Toast("Found " + got + "!");
             Fx.Burst(transform.position + Vector3.up * 0.4f, Models.GoldC, 8, 2.5f);
         }
         else
@@ -316,6 +319,7 @@ public class Searchable : Interactable
             G.hud.OpenNote(Diary.Titles[page], Diary.Pages[page]);
             G.Toast("Diary page added to your journal");
         }
+        if (Chests.HasLoot("loot_" + id) && G.hud.win == HUD.Win.None) G.hud.OpenChest(this, "loot_" + id, Title);
         if (house != null && house.Left == 0)
         {
             G.S.AddStat("cleared");
@@ -401,12 +405,13 @@ public static class Loot
 
     static string Give(Item it, int n)
     {
-        G.S.items[(int)it] += n;
+        if (Chests.Into != null) Chests.Put(Chests.Into, Chests.K(it), n); else G.S.items[(int)it] += n;
         return n > 1 ? $"{n} {Data.Name(it)}" : Data.Name(it);
     }
 
     static string Gold(int n)
     {
+        if (Chests.Into != null) { Chests.Put(Chests.Into, Chests.GoldKey, n); return $"{n} gold"; }
         G.S.coins += n;
         return $"{n} gold";
     }
@@ -414,6 +419,7 @@ public static class Loot
     // resources go in your backpack; if it's full the rest is left for camp (so nothing is lost)
     static string Stuff(Res r, int n)
     {
+        if (Chests.Into != null) { Chests.Put(Chests.Into, Chests.K(r), n); return $"{n} {Data.ResNames[(int)r]}"; }
         int room = Mathf.Max(0, G.S.backpackCap - G.CarriedCount);
         int bag = Mathf.Min(room, n);
         if (bag > 0) G.AddCarried(r, bag, false);

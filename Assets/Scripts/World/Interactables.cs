@@ -132,31 +132,39 @@ public class QuestItem : Interactable
 public class LootCrate : Interactable
 {
     public Transform lid;
-    float readyAt;
-    public override bool Available => Time.time >= readyAt;
-    public override string Prompt => "Search supply crate";
+    string id;
+    string Id => id ??= $"crate_{Mathf.RoundToInt(transform.position.x)}_{Mathf.RoundToInt(transform.position.z)}";
+    // refills every night (v0.26: saved, so it doesn't refill just by reloading)
+    bool Ready => !G.S.caches.Exists(k => k.k == Id) || G.S.nights > G.S.Get(G.S.caches, Id);
+    public override bool Available => Ready || Chests.HasLoot(Id);
+    public override string Prompt => Ready ? "Search supply crate" : "Open supply crate";
 
     public override void Interact(Player p)
     {
-        readyAt = Time.time + DayNight.DayLength; // once a day
-        var rng = UnityEngine.Random.value;
-        string got;
-        if (G.GivePart(Item.Nails, 0.1f, transform.position)) return;
-        if (rng < 0.35f) { int n = UnityEngine.Random.Range(1, 3); G.S.items[(int)Item.CannedFood] += n; got = $"{n} Canned Food"; }
-        else if (rng < 0.55f) { G.S.items[(int)Item.Bandage] += 1; got = "a Bandage"; }
-        else if (rng < 0.7f && G.Has(Item.Bow)) { G.S.items[(int)Item.Arrow] += 5; got = "5 Arrows"; }
-        else if (rng < 0.8f && G.Has(Item.Pistol)) { G.S.items[(int)Item.Bullet] += 5; got = "5 Bullets"; }
-        else if (rng < 0.86f) { G.S.coins += 3; got = "3 gold"; }
-        else { int n = UnityEngine.Random.Range(3, 7); G.AddCarried(Res.Scrap, n, false); got = $"{n} Scrap"; }
+        if (Ready) Fill();
+        if (Chests.HasLoot(Id)) G.hud.OpenChest(this, Id, "Supply crate");
+    }
+
+    void Fill()
+    {
+        G.S.Set(G.S.caches, Id, G.S.nights);
+        var c = Chests.Fresh(Id);
         G.S.AddStat("crates");
-        G.Toast("Found " + got + "!");
         Sfx.Play(Sfx.Coin);
-        if (lid != null) lid.localEulerAngles = new Vector3(-60, 0, 0);
+        if (G.GivePart(Item.Nails, 0.1f, transform.position)) return;
+        var rng = UnityEngine.Random.value;
+        if (rng < 0.35f) Chests.Put(c, Chests.K(Item.CannedFood), UnityEngine.Random.Range(1, 3));
+        else if (rng < 0.55f) Chests.Put(c, Chests.K(Item.Bandage), 1);
+        else if (rng < 0.7f && G.Has(Item.Bow)) Chests.Put(c, Chests.K(Item.Arrow), 5);
+        else if (rng < 0.8f && G.Has(Item.Pistol)) Chests.Put(c, Chests.K(Item.Bullet), 5);
+        else if (rng < 0.86f) Chests.Put(c, Chests.GoldKey, 3);
+        else Chests.Put(c, Chests.K(Res.Scrap), UnityEngine.Random.Range(3, 7));
+        if (UnityEngine.Random.value < 0.4f) Chests.Put(c, Chests.K(Item.Berries), UnityEngine.Random.Range(2, 5));
     }
 
     void Update()
     {
-        if (lid != null && Available) lid.localEulerAngles = Vector3.zero;
+        if (lid != null) lid.localEulerAngles = Available && Ready ? Vector3.zero : new Vector3(-60, 0, 0);
     }
 }
 

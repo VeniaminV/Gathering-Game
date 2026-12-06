@@ -672,8 +672,8 @@ namespace UnityEngine
     public class ExitGUIException : Exception { }
 
     // IMGUI
-    public enum EventType { Repaint, Layout, MouseDown, MouseDrag, MouseUp }
-    public class Event { public static Event current; public EventType type; public Vector2 mousePosition; public void Use() { } }
+    public enum EventType { Repaint, Layout, MouseDown, MouseDrag, MouseUp, ScrollWheel }
+    public class Event { public static Event current; public EventType type; public Vector2 mousePosition, delta; public void Use() { } }
     public enum TextAnchor { MiddleCenter, UpperLeft, UpperRight, UpperCenter, MiddleLeft, MiddleRight, LowerLeft, LowerCenter, LowerRight }
     public enum FontStyle { Normal, Bold, Italic, BoldAndItalic }
     public enum ScaleMode { StretchToFill }

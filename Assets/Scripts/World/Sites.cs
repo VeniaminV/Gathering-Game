@@ -39,36 +39,38 @@ public class Cache : Interactable
 
     int Emptied => G.S.Get(G.S.caches, id);
     public bool Ready => !G.S.caches.Exists(k => k.k == id) || G.S.nights >= Emptied + RefillNights;
-    public override bool Available => Ready;
-    public override string Prompt => "Search the " + label;
+    public override bool Available => Ready || Chests.HasLoot(id);
+    public override string Prompt => Ready ? "Search the " + label : "Open the " + label;
 
+    // v0.26: fills the container (when it's due), then opens it - you take what you want, the rest waits here
     public override void Interact(Player p)
     {
-        if (!Ready) return;
+        if (Ready) Fill();
+        if (Chests.HasLoot(id)) G.hud.OpenChest(this, id, char.ToUpper(label[0]) + label.Substring(1));
+    }
+
+    void Fill()
+    {
         G.S.Set(G.S.caches, id, G.S.nights);
-        var got = new List<string>();
+        var c = Chests.Fresh(id);
         float lm = lootMult * G.LootMult; // New Game+ crates are fuller
         int n = Mathf.RoundToInt(Random.Range(8, 15) * lm);
         if (main == Res.Crystal) n = Mathf.RoundToInt(Random.Range(3, 6) * lm);
         if (main == Res.Gold) n = Mathf.RoundToInt(Random.Range(2, 5) * lm);
-        G.AddStored(main, n); // goes straight home: you're far away and the backpack would overflow
-        got.Add($"{n} {Data.ResNames[(int)main]}");
+        Chests.Put(c, Chests.K(main), n);
         int other = main == Res.Scrap ? (int)Res.Stone : (int)Res.Scrap;
-        int m = Random.Range(3, 8);
-        G.AddStored((Res)other, m);
-        got.Add($"{m} {Data.ResNames[other]}");
+        Chests.Put(c, Chests.K((Res)other), Random.Range(3, 8));
         float r = Random.value;
-        if (r < 0.3f) { G.S.items[(int)Item.SpareParts]++; got.Add("Spare Parts"); }
-        else if (r < 0.55f) { G.S.items[(int)Item.Arrow] += 8; G.S.items[(int)Item.Bullet] += 5; got.Add("ammo"); }
-        else if (r < 0.75f) { G.S.items[(int)Item.CannedFood] += 2; got.Add("2 Canned Food"); }
-        else if (r < 0.85f) { G.S.items[(int)Item.Medkit]++; got.Add("a Medkit"); }
+        if (r < 0.3f) Chests.Put(c, Chests.K(Item.SpareParts), 1);
+        else if (r < 0.55f) { Chests.Put(c, Chests.K(Item.Arrow), 8); Chests.Put(c, Chests.K(Item.Bullet), 5); }
+        else if (r < 0.75f) Chests.Put(c, Chests.K(Item.CannedFood), 2);
+        else if (r < 0.85f) Chests.Put(c, Chests.K(Item.Medkit), 1);
+        if (bonus != Item.None && Random.value < bonusChance) Chests.Put(c, Chests.K(bonus), 1);
+        // the special finds still go straight to you, with their fanfare
         foreach (var part in Data.Parts) if (G.GivePart(part, 0.12f, transform.position)) break;
-        if (bonus != Item.None && Random.value < bonusChance) { G.S.items[(int)bonus]++; got.Add("a " + Data.Name(bonus) + "!"); }
-        // a rare old-world relic: best odds in vaults, hoards and hidden stashes
         G.collections.TryRelic(lootMult >= 2f ? 0.3f : hidden ? 0.2f : 0.07f, transform.position);
         G.S.AddStat("caches");
         if (hidden && !G.HasFlag("stash_" + id)) { G.SetFlag("stash_" + id); G.S.AddStat("stashes"); }
-        G.Toast("Found " + string.Join(", ", got) + " (sent to camp)");
         Sfx.Play(Sfx.Coin);
         Fx.Burst(transform.position + Vector3.up, Models.GoldC, 14, 3f);
     }

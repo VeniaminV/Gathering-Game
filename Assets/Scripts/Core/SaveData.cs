@@ -5,6 +5,7 @@ using UnityEngine;
 
 [Serializable] public class SurvivorSave { public string id; public int state; public int assigned = -1; public int role; public int haul; public float hx, hz; public int[] cargo; } // haul = hauler bot state
 [Serializable] public class KV { public string k; public int v; }
+[Serializable] public class ChestSave { public string id; public int night; public List<KV> items = new List<KV>(); } // what's left in a container (v0.26)
 [Serializable] public class DecorSave { public int type; public float x, z, rot; public float hp = -1; } // hp -1 = full
 [Serializable] public class CraftJob { public int recipe; public long endTicks; }
 [Serializable] public class PlotSave { public string id; public int crop = -1; public float grow, wet; } // grow 0..1, wet = seconds of watering left
@@ -61,6 +62,10 @@ public class SaveData
     public int nextRaid = -1;     // raid type picked at dusk
     public List<KV> depleted = new List<KV>(); // mined-out deposits: key -> night it ran out
     public List<KV> caches = new List<KV>();   // explore-site caches: id -> night they were emptied
+    public List<ChestSave> chests = new List<ChestSave>(); // v0.26: loot left in containers until you take it
+    public List<int> hotbar = new List<int>();             // v0.26: quick slots 1-5 (item id, -1 = empty)
+    public List<int> hotbarSeen = new List<int>();         // weapons already put on the bar once (so a cleared slot stays clear)
+    public int quickFood = -1;                             // v0.26: what F eats (-1 = pick for me)
     public long boostEndTicks;
     public float health = 100;
     public int weapon;
@@ -148,6 +153,11 @@ public static class SaveSystem
         if (d.bdmg == null) d.bdmg = new List<KV>();
         if (d.depleted == null) d.depleted = new List<KV>();
         if (d.caches == null) d.caches = new List<KV>();
+        if (d.chests == null) d.chests = new List<ChestSave>();
+        foreach (var c in d.chests) if (c.items == null) c.items = new List<KV>();
+        if (d.hotbar == null) d.hotbar = new List<int>();
+        if (d.hotbarSeen == null) d.hotbarSeen = new List<int>();
+        while (d.hotbar.Count < Hotbar.Slots) d.hotbar.Add(-1);
         if (d.meleeVer < 1) { if (d.batTier == 3) d.batTier = 4; else if (d.batTier >= 4) d.batTier = 7; d.meleeVer = 1; } // old Fighter Axe / Sword
         if (d.survivors == null) d.survivors = new List<SurvivorSave>();
         if (d.decor == null) d.decor = new List<DecorSave>();

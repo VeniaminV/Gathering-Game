@@ -98,37 +98,40 @@ public class SupplyCrate : Interactable
         return c;
     }
 
-    public override bool Available => !Looted && drop <= 0;
+    string Id => "drop_" + night;
+    public override bool Available => drop <= 0 && (!Looted || Chests.HasLoot(Id));
     public override string Prompt => "Open the supply drop";
     public override void Interact(Player p)
     {
-        if (Looted) return;
+        if (!Looted) Fill();
+        if (Chests.HasLoot(Id)) G.hud.OpenChest(this, Id, "Supply drop");
+    }
+
+    void Fill()
+    {
         G.SetFlag("drop_" + night);
         G.S.AddStat("drops");
-        var S = G.S;
-        var got = new System.Collections.Generic.List<string>();
+        var c = Chests.Fresh(Id);
         Res[] pool = zone <= 1 ? new[] { Res.Wood, Res.Stone, Res.Scrap, Res.Iron } : zone == 2 ? new[] { Res.Scrap, Res.Copper, Res.Iron } : new[] { Res.Crystal, Res.Coal, Res.Gold, Res.Iron };
         for (int i = 0; i < 2; i++)
         {
             var r = pool[Random.Range(0, pool.Length)];
-            int n = Mathf.RoundToInt((r == Res.Crystal || r == Res.Gold ? Random.Range(4, 8) : Random.Range(14, 24)) * G.LootMult);
-            G.AddStored(r, n); got.Add($"{n} {Data.ResNames[(int)r]}");
+            Chests.Put(c, Chests.K(r), Mathf.RoundToInt((r == Res.Crystal || r == Res.Gold ? Random.Range(4, 8) : Random.Range(14, 24)) * G.LootMult));
         }
-        S.items[(int)Item.Arrow] += 15; S.items[(int)Item.Bullet] += 15; got.Add("ammo");
-        S.items[(int)Item.Medkit] += 1; got.Add("a Medkit");
-        if (Random.value < 0.5f) { S.items[(int)Item.SpareParts] += 2; got.Add("2 Spare Parts"); }
-        int gold = Random.Range(3, 7); S.coins += gold; got.Add($"{gold} gold");
-        if (Random.value < 0.3f) { var card = new[] { Item.KeycardRed, Item.KeycardGreen, Item.KeycardBlue }[Random.Range(0, 3)]; S.items[(int)card]++; got.Add("a " + Data.Name(card)); }
+        Chests.Put(c, Chests.K(Item.Arrow), 15); Chests.Put(c, Chests.K(Item.Bullet), 15);
+        Chests.Put(c, Chests.K(Item.Medkit), 1);
+        if (Random.value < 0.5f) Chests.Put(c, Chests.K(Item.SpareParts), 2);
+        Chests.Put(c, Chests.GoldKey, Random.Range(3, 7));
+        if (Random.value < 0.3f) Chests.Put(c, Chests.K(new[] { Item.KeycardRed, Item.KeycardGreen, Item.KeycardBlue }[Random.Range(0, 3)]), 1);
         foreach (var part in Data.Parts) if (G.GivePart(part, 0.35f, transform.position)) break;
         G.collections.TryRelic(0.25f, transform.position);
-        G.Toast("Supply drop: " + string.Join(", ", got) + " (sent to camp)");
         Sfx.Play(Sfx.Coin, 0.8f);
         Fx.Burst(transform.position + Vector3.up, Models.GoldC, 20, 4f);
-        Destroy(gameObject, 0.1f);
     }
 
     void Update()
     {
+        if (Looted && !Chests.HasLoot(Id) && G.hud.win != HUD.Win.Chest) { Destroy(gameObject, 0.1f); enabled = false; return; }
         if (G.Blocked || box == null || chute == null) return;
         float dt = Time.deltaTime;
         // floats down for a second, then the chute drops beside it

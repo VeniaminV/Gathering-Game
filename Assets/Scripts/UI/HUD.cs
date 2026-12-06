@@ -5,7 +5,7 @@ using UnityEngine;
 // all the UI, drawn with IMGUI (zero scene setup). rounded cards, cozy palette.
 public partial class HUD : MonoBehaviour
 {
-    public enum Win { None, Inventory, Craft, Survivor, Note, Map, Build, Shop, Pause, Customize, Offline, Building, Journal, Tasks, Settings, Dev, Plant, Trade, Envoy, Storm, Collection, NewGamePlus, Feedback }
+    public enum Win { None, Inventory, Craft, Survivor, Note, Map, Build, Shop, Pause, Customize, Offline, Building, Journal, Tasks, Settings, Dev, Plant, Trade, Envoy, Storm, Collection, NewGamePlus, Feedback, Chest }
     public Win win;
 
     // a quick fade to black and back, with something happening in the dark (going into a cave)
@@ -798,7 +798,7 @@ public partial class HUD : MonoBehaviour
 
         if (!touch)
         {
-            if (!BuildMode) DrawHotbar();
+            if (!BuildMode) DrawQuickBar(false);
             if (Settings.Minimap) DrawMinimap(VW - 184, VH - 184);
             if (showHelp && playTime < 120f)
             {
@@ -814,7 +814,9 @@ public partial class HUD : MonoBehaviour
             string ammo = w.ranged ? $"  ·  {S.items[(int)w.ammo]} {Data.Name(w.ammo)}" : "";
             var wr = new Rect(12, card.yMax + 10, 268, 32);
             Card(wr, 16);
-            Txt(new Rect(wr.x + 14, wr.y + 7, 250, 20), $"<b>{Data.Name(p.Weapon)}</b>{ammo}  ·  {HealCount()} heals", small);
+            var qf = Hotbar.QuickFood();
+            Txt(new Rect(wr.x + 14, wr.y + 7, 250, 20), $"<b>{Data.Name(p.Weapon)}</b>{ammo}  ·  heal: {(qf != Item.None ? Data.Name(qf) + " x" + S.items[(int)qf] : "none")}", small);
+            if (!BuildMode) DrawQuickBar(true);
             if (Settings.Minimap) DrawMinimap(12, wr.yMax + 8, 130);
         }
     }
@@ -838,47 +840,6 @@ public partial class HUD : MonoBehaviour
             case Item.CrystalRifle: return "Rifle";
         }
         return "?";
-    }
-
-    void DrawHotbar()
-    {
-        var S = G.S;
-        float slot = 56, gap = 6;
-        float total = Data.Weapons.Length * (slot + gap) + 72;
-        float x = VW / 2 - total / 2, y = VH - 80;
-        var bg = new Rect(x - 8, y - 8, total + 10, slot + 16);
-        Card(bg, 18);
-        for (int i = 0; i < Data.Weapons.Length; i++)
-        {
-            var it = Data.Weapons[i];
-            bool owned = it == Item.None || G.Has(it);
-            bool sel = G.player.Weapon == it;
-            var r = new Rect(x, y, slot, slot);
-            if (sel) RR(new Rect(r.x - 3, r.y - 3, r.width + 6, r.height + 6), new Color(Accent.r, Accent.g, Accent.b, 0.18f + 0.08f * Mathf.Sin(Time.unscaledTime * 3f)), 15);
-            Fill(r, sel ? new Color(0.5f, 0.35f, 0.17f) : new Color(1, 1, 1, owned ? 0.08f : 0.03f), 12);
-            if (sel) Outline(r, Accent, 2.5f, 12);
-            var info = Data.Weapon(it);
-            if (info.crystal && owned) Dot(new Vector2(r.xMax - 9, r.y + 9), 4, Purple);
-            Txt(new Rect(r.x + 6, r.y + 3, 20, 14), (i + 1).ToString(), tiny, sel ? Gold : Muted);
-            if (owned) Glyph(WeaponGlyph(it), new Vector2(r.center.x, r.y + 20), 22, info.crystal ? Purple : sel ? Gold : Cream);
-            else Dot(new Vector2(r.center.x, r.y + 20), 3, new Color(1, 1, 1, 0.2f));
-            Txt(new Rect(r.x, r.y + 33, slot, 14), owned ? Abbrev(it) : "", new GUIStyle(centerS) { fontSize = 10 }, sel ? Cream : Muted);
-            if (owned && info.ranged)
-            {
-                var am = G.player.AmmoFor(info);
-                Color ac = am == Item.FireArrow ? new Color(1f, 0.55f, 0.25f) : am == Item.PoisonArrow ? new Color(0.5f, 0.9f, 0.35f) : am == Item.CrystalBullet ? new Color(0.8f, 0.55f, 1f) : Muted;
-                Txt(new Rect(r.x, r.y + 44, slot, 12), S.items[(int)am].ToString(), new GUIStyle(centerS) { fontSize = 9, fontStyle = FontStyle.Normal }, S.items[(int)am] > 0 ? ac : Bad);
-            }
-            if (owned && Hit(r)) { if (sel && info.ranged) G.player.CycleAmmo(); else G.player.SelectWeapon(it); } // tap the selected gun again to switch ammo
-            x += slot + gap;
-        }
-        var hr = new Rect(x + 4, y, 62, slot);
-        Fill(hr, new Color(0.25f, 0.45f, 0.28f, 0.92f), 12);
-        Txt(new Rect(hr.x + 6, hr.y + 3, 20, 14), "F", tiny, Good);
-        Glyph("plus", new Vector2(hr.center.x, hr.y + 20), 18, new Color(0.85f, 1f, 0.85f));
-        Txt(new Rect(hr.x, hr.y + 33, hr.width, 14), "Heal", new GUIStyle(centerS) { fontSize = 10 }, Cream);
-        Txt(new Rect(hr.x, hr.y + 44, hr.width, 12), "x" + HealCount(), new GUIStyle(centerS) { fontSize = 9, fontStyle = FontStyle.Normal }, Muted);
-        if (Hit(hr)) G.player.UseHeal();
     }
 
     void DrawMinimap(float x, float y, float size = 170)
@@ -1013,6 +974,7 @@ public partial class HUD : MonoBehaviour
         float w = 700, h = 580;
         if (win == Win.Note || win == Win.Offline || win == Win.Pause || win == Win.Customize || win == Win.NewGamePlus) { w = 520; h = win == Win.Pause ? 600 : 470; }
         if (win == Win.Map) { w = VW - 24; h = VH - 24; } // the world map gets the whole screen
+        if (win == Win.Inventory || win == Win.Chest) { w = Mathf.Min(VW - 24, 1060); h = VH - 24; } // LDoE-style screens (v0.26)
         w = Mathf.Min(w, VW - 24);
         h = Mathf.Min(h, VH - 24);
         float pop = Mathf.Clamp01((Time.unscaledTime - openedAt) * 7f);
@@ -1045,7 +1007,8 @@ public partial class HUD : MonoBehaviour
         GUILayout.BeginArea(new Rect(r.x + 22, r.y + 80, r.width - 44, r.height - 96));
         switch (win)
         {
-            case Win.Inventory: DrawInventory(); break;
+            case Win.Inventory: Tabs("Backpack", "List"); if (tab == 0) DrawBackpack(); else DrawInventory(); break;
+            case Win.Chest: DrawChest(); break;
             case Win.Craft: DrawCraftList(craftStation); break;
             case Win.Survivor: DrawSurvivor(); break;
             case Win.Note: DrawNote(); break;
@@ -1076,6 +1039,7 @@ public partial class HUD : MonoBehaviour
         switch (win)
         {
             case Win.Inventory: return "Backpack";
+            case Win.Chest: return chestTitle ?? "Container";
             case Win.Craft: return craftTitle;
             case Win.Survivor: return survivor != null ? survivor.displayName : "";
             case Win.Note: return noteTitle;

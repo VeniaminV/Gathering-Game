@@ -16,6 +16,16 @@ using UnityEngine;
 public static partial class Program
 {
     static int fails, passes;
+    // v0.26: containers open a chest window; take everything in it (like tapping "Take all") and close it
+    static int TakeOpen()
+    {
+        var G = GameManager.I;
+        if (G.hud.win != HUD.Win.Chest) return 0;
+        var id = (string)typeof(HUD).GetField("chestId", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(G.hud);
+        int n = Chests.TakeAll(Chests.Find(id));
+        G.hud.win = HUD.Win.None;
+        return n;
+    }
     static string[] args0 = new string[0];
     static string dumpDir; // optional: write scene snapshots (JSON) for a 3D preview
     static bool verbose = Environment.GetEnvironmentVariable("VERBOSE") == "1";
@@ -633,9 +643,13 @@ public static partial class Program
         Frames(2);
         int coins = G.S.coins, items = G.S.items.Sum(), carried = G.CarriedCount, stored = G.S.stored.Sum();
         Check(spot.Available, "the search spot is available when you're inside");
+        G.DepositAll(); carried = 0;
         spot.Interact(G.player);
         Frames(90);
         Check(spot.Searched, "searching finishes and is remembered");
+        TakeOpen();
+        var lc = Chests.Find("loot_" + spot.id); if (lc != null) Chests.TakeAll(lc); // a diary page can open instead of the chest window
+        Check(lc == null || lc.items.Count == 0 || G.CarriedCount >= G.S.backpackCap, "what was in it is in your backpack now");
         Check(G.S.coins != coins || G.S.items.Sum() != items || G.CarriedCount != carried || G.S.stored.Sum() != stored || G.S.Stat("searched") == 1, "searching gave something (or an empty message)");
         Check(!spot.Available, "a searched spot can't be searched again");
         Check(G.S.flags.Contains("loot_" + spot.id), "the searched flag is in the save");
@@ -1110,10 +1124,12 @@ public static partial class Program
             G.player.Teleport(junk.transform.position + new Vector3(0, 0, -6)); Frames(5);
             Check(junk.Found, "walking up to a site discovers it");
             var cache = junk.GetComponentsInChildren<Cache>()[0];
-            int scrap0 = G.S.stored[2];
+            G.DepositAll();
             Check(cache.Ready, "its cache is full");
             cache.Interact(G.player);
-            Check(G.S.stored[2] >= scrap0 + 8 && !cache.Ready, "searching it sends good loot home");
+            Check(G.hud.win == HUD.Win.Chest, "opening it shows what's inside (v0.26)");
+            TakeOpen();
+            Check(G.S.carried[2] >= 8 && !cache.Ready, "you take the loot into your backpack");
             G.S.nights += Cache.RefillNights; Frames(2);
             Check(cache.Ready, "it refills after a few nights");
             int richScrap = ResourceNode.All.Count(n => n.res == Res.Scrap && Vector3.Distance(n.transform.position, junk.transform.position) < 8f);
@@ -1222,7 +1238,7 @@ public static partial class Program
             var sc = sd.transform.parent.GetComponentInChildren<Cache>();
             int st0 = G.S.Stat("stashes");
             Check(sd.Cleared && sc != null && sc.hidden && sc.Ready, "a cleared pocket has a hidden stash");
-            sc.Interact(G.player);
+            sc.Interact(G.player); TakeOpen();
             Check(G.S.Stat("stashes") == st0 + 1 && !sc.Ready, "searching it counts as a found stash");
 
             // v0.23: no fences, a closed ring of junk piles, and any pile is a way in
@@ -1940,7 +1956,7 @@ public static partial class Program
             Check(vd.barrier.activeSelf && vd.Available, "a few nights later it's locked again (like the crates, it resets)");
             var crate = GameObject.Everything.Select(g => g.GetComponent<Cache>()).First(c => c != null && c.id.StartsWith("dun_") && c.bonus != Item.None && c.Ready);
             crate.bonusChance = 1f; int had = G.S.items[(int)crate.bonus];
-            crate.Interact(G.player);
+            crate.Interact(G.player); TakeOpen();
             Check(G.S.items[(int)crate.bonus] == had + 1, "supply crates down here sometimes hold a keycard");
             int cards0 = G.S.items[(int)lvl.keycard], tries = 0;
             while (G.S.items[(int)lvl.keycard] == cards0 && tries++ < 80) { var c = Enemy.Spawn(EnemyKind.CaveBat, lvl.Center, 4, false); c.Damage(9999, true, true); Frames(1); }
@@ -2237,7 +2253,7 @@ public static partial class Program
                 Frames(150);
                 Check(drop.Available, "then you can open it");
                 int coins0 = G.S.coins, drops0 = G.S.Stat("drops");
-                drop.Interact(G.player); Frames(5);
+                G.DepositAll(); drop.Interact(G.player); TakeOpen(); Frames(5);
                 Check(G.S.Stat("drops") == drops0 + 1 && G.S.coins > coins0 && !G.drops.Where.HasValue, "good loot, and it's gone from the map");
                 G.S.nights += 0; Frames(70);
                 Check(G.drops.Current == null || !G.drops.Where.HasValue, "only one per drop day");
@@ -2378,6 +2394,73 @@ public static partial class Program
             if (!t1) G.S.built.Remove("tower1"); if (!radio) G.S.built.Remove("radio"); if (!qf) G.S.flags.Remove("site_quarry");
             G.S.zonesUnlocked = zu; if (heart) G.SetFlag("boss_Heart");
             G.player.Teleport(World.BaseCenter + new Vector3(2, 0, -3)); Frames(30);
+        }
+
+        // v0.26: Last Day on Earth style containers, backpack screen, quick slots and the F food
+        {
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            G.hud.win = HUD.Win.None; Frames(2);
+            var box = GameObject.Everything.Select(o => o.GetComponent<LootCrate>()).First(c => c != null);
+            G.player.Teleport(Obstacles.Resolve(box.transform.position + new Vector3(0, 0, -1.4f), 0.45f)); Frames(3);
+            G.S.caches.RemoveAll(k => k.k.StartsWith("crate_"));
+            box.Interact(G.player);
+            Check(G.hud.win == HUD.Win.Chest, "opening a supply crate opens its window");
+            var cid = (string)typeof(HUD).GetField("chestId", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(G.hud);
+            var ch = Chests.Fresh(cid);
+            Chests.Put(ch, Chests.K(Res.Stone), 20); Chests.Put(ch, Chests.K(Item.Bandage), 2); Chests.Put(ch, Chests.GoldKey, 5);
+            G.DepositAll(); G.S.carried[(int)Res.Wood] = G.S.backpackCap - 5;
+            int band0 = G.S.items[(int)Item.Bandage], gold0 = G.S.coins;
+            Chests.TakeAll(ch);
+            Check(G.S.carried[(int)Res.Stone] == 5 && G.S.items[(int)Item.Bandage] == band0 + 2 && G.S.coins == gold0 + 5, "Take all: items and gold always fit, resources only as far as the backpack has room");
+            Check(ch.items.Count == 1 && ch.items[0].v == 15 && box.Available, "what didn't fit stays in the crate, and you can come back for it");
+            G.hud.win = HUD.Win.None; G.DepositAll();
+            box.Interact(G.player);
+            Check(G.hud.win == HUD.Win.Chest && Chests.Find(cid).items[0].v == 15, "opening it again shows the leftovers (no refill yet)");
+            G.S.carried[(int)Res.Scrap] = 4;
+            Chests.PutBack(Chests.Find(cid), Res.Scrap);
+            Check(G.S.carried[(int)Res.Scrap] == 0 && Chests.Find(cid).items.Exists(k => k.k == "r:Scrap" && k.v == 4), "you can leave something of yours in it to make room");
+            var back = JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(G.S));
+            Check(back.chests.Exists(c => c.id == cid && c.items.Count == 2), "what's left in containers is saved");
+            // the screens draw (both backpack tabs and the chest), with things selected
+            var onGui3 = typeof(HUD).GetMethod("OnGUI", BindingFlags.Instance | BindingFlags.NonPublic);
+            GUI.skin = new GUISkin { label = new GUIStyle(), box = new GUIStyle(), button = new GUIStyle() }; GUIStyle.none = new GUIStyle();
+            int errs = errors.Count;
+            void Pass() { foreach (var et in new[] { EventType.Layout, EventType.Repaint }) { Event.current = new Event { type = et, mousePosition = new Vector2(-9, -9) }; GUILayout.Reset(); try { onGui3.Invoke(G.hud, null); } catch (TargetInvocationException ex) when (ex.InnerException is ExitGUIException) { } catch (TargetInvocationException ex) { errors["backpack ui: " + ex.InnerException.Message] = 1; } } Event.current = null; }
+            Pass();
+            G.hud.Open(HUD.Win.Inventory);
+            G.S.items[(int)Item.LeatherVest] = 1; G.Equip(Item.LeatherVest); G.S.items[(int)Item.CookedMeat] += 2; G.S.carried[(int)Res.Wood] = 3;
+            foreach (var sel in new[] { null, "r:Wood", "i:CookedMeat", "i:LeatherVest", "slot:0", "slot:1", "i:Bat", "i:Arrow" })
+            {
+                typeof(HUD).GetField("invSel", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(G.hud, sel);
+                Pass();
+            }
+            typeof(HUD).GetField("tab", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(G.hud, 1); Pass();
+            Check(errors.Count == errs, "the backpack screen (you in your armour, the grid, details, quick slots) and the chest window draw without errors");
+            G.hud.win = HUD.Win.None; Frames(2);
+            // quick slots
+            G.S.hotbar.Clear(); G.S.hotbarSeen.Clear();
+            G.S.items[(int)Item.Bat] = 1; G.S.items[(int)Item.Bow] = 1;
+            Hotbar.Noticed();
+            Check(Hotbar.Bar[0] == (int)Item.Bat && Hotbar.Bar[1] == (int)Item.Bow, "your weapons go on the quick slots by themselves");
+            Hotbar.Set(-1, Item.Bow); Hotbar.Noticed();
+            Check(Hotbar.SlotOf(Item.Bow) < 0, "take one off the bar and it stays off");
+            Hotbar.Set(2, Item.Bandage);
+            G.S.items[(int)Item.Bandage] = 3; G.player.health = G.player.maxHealth * 0.5f;
+            Input.pressed.Add(KeyCode.Alpha3); Frames(1); Input.pressed.Clear(); Frames(1);
+            Check(G.S.items[(int)Item.Bandage] == 2, "pressing 3 uses the bandage in slot 3");
+            G.player.SelectWeapon(Item.None);
+            Input.pressed.Add(KeyCode.Alpha1); Frames(1); Input.pressed.Clear(); Frames(1);
+            Check(G.player.Weapon == Item.Bat, "pressing 1 takes out the bat in slot 1");
+            // F eats the food you picked; foods stay separate
+            foreach (var f in Data.Heals) G.S.items[(int)f] = 0;
+            G.S.items[(int)Item.Berries] = 5; G.S.items[(int)Item.CookedMeat] = 1;
+            G.S.quickFood = (int)Item.CookedMeat;
+            G.player.health = G.player.maxHealth * 0.3f; G.player.UseHeal();
+            Check(G.S.items[(int)Item.CookedMeat] == 0 && G.S.items[(int)Item.Berries] == 5, "F eats the food you picked (Cooked Meat), not the first thing in the bag");
+            G.player.health = G.player.maxHealth * 0.3f; G.player.UseHeal();
+            Check(G.S.items[(int)Item.Berries] == 4, "when that runs out, F falls back to something else (and tells you)");
+            G.S.quickFood = -1;
+            G.hud.win = HUD.Win.None; Frames(2);
         }
 
         // v0.25: the CellCog 3D models replace the blocks (sized and placed like the blocks; the blocks' colliders stay)

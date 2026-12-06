@@ -79,7 +79,8 @@ public class MobileControls : MonoBehaviour
         bool canInteract = g.player.focusInteract != null;
         Circle(InteractC, BtnR, new Color(0.38f, 0.66f, 0.92f, canInteract ? 0.9f : 0.3f), "Use");
         Circle(WeaponC, BtnR * 0.8f, new Color(0.25f, 0.2f, 0.17f, 0.75f), "Swap");
-        Circle(HealC, BtnR * 0.8f, new Color(0.3f, 0.6f, 0.38f, 0.8f), "Heal");
+        var qf = GameManager.I != null && GameManager.I.S != null ? Hotbar.QuickFood() : Item.None; // shows what Heal will eat (pick it in the backpack)
+        Circle(HealC, BtnR * 0.8f, new Color(0.3f, 0.6f, 0.38f, 0.8f), qf == Item.None ? "Heal" : Data.Name(qf).Split(' ')[0]);
     }
 
     void Circle(Vector2 screenPos, float r, Color c, string label = null)

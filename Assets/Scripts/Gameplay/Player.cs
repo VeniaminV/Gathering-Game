@@ -146,7 +146,8 @@ public class Player : MonoBehaviour
             if (GameInput.WeaponNextDown) CycleWeapon();
             if (GameInput.AmmoDown) CycleAmmo();
             if (GameInput.HealDown) UseHeal();
-            for (int i = 0; i < Data.Weapons.Length; i++) if (GameInput.Down(KeyCode.Alpha1 + i)) SelectWeapon(Data.Weapons[i]);
+            for (int i = 0; i < Hotbar.Slots; i++) if (GameInput.Down(KeyCode.Alpha1 + i)) Hotbar.Use(i); // v0.26: the quick slots
+            if ((noticeT -= Time.deltaTime) <= 0) { noticeT = 0.5f; Hotbar.Noticed(); }
 
             bool overUI = !GameInput.UsingTouch && !GameInput.PadActive && G.hud.PointerOverUI(GameInput.MousePos);
             bool attack = GameInput.AttackHeld && !overUI;
@@ -357,12 +358,15 @@ public class Player : MonoBehaviour
         }
     }
 
+    float noticeT;
+    // F: eat the food you picked for F in the backpack (or, if that's run out / not picked, the first food you have)
     public void UseHeal()
     {
         if (health >= maxHealth) { G.hud.ToastOnce("Already at full health"); return; }
-        foreach (var it in Data.Heals)
-            if (G.Has(it)) { Eat(it); return; }
-        G.hud.ToastOnce("No food or meds! Pick berries or craft bandages.");
+        var it = Hotbar.QuickFood();
+        if (it == Item.None) { G.hud.ToastOnce("No food or meds! Pick berries or craft bandages."); return; }
+        if (G.S.quickFood >= 0 && (int)it != G.S.quickFood) G.hud.ToastOnce($"Out of {Data.Name((Item)G.S.quickFood)} - ate {Data.Name(it)} instead");
+        Eat(it);
     }
 
     // eat / use one food or med item: heals, and some meals give a buff

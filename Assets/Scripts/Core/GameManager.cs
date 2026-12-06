@@ -6,7 +6,7 @@ using UnityEngine;
 public class GameManager : MonoBehaviour
 {
     public static GameManager I;
-    public const string Version = "0.26 (Dec 6 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
+    public const string Version = "0.27 (Dec 6 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
 
     public SaveData S;
     public Player player;
@@ -263,6 +263,8 @@ public class GameManager : MonoBehaviour
             if (f.StartsWith("vault_") || f.StartsWith("cvault_")) return n < period - 1;
             return false;
         });
+        // loot nobody came back for (Sinkhole runs make new crates every time)
+        S.chests.RemoveAll(c => c.items.Count == 0 || c.night < S.nights - 12);
     }
     public void SetFlag(string f) { if (!S.flags.Contains(f)) S.flags.Add(f); }
     public bool Built(string id) => S.built.Contains(id);
