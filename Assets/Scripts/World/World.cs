@@ -265,7 +265,11 @@ public partial class World : MonoBehaviour
         {
             int s = i % 2 == 0 ? -1 : 1;
             var p = new Vector3(s * 4.3f, 0, 34 + i * 10);
-            if (Claim(p, 0.4f)) Models.StreetLamp(Root, p, s * 90);
+            if (Claim(p, 0.4f))
+            {
+                Models.StreetLamp(Root, p, s * 90);
+                if (i % 2 == 1) { var sl = Root.GetChild(Root.childCount - 1); var olds = NewArt.Shown(sl); if (NewArt.Box(sl, "VineStreetlight", Vector3.zero, new Vector3(1f, 3.6f, 1f), 0, NewArt.Fit.Height) != null) NewArt.Hide(olds); }
+            }
         }
         Vector3? last = null;
         for (float z = 33; z < 68; z += 11.5f)
@@ -281,12 +285,33 @@ public partial class World : MonoBehaviour
 
         // city avenue: bus stop, traffic lights, barricades
         if (Claim(new Vector3(6.0f, 0, 158), 1.7f)) Models.BusStop(Root, new Vector3(6.0f, 0, 158), 90);
+        // two old gas pumps by the bus stop (only checked, not marked, so nothing placed after them moves)
+        foreach (var gp in new[] { new Vector3(6.4f, 0, 162.6f), new Vector3(6.4f, 0, 164.8f) })
+            if (NewArt.Has("GasPump") && Free(gp, 0.6f))
+            {
+                var pump = Art.Node("Gas pump", Root, gp);
+                pump.localEulerAngles = new Vector3(0, 90, 0);
+                Art.P(PrimitiveType.Cube, pump, new Vector3(0, 0.8f, 0), new Vector3(0.6f, 1.6f, 0.5f), Art.Hex("#C0392B"), true);
+                NewArt.Apply(pump, "GasPump");
+            }
         foreach (var tp in new[] { new Vector3(-4.7f, 0, 148), new Vector3(4.7f, 0, 186) })
             if (Claim(tp, 0.4f)) Models.TrafficLight(Root, tp, tp.x < 0 ? -90 : 90);
         for (int i = 0; i < 4; i++)
             if (TryPlace(2, 1f, out var bp, false, 146)) Models.Barricade(Root, bp, R(0, 180));
         for (int i = 0; i < 2; i++)
             if (TryPlace(2, 0.4f, out var hy, false, 146)) Models.Hydrant(Root, hy);
+
+        // crystal lamps along the Hollow road (v0.27; checked, not marked, so nothing placed after them moves)
+        for (int i = 0; i < 4; i++)
+        {
+            int sd = i % 2 == 0 ? -1 : 1;
+            var lp = new Vector3(sd * 4.6f, 0, 4 * ZoneLen + 8 + i * 9f);
+            if (!NewArt.Has("CrystalLampPost") || !Free(lp, 0.4f)) continue;
+            var cl = Art.Node("Crystal lamp", Root, lp);
+            Art.P(Cube, cl, new Vector3(0, 1.3f, 0), new Vector3(0.2f, 2.6f, 0.2f), Models.Crystal, true);
+            NewArt.Apply(cl, "CrystalLampPost");
+            DayNight.NightLights.Add(Art.PointLight(cl, new Vector3(0, 2.2f, 0), Models.Crystal, 9, 1.6f));
+        }
 
         // frozen station: flags, a snowman someone built before it all went wrong
         foreach (var fp in new[] { new Vector3(2.5f, 0, 238), new Vector3(-3f, 0, 256) })
@@ -329,6 +354,7 @@ public partial class World : MonoBehaviour
         // one continuous fence: a 16-sided ring, with openings where the road crosses (north and south)
         const int sides = 16;
         float fr = BaseRadius + 0.5f;
+        var gatePosts = new List<Transform>();
         Vector3 Corner(int k) { float a = (k * 360f / sides + 360f / sides / 2f) * Mathf.Deg2Rad; return BaseCenter + new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * fr; }
         for (int k = 0; k < sides; k++)
         {
@@ -336,8 +362,15 @@ public partial class World : MonoBehaviour
             if (gap) continue;
             bool gapBefore = k == 0 || k == sides / 2, gapAfter = k == sides - 2 || k == sides / 2 - 2;
             Models.FenceRun(Root, Corner(k), Corner(k + 1), gapBefore, true);
-            if (gapBefore) Models.GatePost(Root, Corner(k));
-            if (gapAfter) Models.GatePost(Root, Corner(k + 1));
+            if (gapBefore) gatePosts.Add(Models.GatePost(Root, Corner(k)));
+            if (gapAfter) gatePosts.Add(Models.GatePost(Root, Corner(k + 1)));
+        }
+        // the two camp entrances: a gate frame with a hanging sign over each gap (the lantern posts go)
+        foreach (int k in new[] { sides / 2 - 1, sides - 1 })
+        {
+            Vector3 a = Corner(k), b = Corner(k + 1), d = b - a;
+            if (NewArt.Box(Root, "GatePosts", (a + b) / 2f, new Vector3(d.magnitude + 0.5f, 3f, 0.5f), Mathf.Atan2(-d.z, d.x) * Mathf.Rad2Deg, NewArt.Fit.Height) != null)
+                foreach (var gp in gatePosts) if (gp != null && (gp.position - a).sqrMagnitude + (gp.position - b).sqrMagnitude < d.sqrMagnitude * 1.5f) NewArt.Hide(NewArt.Shown(gp));
         }
 
         // camp layout (v0.11): a plaza round the fire, a crafting row to the west, homes to the east,
@@ -372,7 +405,7 @@ public partial class World : MonoBehaviour
         st.gameObject.AddComponent<Stash>().range = 2.8f;
         spots["stash"] = st.position;
         var s2 = Art.Node("lv2", st, Vector3.zero);
-        Models.Crate(Art.Node("c", s2, new Vector3(1.2f, 0, 0.2f)), Art.Hex("#B07A45"));
+        Models.Crate(Art.Node("c", s2, new Vector3(1.2f, 0, 0.2f)), Art.Hex("#B07A45"), true);
         Models.Barrel(s2, new Vector3(-1.1f, 0, 0.3f), Art.Hex("#6B8E4E"));
         var s3 = Art.Node("lv3", st, Vector3.zero);
         Art.P(PrimitiveType.Cube, s3, new Vector3(0, 2.3f, -0.2f), new Vector3(3.6f, 0.12f, 2f), new Vector3(-10, 0, 0), Art.Hex("#8E4B3A"));
@@ -384,11 +417,11 @@ public partial class World : MonoBehaviour
         Models.Barrel(Root, new Vector3(8.6f, 0, 1.6f), Art.Hex("#4F7CAC"));
         Models.Barrel(Root, new Vector3(9.4f, 0, 2.6f), Art.Hex("#B5533C"));
         var sc = Art.Node("Crates", Root, new Vector3(8.9f, 0, 4.6f));
-        Models.Crate(sc, Art.Hex("#B08050"));
+        Models.Crate(sc, Art.Hex("#B08050"), true);
         var sc2 = Art.Node("Crate2", sc, new Vector3(0.15f, 0.86f, 0.05f));
         sc2.localEulerAngles = new Vector3(0, 20, 0);
         sc2.localScale = Vector3.one * 0.75f;
-        Models.Crate(sc2, Art.Hex("#C8955D"));
+        Models.Crate(sc2, Art.Hex("#C8955D"), true);
         Models.WoodPile(Root, new Vector3(2.8f, 0, 1.2f), 0);
 
         // farm plots: south-west (tilled rows, ready for planting)
@@ -521,6 +554,9 @@ public partial class World : MonoBehaviour
         if (lv2 != null) { l2 = Art.Node("lv2", builtT, Vector3.zero); lv2(l2); }
         if (lv3 != null) { l3 = Art.Node("lv3", builtT, Vector3.zero); lv3(l3); }
         levelVis[id] = new[] { l2, l3 };
+        // v0.27: some buildings get a whole new model when they level up (in place of the level-1 one + the extra bits)
+        if (id == "workbench") NewArt.Levels(builtT, "Workbench", l2, "WorkbenchLv2", l3, "WorkbenchLv3");
+        if (id == "workshop") NewArt.Levels(builtT, "Workshop", l2, "WorkshopUpgraded", null, null);
         // a porch roof on a walk-in building fades along with its roof
         var walk = builtT.GetComponentInChildren<WalkIn>(true);
         if (walk != null && walk.fader != null)
@@ -655,7 +691,8 @@ public partial class World : MonoBehaviour
             Art.P(PrimitiveType.Cube, crater, new Vector3(Mathf.Sin(a) * 8.5f, 0.5f, Mathf.Cos(a) * 8.5f), new Vector3(R(1.5f, 2.5f), R(0.6f, 1.4f), 1.2f),
                 new Vector3(R(-15, 15), -i * (360f / 14), R(-20, 20)), Art.Hex("#5A5060"), true);
         }
-        Art.P(PrimitiveType.Sphere, crater, new Vector3(0, 0.3f, 0), new Vector3(3, 1.6f, 3), Art.Hex("#2E2438"));
+        var hole = Art.P(PrimitiveType.Sphere, crater, new Vector3(0, 0.3f, 0), new Vector3(3, 1.6f, 3), Art.Hex("#2E2438"));
+        if (NewArt.Box(crater, "Crater", Vector3.zero, new Vector3(13f, 1.5f, 13f), 0, NewArt.Fit.Longest) != null) hole.GetComponent<Renderer>().enabled = false;
         Art.PointLight(crater, new Vector3(0, 2, 0), Models.Crystal, 16, 2);
         for (int i = 0; i < 7; i++)
         {
@@ -716,7 +753,7 @@ public partial class World : MonoBehaviour
             float a = i * 36f * Mathf.Deg2Rad;
             var t = Art.Node("ArenaSpire", arena, new Vector3(Mathf.Sin(a) * 10.5f, 0, Mathf.Cos(a) * 10.5f));
             t.localScale = Vector3.one * R(1.2f, 1.8f);
-            Models.Spire(t, true, i % 3 == 0);
+            Models.Spire(t, true, i % 3 == 0, "HeartPillar");
         }
         Art.P(PrimitiveType.Cylinder, arena, new Vector3(0, 0.3f, 0), new Vector3(5, 0.3f, 5), Art.Hex("#3E3550"), true);
         spots["heart"] = HeartCenter;
@@ -900,6 +937,7 @@ public partial class World : MonoBehaviour
             t.rotation = Quaternion.Euler(0, p.x > 0 ? -90 : 90, 0); // face the road
             var ruin = Models.RadioMast(t, false);
             var built = Models.RadioMast(t, true);
+            NewArt.Apply(built, "TravelTower");
             Art.P(PrimitiveType.Sphere, built, new Vector3(0, 6.6f, 0), Vector3.one * 0.45f, new Color(0.45f, 0.85f, 1f), false, 3f);
             Art.PointLight(built, new Vector3(0, 6.6f, 0), new Color(0.5f, 0.85f, 1f), 9f, 1.5f);
             var tt = t.gameObject.AddComponent<TravelTower>();
@@ -946,6 +984,8 @@ public partial class World : MonoBehaviour
         Art.P(PrimitiveType.Cube, sign, new Vector3(0, 0.8f, 0), new Vector3(0.12f, 1.6f, 0.12f), Models.DarkWood, true);
         Art.P(PrimitiveType.Cube, sign, new Vector3(0, 1.45f, 0), new Vector3(1.3f, 0.5f, 0.08f), Models.Wood);
         Art.P(PrimitiveType.Cube, sign, new Vector3(0, 1.45f, -0.05f), new Vector3(1.1f, 0.08f, 0.02f), Art.Hex("#3A2A1E"));
+        var site0 = site;
+        site = Art.Node("props", site0, Vector3.zero);
         switch (z)
         {
             case 0: // gas station: small canopy over two pumps
@@ -985,6 +1025,11 @@ public partial class World : MonoBehaviour
                 }
                 break;
         }
+        // wide, low places fit by their longest side (a quarry or a plane fitted to the blocks' height would be a toy)
+        z = Mathf.Clamp(z, 0, 4);
+        NewArt.Apply(site, new[] { "GasStation", "Quarry", "JunkStack", "CargoPlane", "GrottoArch" }[z],
+            z == 0 || z == 4 ? NewArt.Fit.Height : NewArt.Fit.Longest, scale: z == 3 ? 1.5f : 1f);
+        NewArt.Apply(sign, "Signpost");
     }
 
     void Crate(Vector3 p)

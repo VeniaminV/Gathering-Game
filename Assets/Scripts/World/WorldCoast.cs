@@ -46,9 +46,26 @@ public partial class World
         Wall(new Vector3(cx, 2, shore + 34.5f), new Vector3(16, 4, 1));
         Wall(new Vector3(cx - 4.8f, 2, shore + 21.5f), new Vector3(5.6f, 4, 1));
         Wall(new Vector3(cx + 4.8f, 2, shore + 21.5f), new Vector3(5.6f, 4, 1));
+        int pierMark = Root.childCount;
         Art.P(PrimitiveType.Cube, Root, new Vector3(cx, 0.1f, shore + 11), new Vector3(3.6f, 0.2f, 22.4f), Models.Wood, true);
         for (float z = shore + 1; z < shore + 22; z += 1.1f) Art.P(PrimitiveType.Cube, Root, new Vector3(cx, 0.21f, z), new Vector3(3.6f, 0.02f, 0.06f), Models.DarkWood);
         for (float z = shore + 3; z < shore + 22; z += 4f) for (int s = -1; s <= 1; s += 2) Art.P(PrimitiveType.Cylinder, Root, new Vector3(cx + s * 1.9f, 0.4f, z), new Vector3(0.22f, 0.5f, 0.22f), Models.DarkWood);
+        if (NewArt.Has("Pier"))
+        {
+            var pier = Art.Node("Pier", Root, Vector3.zero);
+            var kids = new List<Transform>();
+            for (int i = pierMark; i < Root.childCount; i++) if (Root.GetChild(i) != pier) kids.Add(Root.GetChild(i));
+            foreach (var k in kids) k.SetParent(pier, true);
+            var deck = NewArt.Shown(pier);
+            for (int i = 0; i < 5; i++) NewArt.Box(pier, "Pier", new Vector3(cx, -0.45f, shore + 0.2f + i * 4.48f + 2.24f), new Vector3(3.8f, 0.7f, 4.5f), 0, NewArt.Fit.Stretch);
+            NewArt.Hide(deck);
+        }
+        // dunes behind the beach, outside the walls
+        for (int i = 0; i < 10; i++)
+        {
+            var dp = new Vector3(i < 5 ? x0 - 7f : x0 + W + 7f, 0, z0 + 8 + (i % 5) * 14f);
+            NewArt.Box(Root, "HillCoast", dp, new Vector3(11f, 2f, 11f), i * 71f, NewArt.Fit.Longest);
+        }
         Art.P(PrimitiveType.Cube, Root, new Vector3(cx, 0.1f, shore + 28), new Vector3(14, 0.2f, 13), Art.Hex("#7E776E"), true);          // the old concrete jetty
         for (int i = 0; i < 4; i++) Art.P(PrimitiveType.Cylinder, Root, new Vector3(cx + (i < 2 ? -6 : 6), 0.5f, shore + (i % 2 == 0 ? 23 : 33)), new Vector3(0.4f, 0.4f, 0.4f), Art.Hex("#3D3D3D")); // bollards
 
@@ -110,6 +127,7 @@ public partial class World
         Art.P(PrimitiveType.Cube, hull, new Vector3(0, 3.6f, -1.5f), new Vector3(2.6f, 2.2f, 3f), Color.white);
         Art.P(PrimitiveType.Cube, hull, new Vector3(0, 6.5f, 2f), new Vector3(0.25f, 6f, 0.25f), Models.DarkWood);
         Art.P(PrimitiveType.Cube, hull, new Vector3(-2.25f, 1.8f, 2f), new Vector3(0.05f, 0.5f, 3.2f), Color.white); // painted name
+        NewArt.Apply(hull, "ShipWreck", NewArt.Fit.Longest);
         Obstacles.Add(Art.Node("solid", Root, sw), Vector3.zero, 3f, 5.5f);
         Note("note_ship", "Captain's log, R/V Albatross", sw + new Vector3(4.2f, 0, -3f),
             "Day 41. The fragment we tracked came down in the bay, not on land like the first.\n" +
@@ -123,9 +141,16 @@ public partial class World
         {
             var hp = new Vector3(x0 + 30 + (i % 3) * 22, 0, z0 + 18 + (i / 3) * 16);
             Hold(hp, 5f);
+            int hm = Root.childCount;
             Box(hp, new Vector3(7, 3.2f, 5.5f), walls[i % 4]);
             Art.P(PrimitiveType.Cube, Root, hp + new Vector3(0, 3.7f, 0), new Vector3(7.4f, 1f, 6f), i % 2 == 0 ? Art.Hex("#4A5A7A") : Art.Hex("#8E4B3A"));
             Art.P(PrimitiveType.Cube, Root, hp + new Vector3(0, 1f, -2.78f), new Vector3(1f, 2f, 0.06f), Models.DarkWood);
+            var house = Art.Node("Harbor house " + i, Root, hp);
+            var hk = new List<Transform>();
+            for (int k = hm; k < Root.childCount; k++) if (Root.GetChild(k) != house) hk.Add(Root.GetChild(k));
+            foreach (var k in hk) k.SetParent(house, true);
+            house.localEulerAngles = Vector3.zero;
+            NewArt.Apply(house, i == 4 ? "NetShed" : "HarborHouse", NewArt.Fit.Longest);
         }
         var hatch = new Vector3(cx + 8, 0, z0 + 28);
         Hold(hatch, 2f);
@@ -138,8 +163,9 @@ public partial class World
                 boat.localEulerAngles = new Vector3(0, R(0, 360), R(-8, 8));
                 Art.P(PrimitiveType.Cube, boat, new Vector3(0, 0.35f, 0), new Vector3(1.3f, 0.7f, 3.4f), new[] { Art.Hex("#C0504D"), Art.Hex("#4F81BD"), Art.Hex("#F2E8D5") }[b % 3], true);
                 Art.P(PrimitiveType.Cube, boat, new Vector3(0, 0.72f, 0), new Vector3(1.1f, 0.05f, 3.1f), Models.Wood);
+                NewArt.Apply(boat, "FishingBoat", NewArt.Fit.Longest, align: true);
             }
-        for (int n = 0; n < 5; n++) if (Spot(0.8f, out var np)) { Models.Crate(Art.Node("crate", Root, np), Art.Hex("#B08050")); Art.P(PrimitiveType.Cube, Root, np + new Vector3(0.7f, 0.05f, 0.3f), new Vector3(1f, 0.05f, 0.8f), Art.Hex("#6B8E7A")); }
+        for (int n = 0; n < 5; n++) if (Spot(0.8f, out var np)) { Models.Crate(Art.Node("crate", Root, np), Art.Hex("#B08050"), true); Art.P(PrimitiveType.Cube, Root, np + new Vector3(0.7f, 0.05f, 0.3f), new Vector3(1f, 0.05f, 0.8f), Art.Hex("#6B8E7A")); }
         var fish = Art.Node("Pier fishing", Root, new Vector3(cx + 1.2f, 0.2f, shore + 8));
         fish.gameObject.AddComponent<FishingSpot>().range = 2.2f;
 
@@ -297,10 +323,12 @@ public partial class World
         if (hasVault)
         {
             var door = Art.Node("Vault door", root, new Vector3(ax, 0, az + 0.3f));
-            var bar = Art.P(PrimitiveType.Cube, door, Vector3.up * 1.3f, new Vector3(3.2f, 2.6f, 0.5f), Art.Hex("#5A6470"), true);
-            Art.P(PrimitiveType.Cube, bar.transform, new Vector3(0, 0.15f, -0.52f), new Vector3(0.25f, 0.18f, 0.25f), KeycardColor(keycard), false, 1.6f);
+            var gate = Art.Node("gate", door, Vector3.zero);
+            var bar = Art.P(PrimitiveType.Cube, gate, Vector3.up * 1.3f, new Vector3(3.2f, 2.6f, 0.5f), Art.Hex("#5A6470"), true);
+            var light = Art.P(PrimitiveType.Cube, bar.transform, new Vector3(0, 0.15f, -0.52f), new Vector3(0.25f, 0.18f, 0.25f), KeycardColor(keycard), false, 1.6f);
             Obstacles.Add(bar.transform, Vector3.zero, 1.6f, 0.25f);
-            var kd = door.gameObject.AddComponent<KeycardDoor>(); kd.card = keycard; kd.flagBase = "vault_" + vaultId; kd.barrier = bar; kd.range = 2.6f;
+            if (NewArt.Apply(gate, "VaultDoor", NewArt.Fit.Stretch) != null) light.GetComponent<Renderer>().enabled = true; // the card reader's color stays
+            var kd = door.gameObject.AddComponent<KeycardDoor>(); kd.card = keycard; kd.flagBase = "vault_" + vaultId; kd.barrier = gate.gameObject; kd.range = 2.6f;
             Art.PointLight(door, new Vector3(0, 2.4f, -1f), KeycardColor(keycard), 5, 1.2f);
             for (int k = 0; k < 2; k++) Crate(new Vector3(ax + (k == 0 ? -2f : 2f), 0, az + 5f), $"{a.id}_vault{k}", "vault locker", k == 0 ? Res.Gold : Res.Crystal, loot * 2f, Item.None, 0, Art.Hex("#8C99A6"), root);
         }
@@ -387,6 +415,7 @@ public partial class World
         var down = Art.Node("Stairs down", parent, p);
         Art.P(PrimitiveType.Cube, down, new Vector3(0, 0.05f, 0), new Vector3(2.2f, 0.1f, 2.2f), new Color(0.05f, 0.05f, 0.06f));
         for (int s = 0; s < 3; s++) Art.P(PrimitiveType.Cube, down, new Vector3(0, 0.12f, -0.8f + s * 0.5f), new Vector3(2f, 0.06f, 0.3f), wallC);
+        NewArt.Apply(down, "StairsDown", NewArt.Fit.Longest);
         return down;
     }
 

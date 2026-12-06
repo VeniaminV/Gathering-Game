@@ -61,7 +61,8 @@ public partial class World
             Art.P(PrimitiveType.Sphere, d, new Vector3(0, 1.2f, 0.9f), new Vector3(4.2f, 3.2f, 2.2f), id2rock(cave.id), true);
             Art.P(PrimitiveType.Cube, d, new Vector3(0, 1.25f, -0.1f), new Vector3(2.4f, 2.5f, 0.3f), Art.Hex("#5A6470"));
             Art.P(PrimitiveType.Cylinder, d, new Vector3(0, 1.25f, -0.28f), new Vector3(1.2f, 0.06f, 1.2f), new Vector3(90, 0, 0), Art.Hex("#8C99A6"));
-            Art.P(PrimitiveType.Cube, d, new Vector3(0.95f, 1.2f, -0.3f), new Vector3(0.25f, 0.3f, 0.06f), KeycardColor(card), false, 1.6f);
+            var reader = Art.P(PrimitiveType.Cube, d, new Vector3(0.95f, 1.2f, -0.3f), new Vector3(0.25f, 0.3f, 0.06f), KeycardColor(card), false, 1.6f);
+            if (NewArt.Apply(d, "VaultDoor") != null) reader.GetComponent<Renderer>().enabled = true;
             Art.PointLight(d, new Vector3(0, 2.3f, -0.8f), KeycardColor(card), 5, 1.2f);
             Obstacles.Add(d, new Vector3(0, 0, 0.5f), 1.4f, 0.8f);
             var hatch = d.gameObject.AddComponent<VaultHatch>();

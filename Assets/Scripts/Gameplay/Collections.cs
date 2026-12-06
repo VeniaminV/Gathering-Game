@@ -152,6 +152,7 @@ public class Collections : MonoBehaviour
         Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.8f, 0.24f), new Vector3(2.1f, 1.6f, 0.05f), Models.Wood);
         for (int k = 0; k < 3; k++) Art.P(PrimitiveType.Cube, t, new Vector3(0, 0.08f + k * 0.7f, 0), new Vector3(2.0f, 0.06f, 0.5f), Models.DarkWood);
         Art.P(PrimitiveType.Cube, t, new Vector3(0, 1.62f, 0), new Vector3(2.2f, 0.08f, 0.56f), Models.DarkWood);
+        NewArt.Apply(t, "TrophyShelf", NewArt.Fit.Stretch);
         return t;
     }
     public static Vector3 ShelfSlot(int i) => new Vector3(-0.62f + (i % 3) * 0.62f, 0.11f + (i / 3) * 0.7f, -0.02f);

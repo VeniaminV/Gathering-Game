@@ -6,7 +6,7 @@ using UnityEngine;
 // doesn't change. Anything without a model yet keeps its blocks. Settings > "3D models" switches back to blocks.
 public static class NewArt
 {
-    public enum Fit { Height, Longest }
+    public enum Fit { Height, Longest, Stretch }
     static readonly Dictionary<string, GameObject> cache = new Dictionary<string, GameObject>();
     public static readonly Dictionary<string, int> Placed = new Dictionary<string, int>(); // how many of each are in the world
 
@@ -32,7 +32,7 @@ public static class NewArt
 
     // swap the blocks under root for the model. follow: what the model hangs off (say a character's body, so it bobs
     // and turns with it). Returns the model, or null if there isn't one (the blocks stay).
-    public static Transform Apply(Transform root, string key, Fit fit = Fit.Height, Transform follow = null, float scale = 1f, bool align = false)
+    public static Transform Apply(Transform root, string key, Fit fit = Fit.Height, Transform follow = null, float scale = 1f, bool align = false, bool forward = false)
     {
         if (root == null || !Has(key)) return null;
         Placed[key] = Placed.TryGetValue(key, out var n0) ? n0 + 1 : 1;
@@ -54,8 +54,15 @@ public static class NewArt
         var mb = LocalBounds(root, parts);
         if (mb.size.sqrMagnitude < 1e-6f) return m;
 
+        // held things (v0.27): the models are stood upright with the handle at the bottom, so tip them forward:
+        // handle in the hand, blade / head / muzzle pointing where the blocky one did (+z)
+        if (forward)
+        {
+            m.localRotation = Quaternion.Euler(90f, 0, 0) * m.localRotation;
+            mb = LocalBounds(root, parts);
+        }
         // held things: lay the model's long side along the blocky one's (a sword along the arm, not up in the air)
-        if (align)
+        else if (align)
         {
             int ao = Longest(ob.size), am = Longest(mb.size);
             if (ao != am)
@@ -64,6 +71,18 @@ public static class NewArt
                 m.localRotation = Quaternion.AngleAxis(90f, axis) * m.localRotation;
                 mb = LocalBounds(root, parts);
             }
+        }
+        if (fit == Fit.Stretch)
+        {
+            // logs, containers, buildings that come in many sizes: match the blocks' box on every axis
+            var hold = Art.Node("model " + key, m.parent, m.localPosition);
+            m.SetParent(hold, true);
+            m.name = "mesh";
+            var ss = new Vector3(ob.size.x / Mathf.Max(mb.size.x, 1e-4f), ob.size.y / Mathf.Max(mb.size.y, 1e-4f), ob.size.z / Mathf.Max(mb.size.z, 1e-4f));
+            hold.localScale = Vector3.Scale(ss, Vector3.one * scale);
+            mb = LocalBounds(root, parts);
+            hold.position += root.TransformVector(new Vector3(ob.center.x - mb.center.x, ob.min.y - mb.min.y, ob.center.z - mb.center.z));
+            return hold;
         }
         float s = fit == Fit.Height ? ob.size.y / mb.size.y : ob.size[Longest(ob.size)] / mb.size[Longest(mb.size)];
         if (fit == Fit.Height)
@@ -74,11 +93,70 @@ public static class NewArt
         }
         m.localScale = Vector3.one * s * scale;
         mb = LocalBounds(root, parts);
+        // characters and animals are one solid mesh (no limbs to swing): give them a waddle and a lean as they walk
+        if (follow != null) m.gameObject.AddComponent<Wiggle>();
         // stand it where the blocks stood: same middle, same bottom
         var shift = new Vector3(ob.center.x - mb.center.x, ob.min.y - mb.min.y, ob.center.z - mb.center.z);
         if (align) shift.y = ob.center.y - mb.center.y;
         m.position += root.TransformVector(shift);
         return m;
+    }
+
+    // a model in a box (center = middle of its base, local to parent), for things with no blocks of their own
+    // to stand in for: tiled fence pieces, hills past the edge. null if there's no model
+    public static Transform Box(Transform parent, string key, Vector3 baseCenter, Vector3 size, float yaw, Fit fit = Fit.Stretch, bool align = false)
+    {
+        if (parent == null || !Has(key)) return null;
+        var t = Art.Node("box " + key, parent, baseCenter);
+        t.localEulerAngles = new Vector3(0, yaw, 0);
+        var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        Object.DestroyImmediate(g.GetComponent<Collider>());
+        g.transform.SetParent(t, false);
+        g.transform.localPosition = new Vector3(0, size.y / 2, 0);
+        g.transform.localScale = size;
+        var m = Apply(t, key, fit, align: align);
+        Object.DestroyImmediate(g);
+        if (m == null) { Object.DestroyImmediate(t.gameObject); return null; }
+        return t;
+    }
+
+    // hide the blocks under t that were there before a model went in (for builders that add models piece by piece)
+    public static void Hide(List<Renderer> rs) { foreach (var r in rs) if (r != null) r.enabled = false; }
+    public static List<Renderer> Shown(Transform t)
+    {
+        var l = new List<Renderer>();
+        foreach (var r in t.GetComponentsInChildren<Renderer>()) if (r.enabled) l.Add(r);
+        return l;
+    }
+
+    // level-up looks: the level-2/3 model goes in the lv2/lv3 node (shown with it) at the level-1 model's size,
+    // and LevelSwap keeps only the highest one showing. The lv2/lv3 block bits stay hidden behind the model
+    public static void Levels(Transform built, string baseKey, Transform l2, string key2, Transform l3, string key3)
+    {
+        var bm = built == null ? null : built.Find("model " + baseKey);
+        if (bm == null) return;
+        var brs = new List<Renderer>(bm.GetComponentsInChildren<Renderer>(true));
+        var b = LocalBounds(built, brs);
+        Transform m2 = null, m3 = null;
+        foreach (var (l, key) in new[] { (l2, key2), (l3, key3) })
+        {
+            if (l == null || key == null || !Has(key)) continue;
+            var olds = Shown(l);
+            var m = Box(l, key, new Vector3(b.center.x, b.min.y, b.center.z), b.size, 0, Fit.Height);
+            if (m == null) continue;
+            Hide(olds);
+            if (l == l2) m2 = m; else m3 = m;
+        }
+        if (m2 == null && m3 == null) return;
+        var ls = built.gameObject.AddComponent<LevelSwap>();
+        ls.Set(brs, m2, m3);
+    }
+
+    public static Transform Child(Transform m, string name)
+    {
+        if (m == null) return null;
+        foreach (var t in m.GetComponentsInChildren<Transform>(true)) if (t != m && t.name.ToLower().StartsWith(name)) return t;
+        return null;
     }
 
     static int Longest(Vector3 v) => v.x >= v.y && v.x >= v.z ? 0 : v.y >= v.z ? 1 : 2;
@@ -92,6 +170,8 @@ public static class NewArt
     {
         ["HouseRuined"] = new Shape { h = 4.0f, w = 4.16f, d = 3.2f, cx = 0.12f, cz = -0.2f, eave = 2.0f },
         ["HouseRebuilt"] = new Shape { h = 4.0f, w = 3.7f, d = 2.7f, cx = 0f, cz = -0.15f, eave = 1.95f, chimney = new Vector3(1.09f, 4.0f, -0.67f) },
+        ["RangerCabin"] = new Shape { h = 4.5f, w = 4.2f, d = 3.95f, cx = 0f, cz = -0.12f, eave = 2.1f },
+        ["HunterCabin"] = new Shape { h = 4.5f, w = 4.45f, d = 4.6f, cx = 0f, cz = -0.09f, eave = 2.3f },
         ["HouseUpgraded"] = new Shape { h = 4.5f, w = 4.2f, d = 3.0f, cx = 0.1f, cz = -0.5f, eave = 2.0f, chimney = new Vector3(1.85f, 4.5f, -1.38f) },
     };
 
@@ -218,5 +298,59 @@ public class Exterior : MonoBehaviour
         }
         // no pop of a solid blocky house on the way in: the roof starts see-through
         if (entered && walk.fader != null) walk.fader.SnapInside();
+    }
+}
+
+// keeps one level's model showing: level 3 over level 2 over level 1 (v0.27)
+public class LevelSwap : MonoBehaviour
+{
+    List<Renderer> b1, b2 = new List<Renderer>(), b3 = new List<Renderer>();
+    Transform m2, m3;
+    int shown = -1;
+
+    public void Set(List<Renderer> lv1, Transform lv2, Transform lv3)
+    {
+        b1 = lv1; m2 = lv2; m3 = lv3;
+        if (m2 != null) b2.AddRange(m2.GetComponentsInChildren<Renderer>(true));
+        if (m3 != null) b3.AddRange(m3.GetComponentsInChildren<Renderer>(true));
+    }
+
+    void LateUpdate()
+    {
+        int want = m3 != null && m3.gameObject.activeInHierarchy ? 3 : m2 != null && m2.gameObject.activeInHierarchy ? 2 : 1;
+        if (want == shown) return;
+        shown = want;
+        foreach (var r in b1) if (r != null) r.enabled = want == 1;
+        foreach (var r in b2) if (r != null) r.enabled = want == 2;
+        foreach (var r in b3) if (r != null) r.enabled = want == 3;
+    }
+}
+
+// v0.27: life for the one-piece CellCog characters. Their legs can't swing, so the whole model rocks side to side
+// with each step, leans into the walk and sways a little when standing. Driven by how far it actually moved.
+public class Wiggle : MonoBehaviour
+{
+    Quaternion home;
+    Vector3 last;
+    float stride, blend, t, seed;
+    bool init;
+
+    void LateUpdate()
+    {
+        float dt = Time.deltaTime;
+        if (!init) { home = transform.localRotation; last = transform.position; seed = Mathf.Repeat(transform.position.x * 3.1f + transform.position.z * 1.7f, 6.28f); init = true; return; }
+        if (dt <= 0) return;
+        var p = transform.position;
+        var d = p - last; d.y = 0; last = p;
+        float dist = d.magnitude;
+        if (dist > 2f) dist = 0; // teleported
+        // size-aware: a 1.2 m survivor takes short quick steps, a boss long slow ones
+        float h = Mathf.Max(0.4f, transform.lossyScale.y);
+        blend = Mathf.MoveTowards(blend, Mathf.Clamp01(dist / dt / (2.2f * h)), dt * 5f);
+        stride += dist * 3.4f / h;
+        t += dt;
+        float roll = Mathf.Sin(stride) * 7f * blend + Mathf.Sin(t * 1.6f + seed) * 1.2f * (1f - blend);
+        float lean = 7f * blend;
+        transform.localRotation = Quaternion.Euler(lean, 0, roll) * home;
     }
 }

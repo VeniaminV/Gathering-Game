@@ -72,6 +72,7 @@ public class SupplyCrate : Interactable
         var box = Art.Node("crate", t, Vector3.zero);
         Models.Crate(box, Art.Hex("#4A6B3A"));
         Art.P(PrimitiveType.Cube, box, new Vector3(0, 0.95f, 0), new Vector3(1.1f, 0.06f, 0.2f), Art.Hex("#E8432F"));               // red stripe
+        NewArt.Apply(box, "SupplyDrop");
         var chute = Art.Node("chute", t, Vector3.zero);
         Art.P(PrimitiveType.Sphere, chute, new Vector3(0, 4.2f, 0), new Vector3(3.2f, 1.2f, 3.2f), Color.white);
         Art.P(PrimitiveType.Sphere, chute, new Vector3(0, 4.25f, 0), new Vector3(1.6f, 1.24f, 1.6f), Art.Hex("#E8432F"));

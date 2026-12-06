@@ -60,7 +60,7 @@ public static partial class Program
             var pos = new Vector3(-14 + i * 11, 0, 8);
             list.Add(new Built { name = "maple v" + i, w = Houses.SuburbHouse(scene, pos, i == 3 ? 90 : 0, i, i, walls[i], roofs[i % 3]), doorLocal = new Vector3(1.5f * (i % 2 == 0 ? 1 : -1), 0, -3.2f) });
         }
-        list.Add(new Built { name = "ranger cabin", w = Houses.LogCabin(scene, new Vector3(-14, 0, -6), -90, "ranger", "Ranger's cabin", true), doorLocal = new Vector3(0.9f, 0, -2.3f) });
+        list.Add(new Built { name = "ranger cabin", w = Houses.LogCabin(scene, new Vector3(-14, 0, -6), -90, "ranger", "Ranger's cabin", true), doorLocal = new Vector3(0f, 0, -2.3f) });
         list.Add(new Built { name = "store", w = Houses.Shop(scene, new Vector3(-3, 0, -6), 0, "store", false), doorLocal = new Vector3(0, 0, -3.2f) });
         list.Add(new Built { name = "pharmacy", w = Houses.Shop(scene, new Vector3(8, 0, -6), 0, "pharmacy", true), doorLocal = new Vector3(0, 0, -3.2f) });
         list.Add(new Built { name = "research hut", w = Houses.ResearchHut(scene, new Vector3(19, 0, -6), 0, "hut"), doorLocal = new Vector3(1.8f, 0, -2.5f) });

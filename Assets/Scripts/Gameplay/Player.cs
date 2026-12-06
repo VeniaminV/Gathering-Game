@@ -59,7 +59,7 @@ public class Player : MonoBehaviour
         rig = Models.Character(transform, Models.Skins[S.skin % Models.Skins.Length], Models.Shirts[S.shirt % Models.Shirts.Length],
             Models.Pants[S.pants % Models.Pants.Length], Models.Hairs[S.hair % Models.Hairs.Length]);
         handL = Art.Node("HandL", rig.armL, rig.hand.localPosition);
-        modelOn = NewArt.Apply(rig.root, "Player", follow: rig.body) != null;
+        modelOn = NewArt.Apply(rig.root, S.body == 1 ? "PlayerGirl" : "Player", follow: rig.body) != null;
         if (lamp == null) { lamp = Art.PointLight(transform, new Vector3(0, 2.2f, 0.3f), new Color(1f, 0.85f, 0.6f), 8f, 1.4f); lamp.enabled = false; }
         heldKey = "";
         gearKey = "";

@@ -972,7 +972,7 @@ public partial class HUD : MonoBehaviour
     void DrawWindow()
     {
         float w = 700, h = 580;
-        if (win == Win.Note || win == Win.Offline || win == Win.Pause || win == Win.Customize || win == Win.NewGamePlus) { w = 520; h = win == Win.Pause ? 600 : 470; }
+        if (win == Win.Note || win == Win.Offline || win == Win.Pause || win == Win.Customize || win == Win.NewGamePlus) { w = 520; h = win == Win.Pause ? 600 : win == Win.Customize ? 560 : 470; }
         if (win == Win.Map) { w = VW - 24; h = VH - 24; } // the world map gets the whole screen
         if (win == Win.Inventory || win == Win.Chest) { w = Mathf.Min(VW - 24, 1060); h = VH - 24; } // LDoE-style screens (v0.26)
         w = Mathf.Min(w, VW - 24);
@@ -1879,6 +1879,17 @@ public partial class HUD : MonoBehaviour
     {
         var S = G.S;
         int shirts = G.HasFlag("goldoutfit") ? Models.Shirts.Length : Models.Shirts.Length - 1;
+        // v0.27: boy or girl (the 3D models); the colours below are for the classic blocky look
+        GUILayout.BeginHorizontal();
+        Txt(GUILayoutUtility.GetRect(110, 46, GUILayout.Width(110)), "Survivor", h2);
+        for (int b = 0; b < 2; b++)
+        {
+            if (LBtn(b == 0 ? "Boy" : "Girl", S.body == b ? Accent : Dim) && S.body != b) { S.body = b; G.player.BuildModel(); Sfx.Play(Sfx.Click); }
+            if (b == 0) GUILayout.Space(8);
+        }
+        GUILayout.EndHorizontal();
+        GUILayout.Space(6);
+        if (Settings.NewModels) Line1("Colours below are for the classic blocky look (Settings > 3D models).", tiny, Muted);
         Swatches("Skin", ref S.skin, Models.Skins, Models.Skins.Length);
         Swatches("Shirt", ref S.shirt, Models.Shirts, shirts);
         Swatches("Pants", ref S.pants, Models.Pants, Models.Pants.Length);

@@ -73,6 +73,7 @@ public class SaveData
     public float time = 0.3f;
     public long lastSaveTicks;
     public int skin, shirt = 1, pants, hair;
+    public int body; // v0.28: which survivor you play, 0 = boy, 1 = girl
 
     // content update
     public List<KV> levels = new List<KV>();     // building levels

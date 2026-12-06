@@ -210,7 +210,7 @@ public class Searchable : Interactable
 
     class Mover { public Transform t; public Vector3 p0, p1; public Quaternion r0, r1; }
     readonly List<Mover> movers = new List<Mover>();
-    bool searching;
+    bool searching, shownMovers;
     float open;
 
     public bool Searched => G != null && G.HasFlag("loot_" + id);
@@ -278,7 +278,13 @@ public class Searchable : Interactable
             m.t.localPosition = Vector3.Lerp(m.p0, m.p1, k);
             m.t.localRotation = Quaternion.Slerp(m.r0, m.r1, k);
         }
-    }
+            // v0.27: with the 3D model on, the blocky door / drawer pops back into view as it opens (the model can't open)
+        if (open > 0.01f && !shownMovers)
+        {
+            shownMovers = true;
+            foreach (var m in movers) if (m.t != null) foreach (var r in m.t.GetComponentsInChildren<Renderer>(true)) r.enabled = true;
+        }
+}
 
     void Finish()
     {

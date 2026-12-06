@@ -215,7 +215,7 @@ public partial class World
                 for (int i = 0; i < 3; i++) N(Res.Iron, 8, 0.9f, t => Models.OreRock(t, Res.Iron));
                 for (int i = 0; i < 12; i++) Prop(0.3f, p => Models.Mushroom(Root, p));
                 for (int i = 0; i < 4; i++) Prop(1.5f, p => Models.Log(Root, p, R(0, 180), R(2.5f, 4f)));
-                Prop(2f, p => { for (int w = 0; w < 3; w++) { a.pop.Add(EnemyKind.Wolf); Enemy.Spawn(EnemyKind.Wolf, p + new Vector3(w - 1, 0, (w % 2) * 1.2f), zone, false); } });
+                Prop(2f, p => { NewArt.Box(Root, "WolfDen", p + new Vector3(0, 0, 0.4f), new Vector3(2.8f, 1.8f, 2.8f), Hash(p) * 360f, NewArt.Fit.Longest); for (int w = 0; w < 3; w++) { a.pop.Add(EnemyKind.Wolf); Enemy.Spawn(EnemyKind.Wolf, p + new Vector3(w - 1, 0, (w % 2) * 1.2f), zone, false); } });
                 Prop(2.5f, p => { var c = Art.Node("Cache", Root, p); Models.Crate(c, Art.Hex("#5A6B4A")); var k = c.gameObject.AddComponent<Cache>(); k.id = "deepwoods_cache"; k.label = "hunter's stash"; k.main = Res.Wood; k.lid = c.GetChild(2); });
                 Prop(1.2f, p => AddSurvivor("kai", "Kai", p, false, null, 3, 4, 2, 3,
                     new[] { "Psst. Over here. I'm Kai - I map things. Roads, rivers, where the wolves sleep.", "I'm out of arrows and the wolves know it. Bring me 10 Arrows and I'll scout for your camp." },
@@ -241,12 +241,13 @@ public partial class World
                     Art.P(PrimitiveType.Cylinder, Root, p + Vector3.up * 0.03f, new Vector3(2.4f, 0.03f, 2.4f), Art.Hex("#CFE6F0"));
                     Art.P(PrimitiveType.Cylinder, Root, p + Vector3.up * 0.05f, new Vector3(1.1f, 0.02f, 1.1f), Art.Hex("#24435A"));
                     var fs = Art.Node("Ice fishing hole", Root, p).gameObject.AddComponent<FishingSpot>(); fs.range = 2.2f;
+                    NewArt.Box(fs.transform, "IceHole", Vector3.zero, new Vector3(2.6f, 0.4f, 2.6f), 0, NewArt.Fit.Longest);
                 });
                 for (int i = 0; i < 6; i++) N(Res.Stone, 8, 0.9f, t => Models.SnowRock(t), false, 1.2f);
                 for (int i = 0; i < 5; i++) N(Res.Iron, 9, 0.9f, t => Models.OreRock(t, Res.Iron));
                 for (int i = 0; i < 2; i++) N(Res.Coal, 8, 0.9f, t => Models.OreRock(t, Res.Coal));
                 for (int i = 0; i < 4; i++) N(Res.Wood, 6, 0.8f, t => Models.SnowPine(t));
-                for (int i = 0; i < 5; i++) Prop(1.5f, p => Art.P(PrimitiveType.Cube, Root, p + Vector3.up * 0.6f, new Vector3(R(1f, 2f), R(0.8f, 1.8f), R(1f, 2f)), new Vector3(R(-10, 10), R(0, 90), R(-10, 10)), Models.Ice, true, 0.15f));
+                for (int i = 0; i < 5; i++) Prop(1.5f, p => { var ib = Art.Node("Ice", Root, p); Art.P(PrimitiveType.Cube, ib, Vector3.up * 0.6f, new Vector3(R(1f, 2f), R(0.8f, 1.8f), R(1f, 2f)), new Vector3(R(-10, 10), R(0, 90), R(-10, 10)), Models.Ice, true, 0.15f); NewArt.Apply(ib, "IcyRock"); });
                 Prop(1f, p => { for (int w = 0; w < 2; w++) { a.pop.Add(EnemyKind.FrostWolf); Enemy.Spawn(EnemyKind.FrostWolf, p + new Vector3(w, 0, 0), zone, false); } });
                 Prop(2.5f, p => { var c = Art.Node("Cache", Root, p); Models.Crate(c, Art.Hex("#6A7A8A")); var k = c.gameObject.AddComponent<Cache>(); k.id = "glacier_cache"; k.label = "expedition crate"; k.main = Res.Iron; k.lid = c.GetChild(2); });
                 break;
@@ -264,6 +265,7 @@ public partial class World
         for (int i = -1; i <= 1; i += 2)
             for (int s = -1; s <= 1; s += 2)
                 Art.P(PrimitiveType.Cylinder, t, new Vector3(s * 1.05f, 0.35f, i * 1.9f), new Vector3(0.6f, 0.08f, 0.6f), new Vector3(0, 0, 90), Art.Hex("#2A2A2A"));
+        NewArt.Apply(t, "Boxcar", NewArt.Fit.Stretch, align: true);
     }
 
     // caves -----------------------------------------------------------------------------
@@ -289,8 +291,9 @@ public partial class World
         BuildCaveInside(a, id);
     }
 
-    void CaveMouth(Transform e, string id)
+    void CaveMouth(Transform e0, string id)
     {
+        var e = Art.Node("mouth", e0, Vector3.zero);
         Color rock = id == "crystalmine" ? Art.Hex("#4E4560") : id == "metro" ? Art.Hex("#7A7C80") : Art.Hex("#7E776E");
         // local +z is toward the road
         for (int i = 0; i < 6; i++)
@@ -322,7 +325,8 @@ public partial class World
                 for (int i = 0; i < 3; i++) Art.P(PrimitiveType.Cube, cart, new Vector3(-0.2f + i * 0.2f, 0.75f, i * 0.15f - 0.15f), Vector3.one * 0.22f, new Vector3(i * 30, i * 50, 0), Art.Hex("#2A2A2E"));
             }
         }
-        var lamp = Art.Node("Lamp", e, new Vector3(1.4f, 0, 0.4f));
+        NewArt.Apply(e, id == "metro" ? "MetroEntrance" : "CaveEntrance");
+        var lamp = Art.Node("Lamp", e0, new Vector3(1.4f, 0, 0.4f));
         Art.P(PrimitiveType.Cube, lamp, new Vector3(0, 0.8f, 0), new Vector3(0.1f, 1.6f, 0.1f), Models.DarkWood);
         Art.P(PrimitiveType.Cube, lamp, new Vector3(0, 1.7f, 0), new Vector3(0.22f, 0.26f, 0.22f), Art.Hex("#FFD58A"), false, 1.8f);
         DayNight.NightLights.Add(Art.PointLight(lamp, new Vector3(0, 1.7f, 0), Art.Hex("#FFD08A"), 7, 1.6f));
@@ -506,6 +510,14 @@ public partial class World
         Pond(root, new Vector3(HalfW + 18, 0, 230), 10f, 7f, Art.Hex("#BFE3F2"));     // frozen lake
     }
 
+    public static readonly string[] HillKeys = { "HillSuburb", "HillForest", "HillCity", "HillFrozen", "HillHollow", "HillCoast" };
+    // a steady 0..1 number for a spot (for picking looks without touching the world's random numbers)
+    public static float Hash(Vector3 p) => Mathf.Repeat(Mathf.Sin(p.x * 12.9898f + p.z * 78.233f) * 43758.5453f, 1f);
+
+    // a model for something with no blocks behind it (a boulder past the edge). false if there's no model
+    static bool Lone(Transform t, string key, float h, float w)
+        => NewArt.Box(t, key, Vector3.zero, new Vector3(w, h, w), Hash(t.position) * 360f, NewArt.Fit.Longest) != null;
+
     void EdgeThing(Transform root, int zone, Vector3 p, int lane, int side)
     {
         float roll = (float)rng.NextDouble();
@@ -513,7 +525,13 @@ public partial class World
         if (lane >= 4 && roll < 0.4f)
         {
             Color hill = zone == 3 ? Art.Hex("#E8EEF2") : zone == 4 ? Art.Hex("#4E4560") : zone == 2 ? Art.Hex("#7E8278") : zone == 1 ? Art.Hex("#4C8A3E") : Art.Hex("#6FA34A");
-            Art.P(PrimitiveType.Sphere, root, p, new Vector3(R(9, 15), R(3, 7), R(9, 15)), hill);
+            var hs = new Vector3(R(9, 15), R(3, 7), R(9, 15));
+            // v0.27: a hill model (or now and then a cliff) in place of the sphere. Picked from the spot, not the rng,
+            // so the rest of the world lands where it always did
+            float pick = Hash(p);
+            string hk = pick < 0.12f && zone != 4 ? "Cliff" : HillKeys[Mathf.Clamp(zone, 0, HillKeys.Length - 1)];
+            if (NewArt.Box(root, hk, p, hk == "Cliff" ? new Vector3(hs.x * 0.6f, hs.y * 1.1f, hs.z * 0.45f) : new Vector3(hs.x, hs.y * 0.5f, hs.z), pick * 360f, NewArt.Fit.Longest) != null) return;
+            Art.P(PrimitiveType.Sphere, root, p, hs, hill);
             return;
         }
         var t = Art.Node("Edge", root, p);
@@ -522,24 +540,29 @@ public partial class World
         switch (zone)
         {
             case 0:
+                if (roll < 0.65f && lane >= 2 && Hash(p) < 0.05f && Lone(t, "RuinedHouse", 4.2f, 5f)) break; // an old house nobody came back to
                 if (roll < 0.65f) Models.RoundTree(t, false);
                 else if (roll < 0.85f) Models.PineTree(t, false);
-                else Models.Rock(t);
+                else if (lane < 1 ? !Lone(t, "RockCluster", 0.9f, 1.4f) : !Lone(t, "MossBoulder", 1.6f, 2.2f)) Models.Rock(t);
                 break;
             case 1:
-                if (roll < 0.85f) Models.PineTree(t, false); else Models.Rock(t);
+                if (roll < 0.85f) Models.PineTree(t, false);
+                else if (lane < 1 || !Lone(t, "MossBoulder", 1.8f, 2.4f)) Models.Rock(t);
                 break;
             case 2:
-                if (roll < 0.3f && lane >= 1) Models.Building(root, p, new Vector3(R(5, 8), R(6, 16), R(5, 8)), R(0, 20));
+                if (roll < 0.3f && lane >= 1) Models.Building(root, p, new Vector3(R(5, 8), R(6, 16), R(5, 8)), R(0, 20), false, Hash(p) < 0.35f ? "ApartmentRuin" : "CityBuilding");
                 else if (roll < 0.6f) Models.ScrapPile(t);
                 else if (roll < 0.8f) Models.DeadTree(t);
                 else Models.Rock(t);
                 break;
             case 3:
+                if (lane >= 1 && Hash(p) < 0.05f && Lone(t, "MineEntrance", 3.2f, 3.6f)) break; // an old mine adit in the hillside
                 if (roll < 0.6f) Models.SnowPine(t, false); else Models.SnowRock(t);
                 break;
             default:
-                if (roll < 0.6f) Models.Spire(t, false, false); else Models.CrystalCluster(t);
+                if (roll < 0.45f) Models.Spire(t, false, false);
+                else if (roll < 0.7f) { if (!Lone(t, "CrystalTree", 3.4f, 2.6f)) Models.Spire(t, false, false); }
+                else if (roll < 0.85f || !Lone(t, "CrystalRock", 1.4f, 1.6f)) Models.CrystalCluster(t);
                 break;
         }
     }
@@ -552,7 +575,9 @@ public partial class World
         for (int i = 0; i < 6; i++)
         {
             float a = i * 60f * Mathf.Deg2Rad;
-            Art.P(PrimitiveType.Cylinder, root, c + new Vector3(Mathf.Sin(a) * (rx + 0.6f), 0.3f, Mathf.Cos(a) * (rz + 0.6f)), new Vector3(0.08f, 0.3f, 0.08f), Art.Hex("#6B8E3A")); // reeds
+            var reed = Art.Node("Reeds", root, c + new Vector3(Mathf.Sin(a) * (rx + 0.6f), 0, Mathf.Cos(a) * (rz + 0.6f)));
+            Art.P(PrimitiveType.Cylinder, reed, new Vector3(0, 0.3f, 0), new Vector3(0.08f, 0.3f, 0.08f), Art.Hex("#6B8E3A")); // reeds
+            NewArt.Apply(reed, "Reeds", NewArt.Fit.Height, scale: 1.8f);
         }
     }
 
@@ -619,7 +644,7 @@ public partial class World
 
         // the truck you came in: walk up to it to head home
         var truck = Art.Node("Truck", Root, new Vector3(cx + 3.5f, 0, z0 + 3f));
-        Models.Car(truck, Vector3.zero, 90, Art.Hex("#5E7A52"));
+        Models.Car(truck, Vector3.zero, 90, Art.Hex("#5E7A52"), "PickupTruck");
         var door = truck.gameObject.AddComponent<CaveDoor>();
         door.area = a; door.enter = false; door.home = true; door.range = 3.2f;
 
@@ -652,6 +677,16 @@ public partial class World
             var k = t.gameObject.AddComponent<Cache>();
             k.id = a.id + "_cache" + local.Count; k.label = label; k.main = main; k.lid = t.GetChild(2);
         }
+        // everything added to Root since mark goes into one group, and a model takes its place (v0.27)
+        Transform Swap(int mark, string key, NewArt.Fit fit = NewArt.Fit.Height, float scale = 1f)
+        {
+            var g = Art.Node("place " + key, Root, Vector3.zero);
+            var kids = new List<Transform>();
+            for (int i = mark; i < Root.childCount; i++) if (Root.GetChild(i) != g) kids.Add(Root.GetChild(i));
+            foreach (var k in kids) k.SetParent(g, true);
+            NewArt.Apply(g, key, fit, scale: scale);
+            return g;
+        }
         // a solid box: blocks you (collider) and enemies / shots (obstacle box)
         void Box(Vector3 p, Vector3 size, Color c)
         {
@@ -665,15 +700,19 @@ public partial class World
             {
                 var barn = new Vector3(x0 + 12, 0, a.z1 - 12);
                 Hold(barn, 6.5f);
+                int m0 = Root.childCount;
                 Box(barn, new Vector3(8, 4.2f, 6), Art.Hex("#A8432F"));
                 Art.P(PrimitiveType.Cube, Root, barn + new Vector3(0, 4.6f, 0), new Vector3(8.4f, 2.6f, 2.6f), new Vector3(45, 0, 0), Art.Hex("#5E3A2C"));
                 Art.P(PrimitiveType.Cube, Root, barn + new Vector3(0, 1.4f, -3.02f), new Vector3(2.6f, 2.8f, 0.06f), Art.Hex("#F2E8D5"));
                 Art.P(PrimitiveType.Cube, Root, barn + new Vector3(0, 1.4f, -3.05f), new Vector3(2.2f, 2.4f, 0.06f), Art.Hex("#7A3324"));
+                Swap(m0, "Farmhouse", NewArt.Fit.Longest);
                 var house = new Vector3(a.x1 - 12, 0, a.z1 - 11);
                 Hold(house, 5.5f);
+                m0 = Root.childCount;
                 Box(house, new Vector3(7, 3f, 5.5f), Art.Hex("#E6D3B3"));
                 Art.P(PrimitiveType.Cube, Root, house + new Vector3(0, 3.6f, 0), new Vector3(7.4f, 1.2f, 6f), Art.Hex("#6A4A3A"));
                 Art.P(PrimitiveType.Cube, Root, house + new Vector3(0, 1f, -2.78f), new Vector3(1f, 2f, 0.06f), Models.DarkWood);
+                Swap(m0, "HouseUpgraded", NewArt.Fit.Longest);
                 // two fields: wheat and greens
                 for (int f = 0; f < 2; f++)
                 {
@@ -705,12 +744,15 @@ public partial class World
                 var dock = Art.Node("Dock", Root, lake + new Vector3(0, 0, -7.6f));
                 Art.P(PrimitiveType.Cube, dock, new Vector3(0, 0.12f, 0.8f), new Vector3(1.4f, 0.08f, 2.6f), Models.Wood);
                 dock.gameObject.AddComponent<FishingSpot>().range = 2.6f;
+                NewArt.Apply(dock, "Dock", NewArt.Fit.Longest);
                 for (int c = 0; c < 2; c++)
                 {
                     var cab = new Vector3(a.x1 - 10, 0, z0 + 18 + c * 16);
                     Hold(cab, 4.5f);
+                    int mc = Root.childCount;
                     Box(cab, new Vector3(5, 2.8f, 4), Art.Hex("#8A5A3A"));
                     Art.P(PrimitiveType.Cube, Root, cab + new Vector3(0, 3.3f, 0), new Vector3(5.4f, 1f, 4.6f), Art.Hex("#4A5A3A"));
+                    Swap(mc, "CampCabin", NewArt.Fit.Longest);
                 }
                 for (int t = 0; t < 4; t++) if (Spot(1.6f, out var tp)) { var tn = Art.Node("Tent", Root, tp); tn.localEulerAngles = new Vector3(0, R(0, 360), 0); Models.Tent(tn); }
                 for (int t = 0; t < 2; t++) if (Spot(1.4f, out var pt)) Models.PicnicTable(Root, pt, R(0, 180));
@@ -727,7 +769,13 @@ public partial class World
             {
                 var mall = new Vector3(cx, 0, a.z1 - 9);
                 Hold(mall, 14f);
-                Models.Building(Root, mall, new Vector3(34, 9, 10), 0, true);
+                var mb = Models.Building(Root, mall, new Vector3(34, 9, 10), 0, true, null);
+                if (NewArt.Has("MallFront"))
+                {
+                    var hid = NewArt.Shown(mb);
+                    for (int k = -1; k <= 1; k++) NewArt.Box(mb, "MallFront", new Vector3(k * 11.33f, 0, 0), new Vector3(11.4f, 9f, 10f), 0);
+                    NewArt.Hide(hid);
+                }
                 Obstacles.Add(Art.Node("solid", Root, mall), Vector3.zero, 17f, 5f);
                 // the service stairs down to the Mall Basement (v0.17): a 3-level bunker with a green-keycard vault on each level
                 var stair = Art.Node("Basement stairs", Root, mall + new Vector3(9f, 0, -6.4f));
@@ -754,9 +802,11 @@ public partial class World
             {
                 var tower = new Vector3(x0 + 12, 0, a.z1 - 14);
                 Hold(tower, 3.5f);
+                int mt = Root.childCount;
                 for (int sx = -1; sx <= 1; sx += 2) for (int sz = -1; sz <= 1; sz += 2) Art.P(PrimitiveType.Cube, Root, tower + new Vector3(sx * 1.3f, 2.5f, sz * 1.3f), new Vector3(0.25f, 5f, 0.25f), Models.DarkWood, true);
                 Art.P(PrimitiveType.Cube, Root, tower + Vector3.up * 5f, new Vector3(3.4f, 0.2f, 3.4f), Models.Wood);
                 Art.P(PrimitiveType.Cube, Root, tower + Vector3.up * 6.6f, new Vector3(3.6f, 0.15f, 3.6f), Art.Hex("#4E5A3A"));
+                Swap(mt, "Checkpoint", NewArt.Fit.Height);
                 // sandbag lines and a barrier across the road
                 for (int k = 0; k < 3; k++) if (Spot(3f, out var bp)) Box(bp, new Vector3(5.5f, 0.9f, 0.9f), Art.Hex("#B8A57A"));
                 var bar = new Vector3(cx, 0, z0 + 26);
@@ -765,7 +815,7 @@ public partial class World
                 for (int st = 0; st < 6; st++) Art.P(PrimitiveType.Cube, Root, bar + new Vector3(-2.5f + st, 1.1f, 0), new Vector3(1f, 0.25f, 0.15f), st % 2 == 0 ? Art.Hex("#D8432F") : Color.white);
                 var truck2 = new Vector3(a.x1 - 10, 0, a.z1 - 12);
                 Hold(truck2, 4f);
-                Models.Car(Root, truck2, 20, Art.Hex("#55603F"));
+                Models.Car(Root, truck2, 20, Art.Hex("#55603F"), "PickupTruck");
                 for (int c = 0; c < 4; c++) if (Spot(0.7f, out var crp)) Models.Barrel(Root, crp, Art.Hex("#55603F"));
                 N(6, Res.Scrap, 7, 0.9f, t => Models.ScrapPile(t));
                 N(4, Res.Iron, 8, 0.9f, t => Models.OreRock(t, Res.Iron));
@@ -782,9 +832,11 @@ public partial class World
                 var hill = new Vector3(cx, 0, a.z1 - 15);
                 Hold(hill, 7f);
                 Art.P(PrimitiveType.Sphere, Root, hill + Vector3.down * 1.2f, new Vector3(13, 4, 11), Art.Hex("#E8EEF2"));
+                int mr = Root.childCount;
                 var mast = Art.Node("Radio station", Root, hill + Vector3.up * 0.6f);
                 Models.RadioMast(mast, true);
                 Box(hill + new Vector3(3.5f, 0, -1), new Vector3(3.2f, 2.4f, 2.6f), Art.Hex("#B5BCC4"));
+                Swap(mr, "RadioStation", NewArt.Fit.Height);
                 N(6, Res.Stone, 8, 0.9f, t => Models.SnowRock(t), false, 1.1f);
                 N(4, Res.Copper, 9, 0.9f, t => Models.OreRock(t, Res.Copper));
                 N(3, Res.Coal, 8, 0.9f, t => Models.OreRock(t, Res.Coal));

@@ -63,6 +63,7 @@ public partial class World
             Art.P(PrimitiveType.Cylinder, rift, new Vector3(0, 0.02f, 0), new Vector3(2.6f, 0.02f, 2.6f), Art.Hex("#2A1640"));
             Art.P(PrimitiveType.Cylinder, rift, new Vector3(0, 0.03f, 0), new Vector3(1.8f, 0.02f, 1.8f), Art.Hex("#C77DFF"), false, 1.8f);
             Art.PointLight(rift, new Vector3(0, 1.2f, 0), Art.Hex("#C77DFF"), 6, 1.4f);
+            NewArt.Apply(rift, "StormRift", NewArt.Fit.Longest);
         }
 
         // floating rocks and crystals out in the storm

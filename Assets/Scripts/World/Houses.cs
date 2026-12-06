@@ -404,7 +404,7 @@ public static class Houses
         var logC = Art.Hex("#8B6B4A");
         var s = new Shell(parent, title, pos, rot, 5.6f, 4.6f, 2.5f, logC, Art.Hex("#5C3A1E"), Art.Hex("#6E6A62"));
         s.accent = Art.Hex("#3E5A3A");
-        float doorX = 0.9f, doorW = 1.0f;
+        float doorX = 0f, doorW = 1.0f; // v0.27: centered, so it lines up with the cabin model's door
         s.Floor(Art.Hex("#7A5634"), Art.Hex("#5C3F24"), 0.45f);
         s.Outer(doorX, doorW);
         Logs(s, doorX, doorW);
@@ -447,7 +447,9 @@ public static class Houses
         Models.WoodPile(s.yard, new Vector3(-s.W / 2 - 0.6f, 0, -0.4f), 90);
         Models.Stump(s.yard, new Vector3(-1.8f, 0, -s.D / 2 - 1.3f));
         Art.P(Cube, s.yard, new Vector3(-1.75f, 0.12f, -s.D / 2 - 0.2f), new Vector3(1.1f, 0.24f, 0.6f), Art.Hex("#7A6A5A"));
-        return s.Finish(id, title);
+        var walk = s.Finish(id, title);
+        NewArt.Outside(walk, s, null, (ranger ? "RangerCabin" : "HunterCabin", null));
+        return walk;
     }
 
     static void Logs(Shell s, float doorX, float doorW)
@@ -640,6 +642,7 @@ public static class Houses
         Art.P(Cube, t, new Vector3(0, 0.6f, 0.72f), new Vector3(width * 0.6f, 0.13f, 0.38f), Cream);
         Art.P(Cube, t, new Vector3(0, 0.75f, 1.03f), new Vector3(width + 0.06f, 1.0f, 0.1f), Models.Wood);
         Art.P(Cube, t, new Vector3(0, 1.27f, 1.03f), new Vector3(width + 0.12f, 0.08f, 0.14f), Models.DarkWood);
+        NewArt.Apply(t, "Bed", NewArt.Fit.Stretch);
     }
 
     public static Transform Nightstand(Transform t)
@@ -652,6 +655,7 @@ public static class Houses
         Art.P(Cyl, t, new Vector3(0.08f, 0.76f, 0.05f), new Vector3(0.03f, 0.1f, 0.03f), Brass);
         Art.P(Cyl, t, new Vector3(0.08f, 0.9f, 0.05f), new Vector3(0.24f, 0.09f, 0.24f), Art.Hex("#F5E6C8"));
         Art.P(Cube, t, new Vector3(-0.12f, 0.62f, -0.05f), new Vector3(0.14f, 0.04f, 0.2f), new Vector3(0, 15, 0), Art.Hex("#B5533C")); // a book
+        NewArt.Apply(t, "Nightstand");
         return d;
     }
 
@@ -670,6 +674,7 @@ public static class Houses
         Art.P(Sphere, right, new Vector3(-0.5f, 0, -0.05f), Vector3.one * 0.06f, Brass);
         // clothes inside (seen when it's open)
         for (int i = 0; i < 4; i++) Art.P(Cube, t, new Vector3(-0.38f + i * 0.25f, 1.3f, -0.05f), new Vector3(0.2f, 0.7f, 0.35f), new[] { Art.Hex("#4A90E2"), Art.Hex("#E85D4A"), Art.Hex("#F5C542"), Art.Hex("#5CB85C") }[i]);
+        NewArt.Apply(t, "Wardrobe");
     }
 
     public static Transform Fridge(Transform t)
@@ -684,6 +689,7 @@ public static class Houses
         Art.P(Cube, d, new Vector3(-0.72f, 0.1f, -0.09f), new Vector3(0.04f, 0.5f, 0.04f), Metal);
         Art.P(Cube, d, new Vector3(-0.3f, 0.6f, -0.07f), new Vector3(0.12f, 0.12f, 0.01f), Art.Hex("#E85D4A")); // magnets + a drawing
         Art.P(Cube, d, new Vector3(-0.5f, 0.2f, -0.07f), new Vector3(0.22f, 0.28f, 0.01f), Paper);
+        NewArt.Apply(t, "Fridge");
         return d;
     }
 
@@ -702,6 +708,7 @@ public static class Houses
         Art.P(Cube, d, new Vector3(0.42f, 0.25f, -0.05f), new Vector3(0.03f, 0.14f, 0.03f), Metal);
         Art.P(Cube, t, new Vector3(-0.6f, 0.97f, 0.1f), new Vector3(0.25f, 0.1f, 0.18f), Art.Hex("#C0504D")); // toaster
         Art.P(Cyl, t, new Vector3(-0.2f, 0.99f, 0.15f), new Vector3(0.12f, 0.08f, 0.12f), White); // mug
+        NewArt.Apply(t, "KitchenCabinet", NewArt.Fit.Stretch);
         return d;
     }
 
@@ -728,6 +735,7 @@ public static class Houses
             }
         }
         Art.P(Cube, t, new Vector3(0, 1.82f, 0), new Vector3(1.12f, 0.05f, 0.37f), w);
+        NewArt.Apply(t, "Bookshelf");
         return tip;
     }
 
@@ -820,6 +828,7 @@ public static class Houses
             Art.P(Cube, t, new Vector3(-0.15f, 0.8f, 0.0f), new Vector3(0.28f, 0.02f, 0.36f), new Vector3(0, 8, 0), Paper);
             Art.P(Cyl, t, new Vector3(0.3f, 0.82f, 0.15f), new Vector3(0.1f, 0.08f, 0.1f), Art.Hex("#E0B040"));
         }
+        NewArt.Apply(t, "Desk");
         return d;
     }
 
@@ -832,6 +841,7 @@ public static class Houses
         Art.P(Cube, lid, new Vector3(0, 0, -0.22f), new Vector3(w + 0.02f, 0.06f, 0.46f), Dk(c, 0.85f));
         Art.P(Cube, lid, new Vector3(0, 0.06f, -0.22f), new Vector3(w * 0.3f, 0.04f, 0.06f), DarkMetal);
         Art.P(Cube, t, new Vector3(0, 0.25f, -0.23f), new Vector3(0.1f, 0.08f, 0.02f), Brass);
+        NewArt.Apply(t, w >= 0.9f ? "Footlocker" : "Toolbox", NewArt.Fit.Stretch);
         return lid;
     }
 
@@ -843,6 +853,7 @@ public static class Houses
         Art.P(Cube, d, new Vector3(0.29f, 0, 0), new Vector3(0.56f, 1.84f, 0.04f), Dk(c, 1.1f));
         for (int i = 0; i < 3; i++) Art.P(Cube, d, new Vector3(0.29f, 0.7f - i * 0.06f, -0.025f), new Vector3(0.32f, 0.02f, 0.01f), Dk(c, 0.7f));
         Art.P(Cube, d, new Vector3(0.48f, 0, -0.03f), new Vector3(0.04f, 0.12f, 0.03f), Metal);
+        NewArt.Apply(t, "Locker");
         return d;
     }
 
@@ -865,6 +876,7 @@ public static class Houses
                     Art.P(i % 3 == 0 ? Cyl : Cube, parent, new Vector3(x, y + 0.11f, side * 0.17f), i % 3 == 0 ? new Vector3(0.12f, 0.1f, 0.12f) : new Vector3(0.16f, 0.2f, 0.1f), StockColor(i, meds));
             }
         }
+        NewArt.Apply(t, meds ? "MedShelf" : "ShopShelf", NewArt.Fit.Stretch);
         return drop;
     }
 
@@ -887,6 +899,7 @@ public static class Houses
         Art.P(Cube, d, new Vector3(-0.55f, 0, 0), new Vector3(1.08f, 1.95f, 0.04f), new Color(0.6f, 0.75f, 0.85f));
         Art.P(Cube, d, new Vector3(-0.95f, 0, -0.04f), new Vector3(0.04f, 0.6f, 0.04f), Metal);
         Art.P(Cube, t, new Vector3(0, 2.1f, -0.2f), new Vector3(1.1f, 0.2f, 0.05f), Art.Hex("#E85D4A"));
+        NewArt.Apply(t, "DrinksCooler");
         return d;
     }
 
@@ -900,6 +913,7 @@ public static class Houses
         Art.P(Cube, d, Vector3.zero, new Vector3(0.42f, 0.08f, 0.3f), Art.Hex("#2E2E2E"));
         Art.P(Cube, d, new Vector3(0, 0.045f, 0), new Vector3(0.36f, 0.01f, 0.24f), Art.Hex("#7FBF6A")); // bills
         Art.P(Cube, t, new Vector3(-0.5f, 1.12f, 0), new Vector3(0.4f, 0.15f, 0.3f), Art.Hex("#E0B040")); // candy rack
+        NewArt.Apply(t, "CashCounter", NewArt.Fit.Stretch);
         return d;
     }
 
@@ -917,6 +931,7 @@ public static class Houses
                 if (sh == 1 && i == 1) tip = j.transform;
             }
         }
+        NewArt.Apply(t, "PantryShelf");
         return tip;
     }
 
@@ -940,6 +955,7 @@ public static class Houses
             Art.P(Cube, t, new Vector3(0, y + 0.17f, -0.2f), new Vector3(1.22f, 0.05f, 1.3f), lvl == 0 ? a : b);
             Art.P(Cube, t, new Vector3(0, y + 0.22f, 0.7f), new Vector3(0.7f, 0.1f, 0.35f), Cream);
         }
+        NewArt.Apply(t, "BunkBeds");
     }
 
     public static Transform SampleShelf(Transform t)
@@ -951,6 +967,7 @@ public static class Houses
         for (int i = 0; i < 4; i++)
             Art.P(Cube, tray, new Vector3(-0.36f + i * 0.24f, 0.1f, 0), new Vector3(0.08f, 0.16f, 0.08f), new Vector3(10 * i, 45, 0), Models.Crystal, false, 1.4f);
         Art.PointLight(t, new Vector3(0, 0.9f, -0.5f), Models.Crystal, 2.5f, 0.9f);
+        NewArt.Apply(t, "MedFridge");
         return tray;
     }
 
@@ -979,6 +996,7 @@ public static class Houses
         Art.P(Cube, t, new Vector3(0, 0.5f, 0), new Vector3(0.1f, 1.0f, 0.1f), Models.Wood);
         Art.P(Cube, t, new Vector3(0, 1.1f, 0), new Vector3(0.32f, 0.3f, 0.5f), new[] { Art.Hex("#3E6E8E"), Art.Hex("#B5533C"), Art.Hex("#5E8E4E"), DarkMetal }[index % 4]);
         Art.P(Cube, t, new Vector3(0.18f, 1.25f, 0.1f), new Vector3(0.03f, 0.25f, 0.06f), Art.Hex("#E85D4A"));
+        NewArt.Apply(t, "Mailbox");
     }
 
     public static void Bush(Transform p, Vector3 pos, float size)
@@ -998,6 +1016,7 @@ public static class Houses
         Art.P(Cube, t, new Vector3(0, 0.3f, -0.56f), new Vector3(0.4f, 0.5f, 0.02f), Art.Hex("#2E2018"));
         Art.P(Cube, t, new Vector3(0, 0.72f, -0.57f), new Vector3(0.5f, 0.12f, 0.02f), Cream); // "BISCUIT" sign
         Art.P(Cyl, t, new Vector3(0.6f, 0.04f, -0.6f), new Vector3(0.3f, 0.04f, 0.3f), Art.Hex("#E85D4A")); // bowl
+        NewArt.Apply(t, "Doghouse");
     }
 
     public static void TrashCans(Transform p, Vector3 pos)
@@ -1020,6 +1039,7 @@ public static class Houses
         Art.P(Cube, t, new Vector3(0, 2.05f, 0), new Vector3(1.9f, 0.08f, 0.08f), Art.Hex("#C0504D"));
         for (int s = -1; s <= 1; s += 2) Art.P(Cube, t, new Vector3(s * 0.22f, 1.3f, 0), new Vector3(0.02f, 1.5f, 0.02f), DarkMetal);
         Art.P(Cube, t, new Vector3(0, 0.55f, 0), new Vector3(0.55f, 0.05f, 0.22f), Art.Hex("#F5C542"));
+        NewArt.Apply(t, "Backyard");
     }
 
     public static void Bike(Transform p, Vector3 pos, float rot)

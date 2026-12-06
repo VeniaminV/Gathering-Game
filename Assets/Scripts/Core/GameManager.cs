@@ -6,7 +6,7 @@ using UnityEngine;
 public class GameManager : MonoBehaviour
 {
     public static GameManager I;
-    public const string Version = "0.27 (Dec 6 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
+    public const string Version = "0.28 (Dec 6 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
 
     public SaveData S;
     public Player player;
@@ -186,7 +186,7 @@ public class GameManager : MonoBehaviour
         n.ngLoop = o.ngLoop + 1;
         n.lastSaveTicks = DateTime.UtcNow.Ticks;
         n.coins = o.coins; n.adFree = o.adFree;
-        n.skin = o.skin; n.shirt = o.shirt; n.pants = o.pants; n.hair = o.hair;
+        n.skin = o.skin; n.shirt = o.shirt; n.pants = o.pants; n.hair = o.hair; n.body = o.body;
         n.difficulty = o.difficulty;
         n.collection = new List<string>(o.collection);
         n.dogState = o.dogState > 0 ? 1 : 0;
