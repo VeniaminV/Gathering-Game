@@ -46,6 +46,13 @@ public class Enemy : MonoBehaviour
         return best;
     }
 
+    // which 3D model each enemy uses (v0.25); the Heart and the mutant boar keep their blocks for now
+    public static string ModelKey(EnemyKind k) => k switch
+    {
+        EnemyKind.RaiderBoss => "Brick", EnemyKind.Bomber => "RaiderBomber", EnemyKind.Heart => null, EnemyKind.MutantBoar => null,
+        _ => k.ToString(),
+    };
+
     public static Enemy Spawn(EnemyKind k, Vector3 pos, int zone, bool nightOnly)
     {
         var go = new GameObject(k.ToString());
@@ -137,6 +144,7 @@ public class Enemy : MonoBehaviour
             Fx.Burst(pos + Vector3.up, Models.Crystal, 24, 6f);
         }
         e.rig.root.localScale = Vector3.one * e.scale;
+        NewArt.Apply(e.rig.root, ModelKey(k), follow: e.rig.body);
         if (!NoScale)
         {
             // New Game+ loops and the difficulty setting

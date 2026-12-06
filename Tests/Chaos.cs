@@ -274,4 +274,22 @@ public static partial class Program
         Console.WriteLine($"\n{passes} passed, {fails} failed ({spots.Count} places, {bad} bad)");
         return fails == 0 ? 0 : 1;
     }
+
+    // dotnet run -- modelcount: how many of each 3D model the world places (with stand-in models for every key)
+    static int ModelCount()
+    {
+        foreach (var f in System.IO.Directory.GetFiles("../Assets/Resources/Models", "*.fbx"))
+        {
+            var root = new GameObject("fake"); var part = GameObject.CreatePrimitive(PrimitiveType.Cube); part.transform.SetParent(root.transform, false); root.SetActive(false);
+            Resources.Fake["Models/" + System.IO.Path.GetFileNameWithoutExtension(f)] = root;
+        }
+        var gmGo = new GameObject("Game");
+        GameObject.RunLifecycle = true;
+        gmGo.AddComponent<GameManager>();
+        GameManager.I.SetFlag("intro"); GameManager.I.SetFlag("customized");
+        Frames(10);
+        foreach (var kv in NewArt.Placed.OrderByDescending(k => k.Value)) Console.WriteLine($"  {kv.Value,5}  {kv.Key}");
+        Console.WriteLine($"  total {NewArt.Placed.Values.Sum()}");
+        return 0;
+    }
 }

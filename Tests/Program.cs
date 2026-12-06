@@ -37,6 +37,7 @@ public static partial class Program
         if (args.Contains("sweep")) { args0 = args; return SweepWorld(); }
         if (args.Contains("profile")) return Profile();
         if (args.Contains("loadspots")) return LoadSpots();
+        if (args.Contains("modelcount")) return ModelCount();
         if (args.Contains("chaos")) { var nums = args.Where(a => int.TryParse(a, out _)).Select(int.Parse).ToArray(); return Chaos(nums.Length > 0 ? nums[0] : 1, nums.Length > 1 ? nums[1] : 1500); }
         var scene = new GameObject("Scene").transform;
         var list = new List<Built>();
@@ -739,6 +740,7 @@ public static partial class Program
             Check(Obstacles.Blocked(inside, outside), "line of sight through a house wall is blocked");
             Check(!Obstacles.Blocked(World.ZoneEntry(0) + new Vector3(-2, 0, 3), World.ZoneEntry(0) + new Vector3(2, 0, 3)), "open ground isn't blocked");
             G.player.Teleport(inside);
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject); // only this wolf (a roaming one can walk in the door)
             Frames(10);
             var wolf = Enemy.Spawn(EnemyKind.Wolf, outside, 0, false);
             typeof(Enemy).GetField("angry", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(wolf, true);
@@ -2374,6 +2376,59 @@ public static partial class Program
             if (!t1) G.S.built.Remove("tower1"); if (!radio) G.S.built.Remove("radio"); if (!qf) G.S.flags.Remove("site_quarry");
             G.S.zonesUnlocked = zu; if (heart) G.SetFlag("boss_Heart");
             G.player.Teleport(World.BaseCenter + new Vector3(2, 0, -3)); Frames(30);
+        }
+
+        // v0.25: the CellCog 3D models replace the blocks (sized and placed like the blocks; the blocks' colliders stay)
+        {
+            GameObject FakeModel(string key, Vector3 size, Vector3 offset)
+            {
+                var root = new GameObject("fake " + key);
+                var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                part.transform.SetParent(root.transform, false);
+                part.transform.localPosition = offset; part.transform.localScale = size;
+                root.SetActive(false);
+                Resources.Fake["Models/" + key] = root;
+                return root;
+            }
+            var fakes = new[] { FakeModel("Wolf", new Vector3(1, 3, 2), new Vector3(5, 1.5f, 0)), FakeModel("BaseballBat", new Vector3(0.2f, 2f, 0.2f), new Vector3(0, 1, 0)), FakeModel("OakTree", new Vector3(4, 10, 4), Vector3.zero) };
+            typeof(NewArt).GetField("cache", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null).GetType().GetMethod("Clear").Invoke(typeof(NewArt).GetField("cache", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null), null);
+            Settings.NewModels = true;
+            var wolf = Enemy.Spawn(EnemyKind.Wolf, World.BaseCenter + new Vector3(30, 0, 30), 0, false); Frames(1);
+            var model = wolf.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "model Wolf");
+            var blocks = Priv<Models.Rig>(wolf, "rig").root.GetComponentsInChildren<Renderer>(true).Where(r => model == null || !r.transform.IsChildOf(model)).ToList();
+            Check(model != null && blocks.Count > 3 && blocks.All(r => !r.enabled), $"a wolf gets its 3D model and the blocks are hidden ({blocks.Count} blocks)");
+            if (model != null)
+            {
+                var ob = NewArt.LocalBounds(Priv<Models.Rig>(wolf, "rig").root, blocks);
+                var mb = NewArt.LocalBounds(Priv<Models.Rig>(wolf, "rig").root, model.GetComponentsInChildren<Renderer>().ToList());
+                Check(Mathf.Abs(mb.size.y - ob.size.y) < 0.02f && Mathf.Abs(mb.min.y - ob.min.y) < 0.02f && Mathf.Abs(mb.center.x - ob.center.x) < 0.02f && Mathf.Abs(mb.center.z - ob.center.z) < 0.02f,
+                    $"same height and spot as the blocks (model {mb.size.y:0.00} tall at {mb.center}, blocks {ob.size.y:0.00} at {ob.center})");
+                Check(model.parent == Priv<Models.Rig>(wolf, "rig").body, "and it moves with the body");
+            }
+            UnityEngine.Object.Destroy(wolf.gameObject);
+            var tn = Art.Node("test tree", G.world.Root, World.BaseCenter + new Vector3(40, 0, 40));
+            Models.RoundTree(tn);
+            var tm = tn.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "model OakTree");
+            var cols = tn.GetComponentsInChildren<Collider>(true).Where(c => tm == null || !c.transform.IsChildOf(tm)).ToList();
+            Check(tn.GetComponentsInChildren<Transform>(true).Any(t => t.name == "model OakTree") && cols.Count > 0 && cols.All(c => c.enabled), "trees get theirs too, and keep their colliders");
+            UnityEngine.Object.Destroy(tn.gameObject);
+            var hand = Art.Node("test hand", G.world.Root, new Vector3(0, 1, 0));
+            int bt = G.S.batTier; G.S.batTier = 0;
+            var bat = Models.Held(hand, Item.Bat, false, false, 0);
+            var bm = bat.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "model BaseballBat");
+            var bb = NewArt.LocalBounds(bat.transform, bat.GetComponentsInChildren<Renderer>(true).Where(r => bm == null || !r.transform.IsChildOf(bm)).ToList());
+            var mbb = bm == null ? new Bounds() : NewArt.LocalBounds(bat.transform, bm.GetComponentsInChildren<Renderer>().ToList());
+            Check(bm != null && mbb.size.z > mbb.size.y && Mathf.Abs(mbb.size.z - bb.size.z) < 0.05f, $"a held bat lies along the arm like the blocky one ({mbb.size} vs {bb.size})");
+            G.S.batTier = bt;
+            UnityEngine.Object.Destroy(hand.gameObject);
+            Settings.NewModels = false;
+            var wolf2 = Enemy.Spawn(EnemyKind.Wolf, World.BaseCenter + new Vector3(30, 0, 30), 0, false); Frames(1);
+            Check(wolf2.GetComponentsInChildren<Transform>(true).All(t => !t.name.StartsWith("model")) && Priv<Models.Rig>(wolf2, "rig").root.GetComponentsInChildren<Renderer>(true).All(r => r.enabled), "with 3D models off in Settings you get the blocks");
+            UnityEngine.Object.Destroy(wolf2.gameObject);
+            Settings.NewModels = true;
+            Resources.Fake.Clear(); foreach (var f in fakes) UnityEngine.Object.Destroy(f);
+            typeof(NewArt).GetField("cache", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null).GetType().GetMethod("Clear").Invoke(typeof(NewArt).GetField("cache", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null), null);
+            Frames(2);
         }
 
         // v0.24: a brand-new save loads back exactly as it was (it used to get "upgraded" like an ancient save)

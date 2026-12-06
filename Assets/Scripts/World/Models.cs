@@ -138,7 +138,21 @@ public static class Models
     }
 
     // held stuff -------------------------------------------------------
+    static readonly string[] BatKeys = { "BaseballBat", "NailBat", "MetalBat", "Machete", "FighterAxe", "TwinDaggers", "WarSpear", "Sword", "CrystalSword" };
+    static readonly string[] BowKeys = { "WoodenBow", "HuntingBow", "Longbow", "CompoundBow" };
     public static GameObject Held(Transform hand, Item item, bool axe, bool pick, int tier)
+    {
+        var g = HeldBlocks(hand, item, axe, pick, tier);
+        string key = axe ? (tier >= 3 ? "IronAxe" : tier == 2 ? "ScrapAxe" : "StoneAxe")
+            : pick ? (tier >= 3 ? "IronPickaxe" : tier == 2 ? "ScrapPickaxe" : "StonePickaxe")
+            : item == Item.Bat ? BatKeys[Mathf.Clamp(Data.BatTier, 0, BatKeys.Length - 1)]
+            : item == Item.Bow ? BowKeys[Mathf.Clamp(Data.BowTier, 0, BowKeys.Length - 1)]
+            : item == Item.None ? null : item.ToString();
+        NewArt.Apply(g.transform, key, NewArt.Fit.Longest, align: true);
+        return g;
+    }
+
+    static GameObject HeldBlocks(Transform hand, Item item, bool axe, bool pick, int tier)
     {
         var root = Art.Node("Held", hand, Vector3.zero);
         Color head = tier >= 3 ? Art.Hex("#5D6670") : tier >= 2 ? Art.Hex("#C9D1D9") : Stone;
@@ -348,7 +362,7 @@ public static class Models
                 Art.P(Sphere, v, new Vector3(0, 2.75f, -0.2f), new Vector3(1.6f, 1.2f, 1.6f), Leaf);
                 break;
         }
-        return v;
+        return NewArt.Wrap(v, "OakTree");
     }
 
     public static Transform PineTree(Transform p, bool collider = true)
@@ -400,7 +414,7 @@ public static class Models
                 break;
             }
         }
-        return v;
+        return NewArt.Wrap(v, "PineTree");
     }
 
     public static Transform DeadTree(Transform p)
@@ -430,7 +444,7 @@ public static class Models
                     Art.P(Cube, v, new Vector3((i % 2 == 0 ? 0.35f : -0.4f), 1.6f + i * 0.35f, (i - 1.5f) * 0.12f), new Vector3(0.75f - i * 0.1f, 0.07f, 0.07f), new Vector3(0, i * 50, (i % 2 == 0 ? 30 : -30)), c);
                 break;
         }
-        return v;
+        return NewArt.Wrap(v, "DeadTree");
     }
 
     public static Transform Rock(Transform p)
@@ -440,7 +454,7 @@ public static class Models
         Art.P(Sphere, v, new Vector3(0, 0.4f, 0), new Vector3(1.6f, 1.0f, 1.3f), Stone, true);
         Art.P(Sphere, v, new Vector3(0.6f, 0.25f, 0.4f), new Vector3(0.7f, 0.5f, 0.6f), Art.Hex("#868A90"));
         Art.P(Cube, v, new Vector3(-0.2f, 0.75f, 0.1f), new Vector3(0.5f, 0.3f, 0.4f), new Vector3(10, 30, 15), Art.Hex("#A8ABB0"));
-        return v;
+        return NewArt.Wrap(v, "StoneNode");
     }
 
     // a rock with chunks of ore sticking out (iron: rusty red, copper: orange + green, coal: black, gold: shiny)
@@ -455,7 +469,7 @@ public static class Models
         Vector3[] at = { new Vector3(0.35f, 0.7f, 0.2f), new Vector3(-0.2f, 0.82f, -0.15f), new Vector3(0.55f, 0.45f, -0.35f), new Vector3(-0.45f, 0.55f, 0.45f), new Vector3(0.1f, 0.5f, 0.6f) };
         for (int i = 0; i < at.Length; i++)
             Art.P(Cube, v, at[i], Vector3.one * (0.22f + (i % 2) * 0.08f), new Vector3(i * 37, i * 53, i * 21), i % 3 == 2 ? ore2 : ore, false, glow);
-        return v;
+        return NewArt.Wrap(v, r == Res.Iron ? "IronOre" : r == Res.Copper ? "CopperOre" : r == Res.Gold ? "GoldOre" : r == Res.Coal ? "Coal" : null);
     }
 
     // the Forge: stone furnace with a chimney and a glowing mouth, an anvil, a coal pile
@@ -477,7 +491,7 @@ public static class Models
         for (int i = 0; i < 6; i++) Art.P(Cube, v, new Vector3(0.4f + (i % 3) * 0.22f, 0.1f + (i / 3) * 0.12f, 0.9f + (i % 2) * 0.1f), Vector3.one * 0.2f, new Vector3(i * 30, i * 50, 0), Art.Hex("#222226"));
         Art.P(Cyl, v, new Vector3(1.4f, 0.22f, 0.8f), new Vector3(0.3f, 0.22f, 0.3f), Art.Hex("#6B6F75"));
         Art.PointLight(v, new Vector3(-0.6f, 0.7f, -0.9f), new Color(1f, 0.55f, 0.25f), 5f, 1.4f);
-        return v;
+        return NewArt.Wrap(v, "Forge");
     }
 
     public static Transform ScrapPile(Transform p)
@@ -488,7 +502,7 @@ public static class Models
         Art.P(Cube, v, new Vector3(0.3f, 0.75f, 0.1f), new Vector3(0.8f, 0.35f, 0.6f), new Vector3(15, 40, 0), Art.Hex("#7D8A96"));
         Art.P(Cyl, v, new Vector3(-0.5f, 0.7f, -0.2f), new Vector3(0.6f, 0.08f, 0.6f), new Vector3(70, 0, 0), Art.Hex("#2E2E2E"));
         Art.P(Cube, v, new Vector3(0.1f, 1.0f, -0.2f), new Vector3(0.1f, 0.6f, 0.1f), new Vector3(0, 0, 30), Art.Hex("#C77A3A"));
-        return v;
+        return NewArt.Wrap(v, "ScrapPile");
     }
 
     public static Transform FiberBush(Transform p)
@@ -502,7 +516,7 @@ public static class Models
                 new Vector3(Mathf.Sin(a) * 20, 0, Mathf.Cos(a) * 20), Art.Hex("#A6D96A"));
         }
         Art.P(Sphere, v, new Vector3(0, 0.25f, 0), new Vector3(0.8f, 0.4f, 0.8f), Art.Hex("#7FBF4D"));
-        return v;
+        return NewArt.Wrap(v, "FiberBush");
     }
 
     public static Transform BerryBush(Transform p)
@@ -515,7 +529,7 @@ public static class Models
             float a = i * 60f * Mathf.Deg2Rad;
             Art.P(Sphere, v, new Vector3(Mathf.Cos(a) * 0.5f, 0.55f + (i % 2) * 0.2f, Mathf.Sin(a) * 0.5f), Vector3.one * 0.16f, Art.Hex("#E0314B"));
         }
-        return v;
+        return NewArt.Wrap(v, "BerryBush");
     }
 
     public static Transform CrystalCluster(Transform p)
@@ -527,7 +541,7 @@ public static class Models
         Art.P(Cube, v, new Vector3(-0.4f, 0.45f, -0.1f), new Vector3(0.3f, 0.9f, 0.3f), new Vector3(15, 70, 25), Art.Hex("#D59BFF"), false, 0.9f);
         Art.P(Cube, v, new Vector3(0.1f, 0.3f, -0.45f), new Vector3(0.25f, 0.6f, 0.25f), new Vector3(30, 0, 10), Art.Hex("#8E44D6"), false, 0.7f);
         Art.PointLight(v, new Vector3(0, 1.2f, 0), Crystal, 6f, 1.4f);
-        return v;
+        return NewArt.Wrap(v, "CrystalNode");
     }
 
     // props ------------------------------------------------------------
@@ -567,6 +581,7 @@ public static class Models
         Art.P(Cube, t, new Vector3(0.3f, 1.47f, -0.5f), new Vector3(0.5f, 0.1f, 0.8f), new Vector3(0, 20, 0), Vine);
         if (h % 3 == 0) Art.P(Sphere, t, new Vector3(-0.95f, 0.4f, -0.3f), new Vector3(0.6f, 0.5f, 1.2f), Leaf);
         Obstacles.Add(t, new Vector3(0, 0, 0), 0.95f, 2.0f);
+        NewArt.Apply(t, "RustyCar");
     }
 
     public static void Building(Transform parent, Vector3 pos, Vector3 size, float rot, bool detail = false)
@@ -679,7 +694,7 @@ public static class Models
         Art.P(Cube, t, new Vector3(0, 2.52f, 0), new Vector3(0.22f, 0.34f, 0.22f), Art.Hex("#FFE7A0"), false, 1.5f);
         Art.P(Cube, t, new Vector3(0, 2.33f, 0), new Vector3(0.26f, 0.05f, 0.26f), iron);
         for (int i = 0; i < 4; i++) Art.P(Cube, t, new Vector3(i < 2 ? -0.12f : 0.12f, 2.52f, i % 2 == 0 ? -0.12f : 0.12f), new Vector3(0.03f, 0.36f, 0.03f), iron);
-        return t;
+        return NewArt.Wrap(t, "LampPost");
     }
 
     public static Transform Fence(Transform parent, Vector3 pos, float rot)
@@ -700,7 +715,7 @@ public static class Models
             Art.P(Cube, t, new Vector3(x, h / 2, 0.11f), new Vector3(0.16f, h, 0.04f), picket);
             Art.P(Cube, t, new Vector3(x, h, 0.11f), new Vector3(0.113f, 0.113f, 0.04f), new Vector3(0, 0, 45), picket); // pointed top
         }
-        return t;
+        return NewArt.Wrap(t, "Fence");
     }
 
     // a straight picket fence from a to b: posts every ~2m, two rails, evenly spaced pickets
@@ -763,6 +778,7 @@ public static class Models
         Art.P(Sphere, t, new Vector3(0, 0.42f, 0), new Vector3(0.42f, 0.62f, 0.42f), Art.Hex("#FF9A2E"), false, 3f);
         Art.P(Sphere, t, new Vector3(0.05f, 0.62f, 0.03f), new Vector3(0.24f, 0.42f, 0.24f), Art.Hex("#FFE14D"), false, 3f);
         Art.P(Sphere, t, new Vector3(-0.12f, 0.35f, -0.08f), new Vector3(0.2f, 0.32f, 0.2f), Art.Hex("#FFB43A"), false, 3f);
+        NewArt.Apply(t, "Campfire");
         return Art.PointLight(t, new Vector3(0, 1f, 0), Art.Hex("#FFB25C"), 8f, 2.5f);
     }
 
@@ -901,7 +917,7 @@ public static class Models
         Art.P(Cube, t, new Vector3(-1.62f, 0.94f, -0.2f), new Vector3(0.22f, 0.05f, 1.5f), Art.Hex("#D9B27C"));
         for (int i = 0; i < 7; i++)
             Art.P(Cube, t, new Vector3(-1.4f + (i % 4) * 0.25f, 0.01f, -0.6f + (i / 4) * 0.3f + (i % 2) * 0.08f), new Vector3(0.1f, 0.01f, 0.05f), new Vector3(0, i * 47, 0), Art.Hex("#E8C995"));
-        return t;
+        return NewArt.Wrap(t, "Workbench");
     }
 
     // level 2: a little smithy next to the bench
@@ -1030,7 +1046,7 @@ public static class Models
         Art.P(Cube, t, new Vector3(1.0f, 2.35f, 0.65f), new Vector3(0.02f, 0.3f, 0.02f), dark);
         Art.P(Cube, t, new Vector3(1.0f, 2.12f, 0.65f), new Vector3(0.16f, 0.2f, 0.16f), Art.Hex("#FFE7A0"), false, 1.2f);
         Art.P(Cube, t, new Vector3(1.0f, 2.25f, 0.65f), new Vector3(0.2f, 0.04f, 0.2f), dark);
-        return t;
+        return NewArt.Wrap(t, kind == 0 ? "GunsmithStall" : kind == 1 ? "Workshop" : null);
     }
 
     public static Transform RadioMast(Transform parent, bool built)
@@ -1044,7 +1060,7 @@ public static class Models
             Art.P(Cube, t, new Vector3(1.5f, 0.25f, -0.4f), new Vector3(3f, 0.2f, 0.2f), new Vector3(0, -10, 0), red);
             Art.P(Cube, t, new Vector3(-1.2f, 0.15f, 0.8f), new Vector3(1.6f, 0.15f, 0.15f), new Vector3(0, 60, 8), m);
             Art.P(Cube, t, new Vector3(-0.9f, 0.3f, -1f), new Vector3(0.8f, 0.6f, 0.6f), new Vector3(0, 30, 70), Art.Hex("#5A6B7A"));
-            return t;
+            return NewArt.Wrap(t, built ? "RadioMast" : null);
         }
         Art.P(Cube, t, new Vector3(0, 0.3f, 0), new Vector3(1.6f, 0.6f, 1.6f), Concrete, true);
         // lattice tower: 4 legs leaning in, cross braces, red/white bands
@@ -1073,7 +1089,7 @@ public static class Models
         Art.P(Cube, t, new Vector3(-1.3f, 0.35f, 0.4f), new Vector3(0.9f, 0.7f, 0.6f), Art.Hex("#C9A13A"));
         Art.P(Cyl, t, new Vector3(-1.3f, 0.8f, 0.55f), new Vector3(0.1f, 0.15f, 0.1f), Art.Hex("#3D3D3D"));
         Art.P(Cube, t, new Vector3(-0.6f, 0.02f, 0.4f), new Vector3(0.9f, 0.03f, 0.05f), Art.Hex("#262626"));
-        return t;
+        return NewArt.Wrap(t, built ? "RadioMast" : null);
     }
 
     // camp clutter so the clearing feels lived in
@@ -1163,7 +1179,7 @@ public static class Models
                 break;
         }
         Art.P(Sphere, v, new Vector3(0, 0.02f, 0), new Vector3(1.6f, 0.15f, 1.6f), Snow); // snow ring at the base
-        return v;
+        return NewArt.Wrap(v, "SnowyPine");
     }
 
     public static Transform SnowRock(Transform p)
@@ -1173,7 +1189,7 @@ public static class Models
         Art.P(Sphere, v, new Vector3(0, 0.4f, 0), new Vector3(1.6f, 1f, 1.3f), Art.Hex("#8E9CA8"), true);
         Art.P(Sphere, v, new Vector3(0, 0.72f, 0), new Vector3(1.3f, 0.45f, 1.05f), Snow);
         Art.P(Cube, v, new Vector3(0.55f, 0.3f, 0.35f), new Vector3(0.4f, 0.5f, 0.3f), new Vector3(10, 30, 15), Ice, false, 0.3f);
-        return v;
+        return NewArt.Wrap(v, "IcyRock");
     }
 
     public static void SnowPile(Transform parent, Vector3 pos, float size)
@@ -1235,7 +1251,7 @@ public static class Models
         Art.P(Cube, v, new Vector3(0.6f, 0.9f, 0.2f), new Vector3(0.45f, 1.8f, 0.45f), new Vector3(-18, 10, -22), Art.Hex("#D59BFF"), false, 0.7f);
         Art.P(Cube, v, new Vector3(-0.5f, 0.7f, -0.3f), new Vector3(0.4f, 1.4f, 0.4f), new Vector3(15, 60, 25), Art.Hex("#8E44D6"), false, 0.6f);
         if (withLight) Art.PointLight(v, new Vector3(0, 2f, 0), Crystal, 9f, 1.4f);
-        return v;
+        return NewArt.Wrap(v, "CrystalSpire");
     }
 
     public static void Hospital(Transform parent, Vector3 pos)
@@ -1321,7 +1337,7 @@ public static class Models
         Art.P(Cube, t, new Vector3(0, 2.5f, 0), new Vector3(0.12f, 1.2f, 0.12f), Art.Hex("#8C99A6"));
         Art.P(Sphere, t, new Vector3(0, 3.15f, 0), Vector3.one * 0.3f, Crystal, false, 1.5f);
         Art.PointLight(t, new Vector3(0, 1.5f, 2.8f), Crystal, 6, 1.2f);
-        return t;
+        return NewArt.Wrap(t, "Lab");
     }
 
     // defenses ----------------------------------------------------------------
@@ -1340,7 +1356,7 @@ public static class Models
         Art.P(Cube, t, new Vector3(0, 1.2f, 0.22f), new Vector3(2.3f, 0.14f, 0.08f), DarkWood);
         Art.P(Cube, t, new Vector3(0, 0.5f, 0.22f), new Vector3(2.3f, 0.14f, 0.08f), DarkWood);
         for (int i = -2; i <= 2; i++) Art.P(Cube, t, new Vector3(i * 0.45f, 1.2f, 0.24f), new Vector3(0.08f, 0.2f, 0.06f), Art.Hex("#C9B27A"));
-        return t;
+        return NewArt.Wrap(t, "Wall");
     }
 
     public static Transform Spikes(Transform parent, Vector3 pos)
@@ -1358,7 +1374,7 @@ public static class Models
                 Art.P(Cube, t, new Vector3(x * 0.55f, 0.28f, z * 0.55f), new Vector3(0.1f, 0.42f, 0.1f), new Vector3(x * 12, 45, z * 12), Wood);
                 Art.P(Cube, t, new Vector3(x * 0.6f, 0.55f, z * 0.6f), new Vector3(0.07f, 0.16f, 0.07f), new Vector3(x * 12, 45, z * 12), Art.Hex("#B8BCC2"));
             }
-        return t;
+        return NewArt.Wrap(t, "SpikeTrap");
     }
 
     public static Transform Turret(Transform parent, Vector3 pos, out Transform root)
@@ -1382,6 +1398,7 @@ public static class Models
         Art.P(Cube, head, new Vector3(0, 0.02f, 0.38f), new Vector3(0.42f, 0.2f, 0.1f), body);
         Art.P(Sphere, head, new Vector3(0, 0.3f, 0.2f), Vector3.one * 0.16f, Art.Hex("#FF5A3C"), false, 2f);
         Art.P(Cube, head, new Vector3(-0.28f, 0.4f, -0.25f), new Vector3(0.02f, 0.4f, 0.02f), dark);
+        NewArt.Apply(root, "Turret");
         return head;
     }
 
@@ -1489,6 +1506,7 @@ public static class Models
             Art.P(Cube, t, new Vector3(-0.7f, y + 0.2f, 0), new Vector3(0.32f, 0.1f, 0.6f), Color.white);
         }
         for (int r = 0; r < 4; r++) Art.P(Cube, t, new Vector3(0.75f, 0.3f + r * 0.32f, 0.52f), new Vector3(0.32f, 0.05f, 0.05f), d);
+        NewArt.Apply(t, "BunkBeds");
     }
 
     // a round cushion with a raised rim and a food bowl, for Scout (v0.18)
@@ -1608,7 +1626,7 @@ public static class Models
         Art.P(Cyl, t, new Vector3(1.6f, 0.58f, 0.4f), new Vector3(0.7f, 0.02f, 0.7f), Art.Hex("#6B5A3A"));
         Art.P(Cyl, t, new Vector3(-1.5f, 0.35f, 0.5f), new Vector3(0.35f, 0.6f, 0.35f), new Vector3(0, 0, 70), Wood); // scraping log
         Art.P(Cube, t, new Vector3(-1.2f, 0.62f, 0.5f), new Vector3(0.5f, 0.03f, 0.4f), hide2);
-        return t;
+        return NewArt.Wrap(t, "TanningRack");
     }
 
     // the expedition table: a big map with pins, a lantern, a pack and a little flag
@@ -1637,7 +1655,7 @@ public static class Models
         Art.P(Cyl, t, new Vector3(-1.45f, 0.05f, -0.45f), new Vector3(0.45f, 0.05f, 0.45f), Art.Hex("#C9A86A"));
         Art.P(Cube, t, new Vector3(1.3f, 1.3f, 0.7f), new Vector3(0.07f, 2.6f, 0.07f), d);
         Art.P(Cube, t, new Vector3(1.55f, 2.35f, 0.7f), new Vector3(0.5f, 0.32f, 0.02f), Art.Hex("#E0B040"));
-        return t;
+        return NewArt.Wrap(t, "ExpeditionTable");
     }
 
     public static void VeggieGarden(Transform parent, Vector3 pos, float rot)
@@ -1766,7 +1784,7 @@ public static class Models
         Art.P(Cube, t, new Vector3(0.95f, 0.18f, len / 2 + 0.55f), new Vector3(0.18f, 0.26f, 0.18f), Art.Hex("#FFE7A0"), false, 1.2f);
         Art.P(Cube, t, new Vector3(0.95f, 0.33f, len / 2 + 0.55f), new Vector3(0.22f, 0.04f, 0.22f), Art.Hex("#3D3D3D"));
         Art.P(Cyl, t, new Vector3(-0.85f, 0.1f, len / 2 + 0.6f), new Vector3(0.18f, 0.1f, 0.18f), Art.Hex("#B5332E")); // mug
-        return t;
+        return NewArt.Wrap(t, "Tent");
     }
 
     // street props -----------------------------------------------------------

@@ -37,7 +37,19 @@ namespace UnityEngine
         }
         public static void DontDestroyOnLoad(Object o) { }
         public static T[] FindObjectsByType<T>(FindObjectsSortMode m) where T : Object => new T[0];
-        public static T Instantiate<T>(T o, Transform p, bool w) where T : Object => o;
+        public static T Instantiate<T>(T o, Transform p, bool w) where T : Object => o is GameObject g ? (T)(Object)CloneGo(g, p) : o;
+        // a copy of a little hierarchy: transforms, primitives and their meshes (enough for model prefabs in tests)
+        static GameObject CloneGo(GameObject g, Transform parent)
+        {
+            var c = g.primitive.HasValue ? GameObject.CreatePrimitive(g.primitive.Value) : new GameObject(g.name);
+            c.name = g.name;
+            var mf = g.GetComponent<MeshFilter>(); var cmf = c.GetComponent<MeshFilter>();
+            if (mf != null && cmf != null) cmf.sharedMesh = mf.sharedMesh;
+            if (parent != null) c.transform.SetParent(parent, false);
+            c.transform.localPosition = g.transform.localPosition; c.transform.localRotation = g.transform.localRotation; c.transform.localScale = g.transform.localScale;
+            foreach (Transform ch in g.transform) CloneGo(ch.gameObject, c.transform);
+            return c;
+        }
         public static T Instantiate<T>(T o, Transform p) where T : Object => o;
         public static T Instantiate<T>(T o) where T : Object => o;
         public static bool operator ==(Object a, Object b)
@@ -156,6 +168,8 @@ namespace UnityEngine
         {
             var g = new GameObject(t.ToString()) { primitive = t };
             g.components.Add(new MeshRenderer { gameObject = g });
+            var ext = t == PrimitiveType.Cylinder || t == PrimitiveType.Capsule ? new Vector3(1, 2, 1) : Vector3.one; // Unity's primitive meshes
+            g.components.Add(new MeshFilter { gameObject = g, sharedMesh = new Mesh { bounds = new Bounds(Vector3.zero, ext) } });
             g.components.Add(t == PrimitiveType.Cube ? new BoxCollider { gameObject = g } : (Collider)new SphereCollider { gameObject = g });
             return g;
         }
@@ -214,6 +228,8 @@ namespace UnityEngine
 
         public Vector3 TransformPoint(Vector3 p) => localToWorldMatrix.MultiplyPoint3x4(p);
         public Vector3 InverseTransformPoint(Vector3 p) => worldToLocalMatrix.MultiplyPoint3x4(p);
+        public Vector3 TransformVector(Vector3 v) => TransformPoint(v) - TransformPoint(Vector3.zero);
+        public bool IsChildOf(Transform p) { for (var t = this; t != null; t = t.parent) if (t == p) return true; return false; }
         public Vector3 TransformDirection(Vector3 d) => rotation * d;
         public Vector3 InverseTransformDirection(Vector3 d) => Quaternion.Inverse(rotation) * d;
         public void Rotate(float x, float y, float z, Space s) { var q = Quaternion.Euler(x, y, z); if (s == Space.Self) localRotation = localRotation * q; else rotation = q * rotation; }
@@ -233,7 +249,9 @@ namespace UnityEngine
 
     public class Renderer : Component
     {
+        public bool enabled = true;
         public Material sharedMaterial;
+        public Material[] sharedMaterials { get => sharedMaterial != null ? new[] { sharedMaterial } : new Material[0]; set { sharedMaterial = value != null && value.Length > 0 ? value[0] : null; } }
         public Rendering.ShadowCastingMode shadowCastingMode = Rendering.ShadowCastingMode.On;
         // world AABB of the primitive mesh (unit cube / sphere, cylinder is 2 tall)
         public Bounds bounds
@@ -262,7 +280,7 @@ namespace UnityEngine
     public enum LightShadows { None, Hard, Soft }
     public class Shader : Object { public static Shader Find(string n) => new Shader { name = n }; }
     public class Material : Object
-    {
+    { public bool enableInstancing;
         readonly Dictionary<string, float> floats = new Dictionary<string, float>();
         public readonly HashSet<string> keywords = new HashSet<string>();
         public Material(Shader s) { }
@@ -286,7 +304,7 @@ namespace UnityEngine
     public enum FilterMode { Point, Bilinear }
     public static class RenderSettings { public static Color ambientLight, fogColor, ambientSkyColor, ambientEquatorColor, ambientGroundColor; public static Rendering.AmbientMode ambientMode; public static bool fog; public static FogMode fogMode; public static float fogStartDistance, fogEndDistance; }
     public enum FogMode { Linear, Exponential }
-    public class Mesh : Object { public bool isReadable = true; }
+    public class Mesh : Object { public bool isReadable = true; public Bounds bounds = new Bounds(Vector3.zero, Vector3.one); }
     public class MeshFilter : Component { public Mesh sharedMesh; }
     public static class StaticBatchingUtility { public static void Combine(GameObject[] gos, GameObject root) { } public static void Combine(GameObject root) { } }
     public static class QualitySettings { public static float shadowDistance; public static int antiAliasing; public static void SetQualityLevel(int i, bool b) { } }
@@ -449,7 +467,7 @@ namespace UnityEngine
         public static Vector3 MoveTowards(Vector3 a, Vector3 b, float d) { var v = b - a; float m = v.magnitude; return m <= d || m == 0 ? b : a + v / m * d; }
         public static Vector3 Min(Vector3 a, Vector3 b) => new Vector3(Math.Min(a.x, b.x), Math.Min(a.y, b.y), Math.Min(a.z, b.z));
         public static Vector3 Max(Vector3 a, Vector3 b) => new Vector3(Math.Max(a.x, b.x), Math.Max(a.y, b.y), Math.Max(a.z, b.z));
-        public float this[int i] => i == 0 ? x : i == 1 ? y : z;
+        public float this[int i] { get => i == 0 ? x : i == 1 ? y : z; set { if (i == 0) x = value; else if (i == 1) y = value; else z = value; } }
         public static Vector3 operator +(Vector3 a, Vector3 b) => new Vector3(a.x + b.x, a.y + b.y, a.z + b.z); public static Vector3 operator -(Vector3 a, Vector3 b) => new Vector3(a.x - b.x, a.y - b.y, a.z - b.z);
         public static Vector3 operator -(Vector3 a) => new Vector3(-a.x, -a.y, -a.z);
         public static Vector3 operator *(Vector3 a, float b) => new Vector3(a.x * b, a.y * b, a.z * b); public static Vector3 operator *(float b, Vector3 a) => a * b; public static Vector3 operator /(Vector3 a, float b) => new Vector3(a.x / b, a.y / b, a.z / b);
@@ -645,7 +663,11 @@ namespace UnityEngine
     public class RuntimeInitializeOnLoadMethodAttribute : Attribute { public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType t) { } }
     public class DefaultExecutionOrder : Attribute { public DefaultExecutionOrder(int o) { } }
     public class TextAreaAttribute : Attribute { }
-    public static class Resources { public static T Load<T>(string p) where T : Object => default; }
+    public static class Resources
+    {
+        public static readonly System.Collections.Generic.Dictionary<string, Object> Fake = new System.Collections.Generic.Dictionary<string, Object>(); // tests put stand-in assets here
+        public static T Load<T>(string p) where T : Object => Fake.TryGetValue(p, out var o) ? o as T : default;
+    }
     public class GUIUtility { public static string systemCopyBuffer; public static void RotateAroundPivot(float angle, Vector2 pivot) { } public static void ExitGUI() { throw new ExitGUIException(); } public static Vector2 GUIToScreenPoint(Vector2 p) => p; }
     public class ExitGUIException : Exception { }
 

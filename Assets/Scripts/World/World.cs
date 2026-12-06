@@ -368,6 +368,7 @@ public partial class World : MonoBehaviour
         // stash (upgradable): south-east, storage corner
         var st = Art.Node("Stash", Root, new Vector3(5.2f, 0, 2f));
         Models.Crate(st, Art.Hex("#C08A4E"));
+        NewArt.Apply(st, "Stash");
         st.gameObject.AddComponent<Stash>().range = 2.8f;
         spots["stash"] = st.position;
         var s2 = Art.Node("lv2", st, Vector3.zero);
@@ -455,6 +456,7 @@ public partial class World : MonoBehaviour
         var tr = Models.Character(trader, Models.Skins[3], Art.Hex("#B8862E"), Models.Pants[0], Models.Hairs[4]);
         Art.P(PrimitiveType.Cylinder, tr.root, new Vector3(0, 1.72f, 0), new Vector3(1.1f, 0.03f, 1.1f), Art.Hex("#6A4A2A")); // wide hat
         Art.P(PrimitiveType.Cylinder, tr.root, new Vector3(0, 1.84f, 0), new Vector3(0.55f, 0.14f, 0.55f), Art.Hex("#6A4A2A"));
+        NewArt.Apply(tr.root, "Wayfarer", follow: tr.body);
         cv.gameObject.AddComponent<TraderStall>().range = 3.2f;
         G.factions.caravan = cv.gameObject;
         cv.gameObject.SetActive(false);
@@ -464,6 +466,7 @@ public partial class World : MonoBehaviour
         Art.P(PrimitiveType.Cube, er.root, new Vector3(0, 1.22f, 0.36f), new Vector3(0.7f, 0.18f, 0.1f), Art.Hex("#B03A2E")); // bandana
         Art.P(PrimitiveType.Cube, er.root, new Vector3(0.5f, 1.1f, 0), new Vector3(0.08f, 1.4f, 0.08f), Models.DarkWood); // white flag
         Art.P(PrimitiveType.Cube, er.root, new Vector3(0.75f, 1.65f, 0), new Vector3(0.45f, 0.3f, 0.02f), Color.white);
+        NewArt.Apply(er.root, "Vex", follow: er.body);
         ev.gameObject.AddComponent<EnvoyNPC>().range = 2.8f;
         G.factions.envoy = ev.gameObject;
         ev.gameObject.SetActive(false);
@@ -507,6 +510,7 @@ public partial class World : MonoBehaviour
         Transform ruinT, builtT;
         if (built == null) { ruinT = Models.RadioMast(t, false); builtT = Models.RadioMast(t, true); builtT.GetChild(4).gameObject.AddComponent<Blinker>(); }
         else { ruinT = Models.BrokenThing(t, w, d); builtT = built(t); }
+        if (id == "workshop") NewArt.Apply(ruinT, "WorkshopRuined");
         var rb = t.gameObject.AddComponent<RuinBuilding>();
         rb.id = id; rb.title = title; rb.cost = cost; rb.hasStation = station; rb.station = type; rb.needsSurvivor = survivor;
         rb.canBuild = canBuild; rb.lockedReason = reason; rb.onBuilt = onBuilt; rb.range = 3.2f;

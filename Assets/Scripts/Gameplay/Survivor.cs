@@ -48,7 +48,13 @@ public class Survivor : Interactable
     // robots are managed from Ruvim's Workshop, so they never steal the E prompt from crates. A broken hauler you fix on the spot.
     public override bool Available => (!robot || Broken) && !Away;
 
-    public void BuildModel(Models.Rig r) { rig = r; range = 2.6f; }
+    public void BuildModel(Models.Rig r)
+    {
+        rig = r; range = 2.6f;
+        string key = robot ? new[] { "HelperRobot", "HaulerRobot", "GuardRobot" }[Mathf.Clamp(GameManager.I.GetSurvivor(id).role, 0, 2)]
+            : id == "ilse" ? "DrIlse" : char.ToUpper(id[0]) + id.Substring(1);
+        NewArt.Apply(r.root, key, follow: r.body);
+    }
 
     public void PlaceFromSave()
     {

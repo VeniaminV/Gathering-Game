@@ -59,6 +59,7 @@ public class Player : MonoBehaviour
         rig = Models.Character(transform, Models.Skins[S.skin % Models.Skins.Length], Models.Shirts[S.shirt % Models.Shirts.Length],
             Models.Pants[S.pants % Models.Pants.Length], Models.Hairs[S.hair % Models.Hairs.Length]);
         handL = Art.Node("HandL", rig.armL, rig.hand.localPosition);
+        modelOn = NewArt.Apply(rig.root, "Player", follow: rig.body) != null;
         if (lamp == null) { lamp = Art.PointLight(transform, new Vector3(0, 2.2f, 0.3f), new Color(1f, 0.85f, 0.6f), 8f, 1.4f); lamp.enabled = false; }
         heldKey = "";
         gearKey = "";
@@ -67,6 +68,7 @@ public class Player : MonoBehaviour
     // what you're wearing shows on your character
     string gearKey = "";
     Transform gearVis;
+    bool modelOn; // wearing the new 3D model: armour pieces are hidden (they were made for the blocky body)
     void UpdateGear()
     {
         var S = G.S;
@@ -80,6 +82,11 @@ public class Player : MonoBehaviour
         {
             var g = Data.GearOf((Item)S.gear[slot]);
             if (g != null && G.Has(g.item)) Models.GearPiece(gearVis, rig, g.slot, g.tier);
+        }
+        if (modelOn)
+        {
+            foreach (var r in gearVis.GetComponentsInChildren<Renderer>()) r.enabled = false;
+            foreach (var leg in new[] { rig.legL, rig.legR }) { var b = leg.Find("GearBoot"); if (b != null) foreach (var r in b.GetComponentsInChildren<Renderer>()) r.enabled = false; }
         }
     }
 

@@ -10,7 +10,7 @@ public static class Settings
     public static int CamIndex = 1;         // camera distance: 0 near, 1 normal, 2 far (v0.20)
     public static readonly float[] CamScales = { 0.82f, 1f, 1.2f };
     public static float CamScale => CamScales[Mathf.Clamp(CamIndex, 0, 2)];
-    public static bool DamageNumbers = true, MergeScenery = true, ShowFps;
+    public static bool DamageNumbers = true, MergeScenery = true, ShowFps, NewModels = true;
     public static readonly float[] UiScales = { 0.85f, 1f, 1.15f };
     public static readonly string[] QualityNames = { "Low", "Medium", "High" };
     public static float UiScale => UiScales[Mathf.Clamp(UiScaleIndex, 0, 2)];
@@ -28,6 +28,7 @@ public static class Settings
         DamageNumbers = PlayerPrefs.GetInt("sc_dmgnum", 1) == 1;
         MergeScenery = PlayerPrefs.GetInt("sc_merge", 1) == 1;
         ShowFps = PlayerPrefs.GetInt("sc_fps", 0) == 1;
+        NewModels = PlayerPrefs.GetInt("sc_newmodels", 1) == 1;
     }
 
     public static void SaveAndApply()
@@ -42,6 +43,7 @@ public static class Settings
         PlayerPrefs.SetInt("sc_dmgnum", DamageNumbers ? 1 : 0);
         PlayerPrefs.SetInt("sc_merge", MergeScenery ? 1 : 0);
         PlayerPrefs.SetInt("sc_fps", ShowFps ? 1 : 0);
+        PlayerPrefs.SetInt("sc_newmodels", NewModels ? 1 : 0);
         PlayerPrefs.Save();
         Apply();
     }

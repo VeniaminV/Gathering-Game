@@ -93,6 +93,7 @@ public partial class World
         for (int i = 0; i < 6; i++) Art.P(PrimitiveType.Cylinder, tower, new Vector3(0, 1.1f + i * 2.2f, 0), new Vector3(2.8f - i * 0.18f, 1.1f, 2.8f - i * 0.18f), i % 2 == 0 ? Color.white : Art.Hex("#C0392B"), i == 0);
         Art.P(PrimitiveType.Cylinder, tower, new Vector3(0, 13.6f, 0), new Vector3(2.2f, 0.9f, 2.2f), Art.Hex("#FFF2B0"), false, 2.2f);
         Art.P(PrimitiveType.Cylinder, tower, new Vector3(0, 14.8f, 0), new Vector3(2.4f, 0.3f, 2.4f), Art.Hex("#3D3D3D"));
+        NewArt.Apply(tower, "Lighthouse");
         Art.PointLight(tower, new Vector3(0, 13.6f, 0), Art.Hex("#FFE7A0"), 30, 2.5f);
         Obstacles.Add(Art.Node("solid", Root, lh), Vector3.zero, 1.4f, 1.4f);
         var cellar = Art.Node("Lighthouse cellar", Root, lh + new Vector3(0, 0, -3.2f));

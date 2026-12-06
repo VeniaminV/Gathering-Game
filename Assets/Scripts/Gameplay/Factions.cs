@@ -236,6 +236,7 @@ public class Ally : MonoBehaviour
     {
         rig = Models.Character(transform, Models.Skins[2], Art.Hex("#6A7A4A"), Models.Pants[1], Models.Hairs[0]);
         Art.P(PrimitiveType.Cube, rig.root, new Vector3(0, 0.72f, -0.27f), new Vector3(0.5f, 0.55f, 0.22f), Art.Hex("#8A6A3A")); // pack
+        NewArt.Apply(rig.root, "Wayfarer", follow: rig.body);
     }
 
     void Update()

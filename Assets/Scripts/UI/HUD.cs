@@ -1887,6 +1887,8 @@ public partial class HUD : MonoBehaviour
         if (LBtn("Send a note to the dev (idea, bug, anything)", Blue, true, 0, 38)) Open(Win.Feedback);
         int fps = Choice("Show FPS", Settings.ShowFps ? 1 : 0, new[] { "Off", "On" });
         if ((fps == 1) != Settings.ShowFps) { Settings.ShowFps = fps == 1; Settings.SaveAndApply(); }
+        int nm = Choice("3D models (beta)", Settings.NewModels ? 1 : 0, new[] { "Blocks", "New models" });
+        if ((nm == 1) != Settings.NewModels) { Settings.NewModels = nm == 1; Settings.SaveAndApply(); Toast("The models switch next time the game starts"); }
         Header("Game");
         int df = Choice("Difficulty", G.S.difficulty, GameManager.DifficultyNames);
         if (df != G.S.difficulty) { G.S.difficulty = df; Toast($"Difficulty: {GameManager.DifficultyNames[df]} (new enemies from now on)"); }

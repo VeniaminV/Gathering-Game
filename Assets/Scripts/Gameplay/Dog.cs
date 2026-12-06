@@ -43,6 +43,7 @@ public class Dog : Interactable
         Art.P(PrimitiveType.Sphere, rig.root, new Vector3(0, 0.62f, 0.48f), Vector3.one * 0.07f, Models.GoldC, false, 0.6f);   // tag
         Art.P(PrimitiveType.Cube, rig.root, new Vector3(0, 0.5f, 0.1f), new Vector3(0.42f, 0.12f, 0.7f), Art.Hex("#F2E4CC"));    // pale belly
         rig.root.localScale = Vector3.one * 0.78f;
+        NewArt.Apply(rig.root, "ScoutDog", follow: rig.body);
     }
 
     public void Place()
