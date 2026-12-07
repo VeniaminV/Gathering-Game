@@ -18,7 +18,7 @@ public static partial class NewArt
     };
     // v0.31 playtest: these keep their blocks (the model didn't work out: power poles came with loose cut wires and no
     // line between them, the oak/apple trees were blobby)
-    static readonly HashSet<string> Blocky = new HashSet<string> { "PowerPole", "OakTree", "AppleTree" };
+    static readonly HashSet<string> Blocky = new HashSet<string> { "PowerPole", "OakTree", "AppleTree", "DeadTree", "Shed", "Workbench", "WorkbenchLv2", "WorkbenchLv3" }; // v0.34: dead trees came with a sandy mound; the shed + workbench looked better old
     // models that come out too big or small next to everything else (none right now)
     static readonly Dictionary<string, float> Size = new Dictionary<string, float>();
     // v0.31: variety for the things there are hundreds of. Picked from where it stands (so it's the same every time):

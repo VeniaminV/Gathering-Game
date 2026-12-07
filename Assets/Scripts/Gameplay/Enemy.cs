@@ -894,9 +894,10 @@ public class Enemy : MonoBehaviour
                 if (r < 0.2f) { G.S.items[(int)Item.Bandage]++; G.Toast("Found a Bandage"); }
                 break;
         }
+        // v0.34: a guardian's flag is saved even when it isn't a "boss" kind (the Mall Basement's raider brute wasn't, so its way out never opened)
+        if (!string.IsNullOrEmpty(bossFlag)) G.SetFlag(bossFlag);
         if (boss)
         {
-            if (!string.IsNullOrEmpty(bossFlag)) G.SetFlag(bossFlag);
             G.SetFlag("boss_" + kind);
             if (kind == EnemyKind.Heart && G.S.difficulty == 2) G.SetFlag("hard_heart");
             G.S.coins += 15 + 5 * G.S.ngLoop;

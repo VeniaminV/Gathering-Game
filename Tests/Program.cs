@@ -2478,6 +2478,25 @@ public static partial class Program
             }
         }
 
+        // v0.34: a dungeon guardian that isn't a "boss" kind (the Mall Basement's raider brute) still opens the way out
+        {
+            var gb = Enemy.Spawn(EnemyKind.RaiderBrute, World.BaseCenter + new Vector3(30, 0, 40), 0, false); Frames(1);
+            gb.bossFlag = "dboss_testmall"; G.S.flags.Remove("dboss_testmall");
+            typeof(Enemy).GetMethod("Die", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(gb, null); Frames(2);
+            Check(G.HasFlag("dboss_testmall"), "beating the Mall Basement's guardian (a raider brute) opens the way out");
+            var stairsOut = Interactable.All.OfType<StairsDoor>().FirstOrDefault(sd => sd.needFlag == "dboss_mall");
+            Check(stairsOut != null, "the Mall Basement's way out waits for its guardian");
+            G.S.flags.Remove("dboss_testmall");
+            // nothing solid sits on a dungeon's stairs up, and you can travel by map from inside one
+            var ups = G.world.Root.GetComponentsInChildren<StairsDoor>(true).Where(sd => sd.label == "Climb back up" || sd.label == "Go back up a level").ToList();
+            Check(ups.Count > 0 && ups.All(sd => (Obstacles.Resolve(sd.transform.position + new Vector3(1.2f, 0, 1.2f), 0.5f) - (sd.transform.position + new Vector3(1.2f, 0, 1.2f))).magnitude < 0.05f),
+                $"the dungeons' stairs up aren't blocked by barrels or shelves ({ups.Count})");
+            // the rail yard's train cars stand on the tracks; dungeon rooms have things on their walls
+            var cars = G.world.Root.GetComponentsInChildren<Transform>(true).Where(t => t.name == "Train car").ToList();
+            Check(cars.Count == 3 && cars.All(t => Mathf.Abs(t.localEulerAngles.y) < 0.1f), $"the train cars stand on the rail yard's tracks ({cars.Count})");
+            Check(G.world.Root.GetComponentsInChildren<Transform>(true).Count(t => t.name == "shelf") > 10, "dungeon rooms and vaults have shelves and things along their walls");
+        }
+
         // v0.31: sleep in the tent through the night; cave entrances face the road
         {
             foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);

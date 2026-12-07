@@ -1705,7 +1705,10 @@ public static class Models
         Art.P(Cyl, t, new Vector3(-1.45f, 0.05f, -0.45f), new Vector3(0.45f, 0.05f, 0.45f), Art.Hex("#C9A86A"));
         Art.P(Cube, t, new Vector3(1.3f, 1.3f, 0.7f), new Vector3(0.07f, 2.6f, 0.07f), d);
         Art.P(Cube, t, new Vector3(1.55f, 2.35f, 0.7f), new Vector3(0.5f, 0.32f, 0.02f), Art.Hex("#E0B040"));
-        return NewArt.Wrap(t, "ExpeditionTable");
+        // v0.34: sized to the table itself (it used to be fitted to the pennant pole's height and came out twice as big as you)
+        var olds = NewArt.Shown(t);
+        if (NewArt.Box(t, "ExpeditionTable", Vector3.zero, new Vector3(2.2f, 1.0f, 1.25f), 0, NewArt.Fit.Stretch) != null) NewArt.Hide(olds);
+        return t;
     }
 
     public static void VeggieGarden(Transform parent, Vector3 pos, float rot)

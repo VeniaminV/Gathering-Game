@@ -223,18 +223,24 @@ public partial class World
                     "Bring 10 Arrows", () => G.S.items[(int)Item.Arrow] >= 10, () => G.S.items[(int)Item.Arrow] -= 10));
                 break;
             case "railyard": // rusty train cars, scrap, copper
-                for (int i = 0; i < 3; i++) Prop(3.2f, p => TrainCar(p, R(-10, 10)));
+                // v0.34: two tracks run the length of the yard and the train cars stand on them (they used to sit about in the grass)
+                float[] trackX = { side * (HalfW + SideDepth - 6), side * (HalfW + SideDepth - 13) };
+                foreach (var rx in trackX)
+                {
+                    for (float rz = z0 + 2; rz < z1 - 2; rz += 1.2f)
+                        Art.P(PrimitiveType.Cube, Root, new Vector3(rx, 0.05f, rz), new Vector3(2.4f, 0.08f, 0.3f), Models.DarkWood);
+                    for (int s2 = -1; s2 <= 1; s2 += 2) Art.P(PrimitiveType.Cube, Root, new Vector3(rx + s2 * 0.75f, 0.12f, (z0 + z1) / 2), new Vector3(0.1f, 0.1f, z1 - z0 - 4), Models.Rust);
+                    for (float rz = z0 + 2; rz < z1 - 2; rz += 2.2f) local.Add(new Vector3(rx, rz, 1.5f)); // keep the line clear
+                }
+                TrainCar(new Vector3(trackX[0], 0, z0 + 10), 0);
+                TrainCar(new Vector3(trackX[0], 0, z0 + 16.2f), 0); // coupled to the first
+                TrainCar(new Vector3(trackX[1], 0, z1 - 12), 0);
+                Art.P(PrimitiveType.Cube, Root, new Vector3(trackX[0], 0.45f, z0 + 2.4f), new Vector3(2.2f, 0.9f, 0.4f), Art.Hex("#B8432F"), true); // buffer stop
                 for (int i = 0; i < 6; i++) N(Res.Scrap, 8, 0.9f, t => Models.ScrapPile(t), false, 1.1f);
                 for (int i = 0; i < 5; i++) N(Res.Copper, 8, 0.9f, t => Models.OreRock(t, Res.Copper));
                 for (int i = 0; i < 2; i++) N(Res.Iron, 8, 0.9f, t => Models.OreRock(t, Res.Iron));
                 Prop(1f, p => { for (int r = 0; r < 3; r++) { a.pop.Add(EnemyKind.Raider); Enemy.Spawn(EnemyKind.Raider, p + new Vector3(r, 0, 0), zone, false); } });
                 Prop(2.5f, p => { var c = Art.Node("Cache", Root, p); Models.Crate(c, Art.Hex("#7A5A3A")); var k = c.gameObject.AddComponent<Cache>(); k.id = "railyard_cache"; k.label = "freight crate"; k.main = Res.Scrap; k.lid = c.GetChild(2); });
-                for (float rz = z0 + 4; rz < z1 - 4; rz += 1.2f) // a stretch of track
-                {
-                    float rx = side * (HalfW + SideDepth - 5);
-                    Art.P(PrimitiveType.Cube, Root, new Vector3(rx, 0.05f, rz), new Vector3(2.4f, 0.08f, 0.3f), Models.DarkWood);
-                }
-                for (int s2 = -1; s2 <= 1; s2 += 2) Art.P(PrimitiveType.Cube, Root, new Vector3(side * (HalfW + SideDepth - 5) + s2 * 0.75f, 0.12f, (z0 + z1) / 2), new Vector3(0.1f, 0.1f, z1 - z0 - 8), Models.Rust);
                 break;
             case "glacier": // ice, iron in the rocks, frost wolves, a fishing hole
                 Prop(1.8f, p =>
@@ -348,7 +354,7 @@ public partial class World
         for (float t = 0; t < 2 * (W + L); t += 2.2f)
         {
             Vector3 p = t < W ? new Vector3(a.x0 + t, 0, a.z0) : t < W + L ? new Vector3(a.x1, 0, a.z0 + t - W) : t < 2 * W + L ? new Vector3(a.x1 - (t - W - L), 0, a.z1) : new Vector3(a.x0, 0, a.z1 - (t - 2 * W - L));
-            Art.P(PrimitiveType.Sphere, Root, p + Vector3.up * R(0.6f, 1.2f), new Vector3(R(2.4f, 3.6f), R(1.8f, 3.2f), R(2.4f, 3.6f)), rock);
+            CaveRock(Art.P(PrimitiveType.Sphere, Root, p + Vector3.up * R(0.6f, 1.2f), new Vector3(R(2.4f, 3.6f), R(1.8f, 3.2f), R(2.4f, 3.6f)), rock), 1.35f);
         }
         // two rock ridges across the cave with a gap on alternating sides: a winding way through
         float[] ridgeZ = { a.z0 + L * 0.35f, a.z0 + L * 0.68f };
@@ -358,7 +364,7 @@ public partial class World
             for (float x = a.x0 + 1; x < a.x1 - 1; x += 1.8f)
             {
                 if (Mathf.Abs(x - gapX) < 3.2f) continue;
-                Art.P(PrimitiveType.Sphere, Root, new Vector3(x, R(0.7f, 1.1f), ridgeZ[k] + R(-0.5f, 0.5f)), new Vector3(R(2.2f, 3f), R(1.6f, 2.6f), R(2f, 2.8f)), rock, true);
+                CaveRock(Art.P(PrimitiveType.Sphere, Root, new Vector3(x, R(0.7f, 1.1f), ridgeZ[k] + R(-0.5f, 0.5f)), new Vector3(R(2.2f, 3f), R(1.6f, 2.6f), R(2f, 2.8f)), rock, true), 1.15f);
             }
             // boxes so enemies and line of sight respect the ridge too
             var l = Art.Node("ridge", Root, new Vector3((a.x0 + gapX - 3.2f) / 2, 0, ridgeZ[k]));
@@ -849,6 +855,16 @@ public partial class World
                 break;
             }
         }
+    }
+    // v0.34 playtest: cave walls were round blobs; dress each one with the CellCog cliff rock (its sphere collider stays)
+    void CaveRock(GameObject go, float grow)
+    {
+        var blob = go.transform; var at = blob.localPosition; var sz = blob.localScale;
+        var n = Art.Node("cave rock", Root, new Vector3(at.x, 0, at.z));
+        float yaw = Mathf.Abs(Mathf.Sin(at.x * 3.17f + at.z * 7.31f)) * 360f;
+        if (NewArt.Box(n, "Cliff", Vector3.zero, new Vector3(sz.x * grow, at.y + sz.y * 0.55f, sz.z * grow), yaw, NewArt.Fit.Stretch) != null)
+            blob.GetComponent<Renderer>().enabled = false;
+        else Object.Destroy(n.gameObject);
     }
 }
 

@@ -709,7 +709,8 @@ public partial class World : MonoBehaviour
                 new Vector3(R(-15, 15), -i * (360f / 14), R(-20, 20)), Art.Hex("#5A5060"), true);
         }
         var hole = Art.P(PrimitiveType.Sphere, crater, new Vector3(0, 0.3f, 0), new Vector3(3, 1.6f, 3), Art.Hex("#2E2438"));
-        if (NewArt.Box(crater, "Crater", Vector3.zero, new Vector3(13f, 1.5f, 13f), 0, NewArt.Fit.Longest) != null) hole.GetComponent<Renderer>().enabled = false;
+        // v0.34: flat (it was fitted by width, so the rim stood ~6 m tall and you disappeared inside)
+        if (NewArt.Box(crater, "Crater", Vector3.zero, new Vector3(13f, 0.9f, 13f), 0, NewArt.Fit.Stretch) != null) hole.GetComponent<Renderer>().enabled = false;
         Art.PointLight(crater, new Vector3(0, 2, 0), Models.Crystal, 16, 2);
         for (int i = 0; i < 7; i++)
         {

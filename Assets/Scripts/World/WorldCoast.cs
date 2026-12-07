@@ -309,6 +309,16 @@ public partial class World
         Vector3 Room(int i) => new Vector3(x0 + (i % N + 0.5f) * Cell, 0, z0 + (i / N + 0.5f) * Cell);
         Vector3 Jit(int i) => Room(i) + new Vector3(RR(-3.5f, 3.5f), 0, RR(-3.5f, 3.5f));
         for (int i = 0; i < N * N; i += 2) Art.PointLight(root, Room(i) + new Vector3(0, 2.4f, 0), floorC * 1.8f + new Color(0.2f, 0.2f, 0.15f), 8, 0.7f);
+        // v0.34: things on the walls and in the corners, so the rooms aren't bare boxes
+        for (int i = 0; i < N * N; i++)
+        {
+            var rc = Room(i);
+            var keep = i == 0 ? new[] { rc + new Vector3(-4.6f, 0, -4.6f), rc + new Vector3(-3f, 0, -3f) }
+                : i == far ? new[] { rc, rc + new Vector3(3.5f, 0, 3.5f), rc + new Vector3(-3.5f, 0, 3.5f) } : null;
+            RoomDecor.Dress(root, rc, Cell / 2, wallC, RoomDecor.Seed(vaultId + a.id) + i * 7919, false, keep);
+        }
+        if (hasVault) RoomDecor.Dress(root, new Vector3(ax, 0, az + 4.3f), 4f, wallC, RoomDecor.Seed(vaultId) ^ 0x5A17, true,
+            new Vector3(ax - 2f, 0, az + 5f), new Vector3(ax + 2f, 0, az + 5f), new Vector3(ax, 0, az));
 
         var lv = new Level { a = a, far = far, room = Room, jit = Jit, root = root, entry = Room(0) + new Vector3(-3f, 0, -3f) };
         a.inside = lv.entry; a.keycard = keycard;
@@ -329,6 +339,7 @@ public partial class World
             Obstacles.Add(bar.transform, Vector3.zero, 1.6f, 0.25f);
             if (NewArt.Apply(gate, "VaultDoor", NewArt.Fit.Stretch) != null) light.GetComponent<Renderer>().enabled = true; // the card reader's color stays
             var kd = door.gameObject.AddComponent<KeycardDoor>(); kd.card = keycard; kd.flagBase = "vault_" + vaultId; kd.barrier = gate.gameObject; kd.range = 2.6f;
+            if (gate.Find("model VaultDoor") != null) kd.blocker = bar; // v0.34: with the model, the door slides open (only the wall behind it goes away)
             Art.PointLight(door, new Vector3(0, 2.4f, -1f), KeycardColor(keycard), 5, 1.2f);
             for (int k = 0; k < 2; k++) Crate(new Vector3(ax + (k == 0 ? -2f : 2f), 0, az + 5f), $"{a.id}_vault{k}", "vault locker", k == 0 ? Res.Gold : Res.Crystal, loot * 2f, Item.None, 0, Art.Hex("#8C99A6"), root);
         }
@@ -539,6 +550,8 @@ public class KeycardDoor : Interactable
     public Item card;
     public string flagBase;
     public GameObject barrier;
+    public GameObject blocker; // v0.34: what actually blocks the way (collider + wall); the door model slides aside instead of vanishing
+    float openT = -1;
     string Flag => $"{flagBase}_{G.S.nights / 3}";
     public override bool Available => !G.HasFlag(Flag);
     public override string Prompt => $"Vault door - needs a {Data.Name(card)}" + (G.Has(card) ? $" (you have {G.S.items[(int)card]})" : "");
@@ -551,7 +564,18 @@ public class KeycardDoor : Interactable
         G.Toast("The vault door slides open!");
         Sfx.Play(Sfx.Quest, 0.6f);
     }
-    void Update() { if (barrier != null) { bool locked = !G.HasFlag(Flag); if (barrier.activeSelf != locked) barrier.SetActive(locked); } }
+    void Update()
+    {
+        if (barrier == null) return;
+        bool locked = !G.HasFlag(Flag);
+        if (blocker == null) { if (barrier.activeSelf != locked) barrier.SetActive(locked); return; }
+        if (blocker.activeSelf != locked) blocker.SetActive(locked);
+        // slide the door sideways into the wall (2.9 m) over about a second; snap if it's been open since you got here
+        float want = locked ? 0f : 1f;
+        if (openT < 0) openT = want;
+        openT = Mathf.MoveTowards(openT, want, Time.deltaTime * 0.9f);
+        barrier.transform.localPosition = new Vector3(Mathf.SmoothStep(0, 2.9f, openT), 0, 0);
+    }
 }
 
 // the stairs down in the Sinkhole: builds the next level when you go down

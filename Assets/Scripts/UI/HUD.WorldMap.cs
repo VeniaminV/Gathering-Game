@@ -78,8 +78,7 @@ public partial class HUD
     {
         var p = G.player.transform.position;
         if (G.player.dead) return "Not right now.";
-        var a = World.AreaAt(p);
-        if (a != null && a.cave && a.id != "coast") return "Walk out of here first.";
+        // v0.34: you can travel from anywhere, caves and dungeons too (a player got stuck in the Mall Basement)
         if (G.raids != null && G.raids.Active) return "Not during a raid! Your camp needs you.";
         if (Enemy.BossFightNear(p)) return "Not in the middle of a boss fight!";
         foreach (var e in Enemy.All) if (e.Hostile && (e.transform.position - p).magnitude < 12f) return "Not with enemies on you!";

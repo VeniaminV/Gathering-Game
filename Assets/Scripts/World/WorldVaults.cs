@@ -49,6 +49,8 @@ public partial class World
             WallBox(new Vector3(x0 + W + 0.3f, 0, z0 + W / 2), 0.6f, W);
             for (int s = -1; s <= 1; s += 2) Art.P(PrimitiveType.Cube, root, new Vector3(x0 + W / 2 + s * 3.4f, 0.6f, z0 + W - 1.2f), new Vector3(1.6f, 1.2f, 0.8f), Art.Hex("#5A6470"), true); // shelving
             Art.PointLight(root, new Vector3(x0 + W / 2, 2.4f, z0 + W / 2), KeycardColor(card), 9, 1.1f);
+            RoomDecor.Dress(root, new Vector3(x0 + W / 2, 0, z0 + W / 2), W / 2, wall, RoomDecor.Seed("cvault" + cave.id), true, // v0.34
+                new Vector3(x0 + W / 2, 0, z0 + 0.6f), new Vector3(x0 + W / 2 - 1.6f, 0, z0 + W - 2.2f), new Vector3(x0 + W / 2 + 1.6f, 0, z0 + W - 2.2f), new Vector3(x0 + W / 2 - 3.4f, 0, z0 + W - 1.2f), new Vector3(x0 + W / 2 + 3.4f, 0, z0 + W - 1.2f));
             for (int k = 0; k < 2; k++)
                 Crate(new Vector3(x0 + W / 2 + (k == 0 ? -1.6f : 1.6f), 0, z0 + W - 2.2f), $"vault_{cave.id}_{k}", "vault locker", k == 0 ? Res.Gold : Res.Crystal, 2f, Item.None, 0, Art.Hex("#8C99A6"), root);
             var back = Art.Node("Vault exit", root, new Vector3(x0 + W / 2, 0, z0 + 0.6f));

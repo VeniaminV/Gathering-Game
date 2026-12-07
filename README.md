@@ -78,6 +78,15 @@ With a controller, menus get a gold outline: move it with the D-pad or left stic
   - **The backpack screen (Tab / I / the Bag button)** shows you in your armour (head, body, feet, with the weapon in your hand and your tools underneath) on the left, everything you carry in a grid in the middle, and what's selected on the right with what you can do with it (eat, equip, wear / take off, put on a quick slot, use for F). The old list view is the "List" tab.
   - **Quick slots:** 5 slots along the bottom (keys 1-5, or tap). Put weapons, food or meds there. New weapons go on the bar by themselves the first time. Take one off and it stays off.
   - **F eats the food you pick** ("Eat this with F", or tap the F slot with a food selected). Every food is its own stack. If your F food runs out, F eats something else and tells you. The phone Heal button shows what it will eat.
+- **Stuck in the Mall Basement + look fixes (v0.34):**
+  - **Mall guardian exit:** beating the Mall Basement's guardian (a raider brute) didn't count, because only "boss" enemies saved the win, so "Climb out" stayed locked. Any guardian counts now. If your save was stuck, the guardian is back once; beat it again and the way out opens.
+  - **Travel from anywhere:** the map's fast travel works from inside caves, dungeons and vaults too (it used to say "Walk out of here first"). It still won't go with enemies right on you or in a boss fight.
+  - **Nothing on the stairs:** wall decor (barrels, crates, shelves) keeps clear of stairs, exits and crates.
+  - **Dungeons and vaults look lived-in:** pipes, cables, wall lamps, posters and warning signs, shelves with boxes, lockers, barrels and crates in the corners, stains and junk on the floor.
+  - **Vault doors slide open** instead of disappearing.
+  - **Cave walls** use the CellCog hill rock. **Crystal crater** is much flatter, so you don't vanish inside it. **Map table** is sized to a person.
+  - **Old shed, workbench and dead trees** are back (the CellCog files stay in the project).
+  - **Rail yard:** two real tracks with ties and rails, the boxcars standing on them, and a buffer stop at the end.
 - **Bug check (v0.33):** a full test pass plus random play on six seeds found and fixed:
   - **Free Workbench Lv 2:** an upgrade meant for very old saves ran on every load, so any save past story step 14 with a level 1 workbench got level 2 for free. It now runs once, only for saves from before workbench levels.
   - **Loot bag with an over-full backpack:** picking up your dropped bag while carrying more than your backpack holds took loot *out* of your backpack. Now it just takes nothing until there's room.
