@@ -61,7 +61,7 @@ public static partial class NewArt
         if (tex != null)
         {
             var sh = Shader.Find("SurvivalCraft/Model"); // matte, two-sided (Resources/Shaders/Model.shader)
-            mat = sh != null ? new Material(sh) : like != null ? new Material(like) : new Material(Shader.Find("Standard"));
+            mat = sh != null && sh.isSupported ? new Material(sh) : like != null ? new Material(like) : new Material(Shader.Find("Standard"));
             mat.name = key + " (painted)";
             mat.mainTexture = tex;
             mat.color = Color.white;
@@ -99,7 +99,8 @@ public static partial class NewArt
     {
         if (root == null || !Has(key)) return null;
         var at = root.position;
-        if (Swap.TryGetValue(key, out var pick)) { var k2 = pick[Mathf.Min(pick.Length - 1, (int)(Spot(at, 1) * pick.Length))]; if (Has(k2)) key = k2; }
+        // the mossy/plain rock mix only in the green zones (not the snow, the Hollow or caves)
+        if (Swap.TryGetValue(key, out var pick) && at.z < 210f && Mathf.Abs(at.x) < 150f) { var k2 = pick[Mathf.Min(pick.Length - 1, (int)(Spot(at, 1) * pick.Length))]; if (Has(k2)) key = k2; }
         string skin = key;
         if (Skins.TryGetValue(key, out var nskin) && nskin > 1) { int v = Mathf.Min(nskin - 1, (int)(Spot(at, 2) * nskin)); if (v > 0) skin = key + "_" + v; }
         bool vary = Roundish.Contains(key) && follow == null;

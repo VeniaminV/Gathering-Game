@@ -280,7 +280,7 @@ namespace UnityEngine
     public class Light : Behaviour { public LightType type; public Color color; public float range, intensity, shadowStrength = 1f; public LightShadows shadows; }
     public enum LightType { Spot, Directional, Point }
     public enum LightShadows { None, Hard, Soft }
-    public class Shader : Object { public static Shader Find(string n) => new Shader { name = n }; }
+    public class Shader : Object { public bool isSupported = true; public static Shader Find(string n) => new Shader { name = n }; }
     public class Material : Object
     { public Texture mainTexture; public bool enableInstancing;
         readonly Dictionary<string, float> floats = new Dictionary<string, float>();

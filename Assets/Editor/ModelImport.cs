@@ -2,7 +2,7 @@
 using UnityEditor;
 using UnityEngine;
 
-// v0.31: import settings for the CellCog model textures. Their texture atlases are cut into many small pieces,
+// v0.32: import settings for the CellCog model textures. Their texture atlases are cut into many small pieces,
 // so the default settings blur them and bleed pieces into each other (dark specks, smeared cars).
 // Sharper mip maps (Kaiser), anisotropic filtering and high quality compression keep them crisp.
 class ModelImport : AssetPostprocessor

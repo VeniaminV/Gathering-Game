@@ -182,7 +182,7 @@ public class LootBag : Interactable
         bool left = false;
         for (int i = 0; i < Data.ResCount; i++)
         {
-            int room = G.S.backpackCap - G.CarriedCount;
+            int room = Mathf.Max(0, G.S.backpackCap - G.CarriedCount); // v0.33: an over-full backpack made this negative and took loot out of it
             int take = Mathf.Min(room, res[i]);
             G.S.carried[i] += take;
             res[i] -= take;
@@ -194,7 +194,7 @@ public class LootBag : Interactable
 
     void Update()
     {
-        transform.GetChild(0).localPosition = new Vector3(0, 0.4f + Mathf.Sin(Time.time * 3f) * 0.1f, 0);
+        if (transform.childCount > 0) transform.GetChild(0).localPosition = new Vector3(0, 0.4f + Mathf.Sin(Time.time * 3f) * 0.1f, 0);
     }
 }
 

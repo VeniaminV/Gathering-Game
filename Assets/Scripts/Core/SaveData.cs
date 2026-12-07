@@ -16,7 +16,7 @@ public class SaveData
 {
     // a brand-new save is already up to date. (Starting at version 0 made the first reload "upgrade" it like an
     // ancient save: past the Heart, the quest skipped the whole Coast act; a tier-3+ bat got swapped. v0.24)
-    public static SaveData Fresh() => new SaveData { meleeVer = 1, questVer = 1 };
+    public static SaveData Fresh() => new SaveData { meleeVer = 1, questVer = 1, levelVer = 1, hotbar = new List<int> { -1, -1, -1, -1, -1 } }; // 5 empty quick slots, the same as a loaded save has
 
     public int[] carried = new int[Data.ResCount];
     public int[] stored = new int[Data.ResCount];
@@ -63,6 +63,7 @@ public class SaveData
     public List<KV> depleted = new List<KV>(); // mined-out deposits: key -> night it ran out
     public List<KV> caches = new List<KV>();   // explore-site caches: id -> night they were emptied
     public List<ChestSave> chests = new List<ChestSave>(); // v0.26: loot left in containers until you take it
+    public int levelVer;                                    // v0.33: 1 = the workbench level fix-up has run (new saves start at 1)
     public List<int> hotbar = new List<int>();             // v0.26: quick slots 1-5 (item id, -1 = empty)
     public List<int> hotbarSeen = new List<int>();         // weapons already put on the bar once (so a cleared slot stays clear)
     public int quickFood = -1;                             // v0.26: what F eats (-1 = pick for me)
@@ -178,8 +179,9 @@ public static class SaveSystem
         if (d.dailyKey == null) d.dailyKey = "";
         if (d.weeklyKey == null) d.weeklyKey = "";
         if (d.lastLogin == null) d.lastLogin = "";
-        // older saves: workbench recipes got level-gated, so don't lock players out of stuff they already reached
-        if (d.built.Contains("workbench") && d.Get(d.levels, "workbench") == 0 && d.quest >= 14) d.Set(d.levels, "workbench", 2);
+        // older saves: workbench recipes got level-gated, so don't lock players out of stuff they already reached.
+        // Only once, for saves from before that (v0.33: it used to hand a free Workbench Lv 2 to any save past step 14 on every load)
+        if (d.levelVer < 1) { if (d.built.Contains("workbench") && d.Get(d.levels, "workbench") == 0 && d.quest >= 14) d.Set(d.levels, "workbench", 2); d.levelVer = 1; }
     }
 
     public static void Save(SaveData d)

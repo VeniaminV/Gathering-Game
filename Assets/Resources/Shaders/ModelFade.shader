@@ -1,4 +1,4 @@
-// v0.31: see-through version of SurvivalCraft/Model, for roofs and walls that fade when you walk inside (Art.FadeMat).
+// v0.32: see-through version of SurvivalCraft/Model, for roofs and walls that fade when you walk inside (Art.FadeMat).
 Shader "SurvivalCraft/ModelFade"
 {
     Properties

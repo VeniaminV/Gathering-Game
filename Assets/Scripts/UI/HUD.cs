@@ -326,6 +326,7 @@ public partial class HUD : MonoBehaviour
     void OnGUI()
     {
         clickedNow = false;
+        under = false; // never carried over from an earlier event (an exception mid-draw would leave every button dead)
         try { DrawGui(); }
         catch (ArgumentException e) when (clickedNow && (e.Message.Contains("position in a group") || e.Message.StartsWith("GUILayout: Mismatched"))) { GUIUtility.ExitGUI(); }
     }
@@ -862,7 +863,7 @@ public partial class HUD : MonoBehaviour
         bool In(Vector2 v) => v.x > inner.x + 3 && v.x < inner.xMax - 3 && v.y > inner.y + 3 && v.y < inner.yMax - 3;
 
         var bc = map(World.BaseCenter);
-        if (In(bc)) Dot(bc, Mathf.Min(World.BaseRadius * k, 30), new Color(0.85f, 0.7f, 0.45f, 0.8f));
+        if (In(bc)) { float hw = Mathf.Min(World.BaseHalfX * k, 30), hh = Mathf.Min(World.BaseHalfZ * k, 30); RR(new Rect(bc.x - hw, bc.y - hh, hw * 2, hh * 2), new Color(0.85f, 0.7f, 0.45f, 0.8f), 3); } // the camp (a rectangle since v0.32)
         foreach (var w in WalkIn.All)
         {
             if (w.spots.Count == 0) continue;

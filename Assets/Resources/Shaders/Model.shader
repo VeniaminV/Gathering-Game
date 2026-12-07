@@ -1,4 +1,4 @@
-// v0.31: the look for the CellCog models. Matte (no plastic shine), and drawn from both sides so holes and
+// v0.32: the look for the CellCog models. Matte (no plastic shine), and drawn from both sides so holes and
 // flipped faces in the generated meshes don't show as gaps. ModelFade.shader is the see-through version (Art.FadeMat).
 Shader "SurvivalCraft/Model"
 {

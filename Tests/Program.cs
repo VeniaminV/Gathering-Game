@@ -2641,6 +2641,7 @@ public static partial class Program
                 if (pup != null)
                 {
                     // v0.31: wind up (rear back, glow), then lunge into the bite, then settle
+                    wolf.enabled = false; // v0.33: hold its own AI still, so a bite of its own can't land in the middle of these checks
                     pup.Attack(Puppet.Move.Bite, 0.4f); Frames(18);
                     var wind = pup.transform.localRotation.eulerAngles.x; float windX = wind > 180 ? wind - 360 : wind;
                     var rends = model.GetComponentsInChildren<Renderer>();
@@ -2653,6 +2654,7 @@ public static partial class Program
                     var hx = pup.transform.localRotation.eulerAngles.x; float hitX = hx > 180 ? hx - 360 : hx;
                     Check(hitX < -2f && rends.All(r => r.block != null), $"struck from the front, it flinches back and flashes (pitch {hitX:0.0})");
                     Frames(60);
+                    wolf.enabled = true;
                     // a real attack: the wind-up shows on the model, and the blow leaves a slash where it lands
                     var pp0 = G.player.transform.position;
                     wolf.raid = true; wolf.transform.position = pp0 + new Vector3(1.6f, 0, 0);
@@ -2794,6 +2796,14 @@ public static partial class Program
             var old = new SaveData { quest = QuestManager.HeartStep + 2, batTier = 3 };
             var up = SaveSystem.Import(SaveSystem.Export(old));
             Check(up.quest == old.quest + QuestManager.CoastSteps && up.batTier == 4, "a really old save still gets upgraded");
+            // v0.33 (found by chaos): a new save past step 14 with a level-1 workbench got a free Lv 2 on every load
+            var wb = SaveData.Fresh(); wb.quest = 15; wb.built.Add("workbench");
+            var wb2 = SaveSystem.Import(SaveSystem.Export(wb));
+            Check(wb2.Get(wb2.levels, "workbench") == 0 && wb2.hotbar.Count == Hotbar.Slots && wb.hotbar.Count == Hotbar.Slots,
+                "a new save keeps its workbench level and its 5 quick slots when it's reloaded");
+            var oldWb = new SaveData { quest = 15 }; oldWb.built = new List<string> { "workbench" };
+            var ow = SaveSystem.Import(SaveSystem.Export(oldWb));
+            Check(ow.Get(ow.levels, "workbench") == 2, "an old save from before workbench levels still gets Lv 2");
         }
 
         // v0.23: playtest fixes (trader fall, sprint, hand gathering)

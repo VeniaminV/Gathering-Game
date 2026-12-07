@@ -85,7 +85,7 @@ public class Cache : Interactable
 // to travel (from the world map) to every place you've found in that zone.
 public class TravelTower : Interactable
 {
-    public static readonly List<TravelTower> All = new List<TravelTower>();
+    public static new readonly List<TravelTower> All = new List<TravelTower>();
     public int zone;
     public GameObject ruinVis, builtVis;
     public string Id => "tower" + zone;
