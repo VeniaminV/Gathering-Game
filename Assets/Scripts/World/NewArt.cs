@@ -8,10 +8,34 @@ public static partial class NewArt
 {
     public enum Fit { Height, Longest, Stretch }
     static readonly Dictionary<string, GameObject> cache = new Dictionary<string, GameObject>();
+    public static List<(string key, Vector3 blocks, Vector3 model)> StretchLog; // tests: what got stretched to what
     public static readonly Dictionary<string, int> Placed = new Dictionary<string, int>(); // how many of each are in the world
 
     // if a model faces the wrong way in game, turn it here (degrees around up)
-    static readonly Dictionary<string, float> Yaw = new Dictionary<string, float>();
+    static readonly Dictionary<string, float> Yaw = new Dictionary<string, float>
+    {
+        ["Bed"] = -90f, // v0.31: the bed model lies along x with the headboard at +x; the blocky bed's headboard is at +z
+    };
+    // v0.31 playtest: these keep their blocks (the model didn't work out: power poles came with loose cut wires and no
+    // line between them, the oak/apple trees were blobby)
+    static readonly HashSet<string> Blocky = new HashSet<string> { "PowerPole", "OakTree", "AppleTree" };
+    // models that come out too big or small next to everything else (none right now)
+    static readonly Dictionary<string, float> Size = new Dictionary<string, float>();
+    // v0.31: variety for the things there are hundreds of. Picked from where it stands (so it's the same every time):
+    // a different model, a recoloured texture (Textures/<key>_1, _2...), a mirror image, its own turn and size
+    static readonly Dictionary<string, string[]> Swap = new Dictionary<string, string[]>
+    {
+        ["StoneNode"] = new[] { "StoneNode", "StoneNode", "RockCluster", "MossBoulder" },
+    };
+    static readonly Dictionary<string, int> Skins = new Dictionary<string, int>
+    {
+        ["ScrapPile"] = 3, ["StoneNode"] = 3, ["RockCluster"] = 2, ["FiberBush"] = 2, ["BerryBush"] = 2, ["PineTree"] = 2, ["Rubble"] = 2,
+    };
+    static readonly HashSet<string> Roundish = new HashSet<string> { "ScrapPile", "StoneNode", "RockCluster", "MossBoulder", "FiberBush", "BerryBush", "Rubble", "PineTree" };
+    static float Spot(Vector3 p, float salt) { float v = Mathf.Sin(p.x * 12.9898f + p.z * 78.233f + salt * 37.719f) * 43758.5453f; return v - Mathf.Floor(v); }
+
+    // v0.31: long furniture gets two (or more) of the model side by side instead of one stretched wide
+    static readonly HashSet<string> Tile = new HashSet<string> { "ShopShelf", "MedShelf", "KitchenCabinet", "PantryShelf", "Bookshelf" };
 
     public static GameObject Get(string key)
     {
@@ -36,7 +60,8 @@ public static partial class NewArt
         var tex = Resources.Load<Texture2D>("Models/Textures/" + key);
         if (tex != null)
         {
-            mat = like != null ? new Material(like) : new Material(Shader.Find("Standard"));
+            var sh = Shader.Find("SurvivalCraft/Model"); // matte, two-sided (Resources/Shaders/Model.shader)
+            mat = sh != null ? new Material(sh) : like != null ? new Material(like) : new Material(Shader.Find("Standard"));
             mat.name = key + " (painted)";
             mat.mainTexture = tex;
             mat.color = Color.white;
@@ -48,11 +73,11 @@ public static partial class NewArt
         return mat;
     }
 
-    static void PaintAll(Transform m, string key)
+    static void PaintAll(Transform m, string key, string fallback = null)
     {
         foreach (var r in m.GetComponentsInChildren<Renderer>(true))
         {
-            var mat = Paint(key, r.sharedMaterial);
+            var mat = Paint(key, r.sharedMaterial) ?? (fallback != null ? Paint(fallback, r.sharedMaterial) : null);
             if (mat == null) return;
             var mats = r.sharedMaterials;
             for (int i = 0; i < mats.Length; i++) mats[i] = mat;
@@ -66,14 +91,21 @@ public static partial class NewArt
 
     public static Transform Wrap(Transform t, string key, Fit fit = Fit.Height) { Apply(t, key, fit); return t; }
 
-    public static bool Has(string key) => Settings.NewModels && Get(key) != null;
+    public static bool Has(string key) => Settings.NewModels && !Blocky.Contains(key) && Get(key) != null;
 
     // swap the blocks under root for the model. follow: what the model hangs off (say a character's body, so it bobs
     // and turns with it). Returns the model, or null if there isn't one (the blocks stay).
     public static Transform Apply(Transform root, string key, Fit fit = Fit.Height, Transform follow = null, float scale = 1f, bool align = false, bool forward = false)
     {
         if (root == null || !Has(key)) return null;
+        var at = root.position;
+        if (Swap.TryGetValue(key, out var pick)) { var k2 = pick[Mathf.Min(pick.Length - 1, (int)(Spot(at, 1) * pick.Length))]; if (Has(k2)) key = k2; }
+        string skin = key;
+        if (Skins.TryGetValue(key, out var nskin) && nskin > 1) { int v = Mathf.Min(nskin - 1, (int)(Spot(at, 2) * nskin)); if (v > 0) skin = key + "_" + v; }
+        bool vary = Roundish.Contains(key) && follow == null;
+        if (vary) scale *= 0.88f + 0.27f * Spot(at, 3);
         Placed[key] = Placed.TryGetValue(key, out var n0) ? n0 + 1 : 1;
+        if (Size.TryGetValue(key, out var sz)) scale *= sz;
         var olds = new List<Renderer>();
         foreach (var r in root.GetComponentsInChildren<Renderer>()) if (r.enabled && r.GetComponent<MeshFilter>() != null) olds.Add(r);
         if (olds.Count == 0) return null;
@@ -95,7 +127,8 @@ public static partial class NewArt
         m.name = "model " + key;
         m.localPosition = Vector3.zero;
         m.localRotation = BaseTurn(key);
-        PaintAll(m, key);
+        if (vary) m.localRotation = Quaternion.Euler(0, Spot(at, 4) * 360f, 0) * m.localRotation;
+        PaintAll(m, skin, key);
         m.localScale = Vector3.one;
         var parts = new List<Renderer>(m.GetComponentsInChildren<Renderer>());
         foreach (var c in m.GetComponentsInChildren<Collider>()) c.enabled = false; // the blocks' colliders do the work
@@ -122,11 +155,26 @@ public static partial class NewArt
         }
         if (fit == Fit.Stretch)
         {
+            StretchLog?.Add((key, ob.size, mb.size));
             // logs, containers, buildings that come in many sizes: match the blocks' box on every axis
             var hold = Art.Node("model " + key, m.parent, m.localPosition);
             m.SetParent(hold, true);
             m.name = "mesh";
             var ss = new Vector3(ob.size.x / Mathf.Max(mb.size.x, 1e-4f), ob.size.y / Mathf.Max(mb.size.y, 1e-4f), ob.size.z / Mathf.Max(mb.size.z, 1e-4f));
+            int n = Tile.Contains(key) ? Mathf.Clamp(Mathf.RoundToInt(ss.x / ((ss.y + ss.z) / 2f)), 1, 4) : 1;
+            if (n > 1)
+            {
+                // copies side by side along x, each sized like one
+                float step = mb.size.x;
+                m.localPosition += new Vector3(-step * (n - 1) / 2f, 0, 0);
+                for (int i = 1; i < n; i++)
+                {
+                    var c = Object.Instantiate(m.gameObject, hold, true).transform;
+                    c.localPosition = m.localPosition + new Vector3(step * i, 0, 0);
+                    parts.AddRange(c.GetComponentsInChildren<Renderer>());
+                }
+                ss.x /= n;
+            }
             hold.localScale = Vector3.Scale(ss, Vector3.one * scale);
             mb = LocalBounds(root, parts);
             hold.position += root.TransformVector(new Vector3(ob.center.x - mb.center.x, ob.min.y - mb.min.y, ob.center.z - mb.center.z));
@@ -140,6 +188,7 @@ public static partial class NewArt
             if (mw > wide && mw > 0) s *= wide / mw;
         }
         m.localScale = Vector3.one * s * scale;
+        if (vary && Spot(at, 5) < 0.5f) m.localScale = Vector3.Scale(m.localScale, new Vector3(-1, 1, 1)); // mirror image (the shader draws both sides)
         mb = LocalBounds(root, parts);
         // stand it where the blocks stood: same middle, same bottom
         var shift = new Vector3(ob.center.x - mb.center.x, ob.min.y - mb.min.y, ob.center.z - mb.center.z);
@@ -218,7 +267,8 @@ public static partial class NewArt
         ["HouseRebuilt"] = new Shape { h = 4.0f, w = 3.7f, d = 2.7f, cx = 0f, cz = -0.15f, eave = 1.95f, chimney = new Vector3(1.09f, 4.0f, -0.67f) },
         ["RangerCabin"] = new Shape { h = 4.5f, w = 4.2f, d = 3.95f, cx = 0f, cz = -0.12f, eave = 2.1f },
         ["HunterCabin"] = new Shape { h = 4.5f, w = 4.45f, d = 4.6f, cx = 0f, cz = -0.09f, eave = 2.3f },
-        ["HouseUpgraded"] = new Shape { h = 4.5f, w = 4.2f, d = 3.0f, cx = 0.1f, cz = -0.5f, eave = 2.0f, chimney = new Vector3(1.85f, 4.5f, -1.38f) },
+        // v0.31: the porch counts as part of the house (it spilled ~3 m onto the path): back wall to just short of the porch's front
+        ["HouseUpgraded"] = new Shape { h = 4.5f, w = 4.2f, d = 4.07f, cx = 0.1f, cz = 0.035f, eave = 2.0f, chimney = new Vector3(1.85f, 4.5f, -1.38f) },
     };
 
     // stands the model on parent's floor with its walls on a w x d box (height h up to the eaves), door toward

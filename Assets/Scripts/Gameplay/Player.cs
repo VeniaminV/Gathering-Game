@@ -204,7 +204,12 @@ public class Player : MonoBehaviour
                 if (dd.sqrMagnitude > 0.05f) aim = dd;
             }
         }
-        if (aim.sqrMagnitude > 0.0001f) aimDir = aim.normalized;
+        // v0.31: turn toward the new aim quickly but smoothly (sticks and the mouse used to snap)
+        if (aim.sqrMagnitude > 0.0001f)
+        {
+            float k = GameInput.UsingTouch || GameInput.PadActive ? 16f : 26f;
+            aimDir = Vector3.Slerp(aimDir, aim.normalized, 1f - Mathf.Exp(-k * Time.deltaTime)).normalized;
+        }
     }
 
     void FindFocus()
@@ -418,13 +423,14 @@ public class Player : MonoBehaviour
     // aim help -----------------------------------------------------------------
     // a faint line shows where you'll shoot / swing; shots bend a little toward an enemy near the line
     Transform aimLine, aimDot;
+    Vector3 shownDir;
     Material lineMat, dotMat, lockMat;
     public Enemy aimTarget;
 
     public Vector3 AssistedAim(WeaponInfo w, out Enemy target)
     {
         target = null;
-        float cone = w.ranged ? (GameInput.UsingTouch || GameInput.PadActive ? 14f : 7f) : 50f;
+        float cone = w.ranged ? (GameInput.UsingTouch || GameInput.PadActive ? 16f : 10f) : 55f; // v0.31: a bit wider
         float reach = w.ranged ? w.range : w.range * 1.3f + 0.6f;
         float best = cone;
         foreach (var e in Enemy.All)
@@ -463,6 +469,9 @@ public class Player : MonoBehaviour
 
         var w = Data.Weapon(Weapon);
         Vector3 dir = AssistedAim(w, out aimTarget);
+        // the guide glides to a locked-on enemy instead of jumping there
+        shownDir = shownDir.sqrMagnitude < 0.5f ? dir : Vector3.Slerp(shownDir, dir, 1f - Mathf.Exp(-14f * Time.deltaTime)).normalized;
+        dir = shownDir;
         Vector3 from = transform.position + Vector3.up * 0.06f + dir * 0.5f;
         float len = Mathf.Max(0.5f, (w.ranged ? w.range : w.range * 0.9f) - 0.5f);
         if (aimTarget != null) len = Mathf.Min(len, Vector3.Distance(transform.position, aimTarget.transform.position) - 0.5f);
@@ -475,7 +484,7 @@ public class Player : MonoBehaviour
         }
         aimLine.position = from + dir * (len / 2f);
         aimLine.rotation = Quaternion.LookRotation(dir);
-        aimLine.localScale = new Vector3(w.ranged ? 0.07f : 0.12f, 0.02f, len);
+        aimLine.localScale = new Vector3(w.ranged ? 0.13f : 0.2f, 0.02f, len); // v0.31: wider, easier to see
         aimDot.position = from + dir * len + Vector3.up * 0.01f;
         aimDot.GetComponent<Renderer>().sharedMaterial = aimTarget != null ? lockMat : dotMat;
         aimDot.localScale = aimTarget != null ? new Vector3(0.55f, 0.01f, 0.55f) : new Vector3(0.38f, 0.01f, 0.38f);

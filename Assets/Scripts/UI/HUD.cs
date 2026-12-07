@@ -1505,6 +1505,20 @@ public partial class HUD : MonoBehaviour
         GUILayout.BeginHorizontal();
         if (LBtn($"Demolish mode (get {Mathf.RoundToInt(Placed.Refund * 100)}% back)", new Color(0.6f, 0.35f, 0.3f), inCamp && Placed.All.Count > 0)) StartDemolish();
         GUILayout.EndHorizontal();
+        // v0.31: the camp starts open; fence or wall its whole edge in one go (the road stays open)
+        GUILayout.BeginHorizontal();
+        foreach (int ft in new[] { 1, 5 })
+        {
+            int need = inCamp ? G.world.FenceCamp(ft, true) : 0;
+            string what = ft == 1 ? "Fence" : "Wall";
+            if (LBtn(need > 0 ? $"{what} the camp ({need} pieces, {Data.CostText(Data.DecorCosts[ft])} each)" : $"{what} the camp (done)", ft == 1 ? GoldBtn : new Color(0.6f, 0.35f, 0.3f), inCamp && need > 0 && G.CanAfford(Data.DecorCosts[ft])))
+            {
+                int n = G.world.FenceCamp(ft, false);
+                Sfx.Play(Sfx.Build, 0.7f);
+                Toast(n >= need ? $"Built {n} {what.ToLower()} pieces round the camp" : $"Built {n} {what.ToLower()} pieces - not enough materials for the rest");
+            }
+        }
+        GUILayout.EndHorizontal();
         GUILayout.Space(6);
         scroll = GUILayout.BeginScrollView(scroll);
         for (int i = 0; i < Data.DecorNames.Length; i++)

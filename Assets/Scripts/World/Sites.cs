@@ -267,3 +267,38 @@ public class Debris : Interactable
         G.Toast(first ? $"Cleared {KindName(kind)} - the way is open!" : $"Cleared {KindName(kind)}.");
     }
 }
+
+// v0.31: each explore site does something once you've opened it up, every day
+//   gas station: an old pump still has fuel (counts as coal for the generator)   quarry: a loose rock face (stone + ore)
+//   junkyard: a car crusher full of parts   cargo plane: the emergency locker (meds, ammo)   grotto: a crystal spring (heals, crystal)
+public class SiteFeature : Interactable
+{
+    public int site;
+    public string ring;
+    static readonly string[] Names = { "old fuel pump", "loose rock face", "car crusher", "emergency locker", "crystal spring" };
+    string Key => "feat_" + site;
+    bool Ready => !G.S.caches.Exists(k => k.k == Key) || G.S.nights > G.S.Get(G.S.caches, Key);
+    public override bool Available => (Ready || Chests.HasLoot(Key)) && (ring == null || Debris.RingOpen(ring));
+    public override string Prompt => site == 4 && Ready ? "Drink from the crystal spring" : (Ready ? "Use the " : "Open the ") + Names[site];
+
+    public override void Interact(Player p)
+    {
+        if (Ready)
+        {
+            G.S.Set(G.S.caches, Key, G.S.nights);
+            var c = Chests.Fresh(Key);
+            float lm = G.LootMult;
+            switch (site)
+            {
+                case 0: Chests.Put(c, Chests.K(Res.Coal), Mathf.RoundToInt(3 * lm)); Chests.Put(c, Chests.K(Res.Scrap), Random.Range(2, 5)); break;
+                case 1: Chests.Put(c, Chests.K(Res.Stone), Mathf.RoundToInt(14 * lm)); Chests.Put(c, Chests.K(Res.Iron), Random.Range(2, 4)); Chests.Put(c, Chests.K(Res.Copper), Random.Range(1, 3)); break;
+                case 2: Chests.Put(c, Chests.K(Res.Scrap), Mathf.RoundToInt(14 * lm)); if (Random.value < 0.5f) Chests.Put(c, Chests.K(Item.SpareParts), 1); break;
+                case 3: Chests.Put(c, Chests.K(Item.Medkit), 1); Chests.Put(c, Chests.K(Item.Bandage), 2); if (G.Has(Item.Bow)) Chests.Put(c, Chests.K(Item.Arrow), 8); if (G.Has(Item.Pistol)) Chests.Put(c, Chests.K(Item.Bullet), 6); break;
+                default: Chests.Put(c, Chests.K(Res.Crystal), Mathf.RoundToInt(2 * lm) + 1); p.Heal(p.maxHealth); G.Toast("The spring's water heals you all the way"); break;
+            }
+            Sfx.Play(Sfx.Coin);
+            G.S.AddStat("features");
+        }
+        if (Chests.HasLoot(Key)) G.hud.OpenChest(this, Key, char.ToUpper(Names[site][0]) + Names[site].Substring(1));
+    }
+}

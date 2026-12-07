@@ -278,10 +278,24 @@ public static partial class Program
     // dotnet run -- modelcount: how many of each 3D model the world places (with stand-in models for every key)
     static int ModelCount()
     {
+        // SIZES=file with "name<TAB>x<TAB>y<TAB>z" (Blender sizes): fakes get the real model sizes, and stretched models are listed
+        var sizes = new Dictionary<string, Vector3>();
+        var sp = Environment.GetEnvironmentVariable("SIZES");
+        if (sp != null)
+        {
+            foreach (var line in System.IO.File.ReadAllLines(sp))
+            {
+                var c = line.Split('\t'); var ci = System.Globalization.CultureInfo.InvariantCulture;
+                sizes[c[0]] = new Vector3(float.Parse(c[1], ci), float.Parse(c[3], ci), float.Parse(c[2], ci));
+            }
+            NewArt.StretchLog = new List<(string, Vector3, Vector3)>();
+        }
         foreach (var f in System.IO.Directory.GetFiles("../Assets/Resources/Models", "*.fbx"))
         {
             var root = new GameObject("fake"); var part = GameObject.CreatePrimitive(PrimitiveType.Cube); part.transform.SetParent(root.transform, false); root.SetActive(false);
-            Resources.Fake["Models/" + System.IO.Path.GetFileNameWithoutExtension(f)] = root;
+            var key = System.IO.Path.GetFileNameWithoutExtension(f);
+            if (sizes.TryGetValue(key, out var sz)) { part.transform.localScale = sz; part.transform.localPosition = new Vector3(0, sz.y / 2, 0); }
+            Resources.Fake["Models/" + key] = root;
         }
         var gmGo = new GameObject("Game");
         GameObject.RunLifecycle = true;
@@ -289,7 +303,15 @@ public static partial class Program
         GameManager.I.SetFlag("intro"); GameManager.I.SetFlag("customized");
         Frames(10);
         foreach (var kv in NewArt.Placed.OrderByDescending(k => k.Value)) Console.WriteLine($"  {kv.Value,5}  {kv.Key}");
-        Console.WriteLine($"  total {NewArt.Placed.Values.Sum()}");
+        Console.WriteLine($"  total {NewArt.Placed.Values.Sum()}, dens {Den.All.Count}");
+        if (NewArt.StretchLog != null)
+            foreach (var g in NewArt.StretchLog.GroupBy(e => e.key))
+            {
+                var e = g.First();
+                float rb = e.blocks.x / Mathf.Max(e.blocks.z, 1e-3f), rm = e.model.x / Mathf.Max(e.model.z, 1e-3f);
+                bool crossed = (rb > 1.25f && rm < 0.8f) || (rb < 0.8f && rm > 1.25f);
+                Console.WriteLine($"  stretch {e.key,-16} x{g.Count(),-3} blocks {e.blocks.x:0.00} x {e.blocks.y:0.00} x {e.blocks.z:0.00}   model {e.model.x:0.00} x {e.model.y:0.00} x {e.model.z:0.00}{(crossed ? "   <-- long sides cross" : "")}");
+            }
         return 0;
     }
 }

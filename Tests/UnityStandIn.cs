@@ -285,8 +285,9 @@ namespace UnityEngine
     { public Texture mainTexture; public bool enableInstancing;
         readonly Dictionary<string, float> floats = new Dictionary<string, float>();
         public readonly HashSet<string> keywords = new HashSet<string>();
-        public Material(Shader s) { }
-        public Material(Material m) { color = m.color; name = m.name; }
+        public Material(Shader s) { shader = s; }
+        public Material(Material m) { color = m.color; name = m.name; shader = m.shader; mainTexture = m.mainTexture; }
+        public Shader shader;
         public Color color; public MaterialGlobalIlluminationFlags globalIlluminationFlags; public int renderQueue = 2000;
         public bool HasProperty(string n) => n == "_Glossiness";
         public void SetFloat(string n, float v) { floats[n] = v; } public void SetInt(string n, int v) { floats[n] = v; }
@@ -464,6 +465,19 @@ namespace UnityEngine
         public static float Angle(Vector3 a, Vector3 b) { float d = a.magnitude * b.magnitude; return d < 1e-6f ? 0f : (float)(Math.Acos(Math.Max(-1.0, Math.Min(1.0, Dot(a, b) / d))) * 180.0 / Math.PI); }
         public static float Distance(Vector3 a, Vector3 b) => (a - b).magnitude; public static float Dot(Vector3 a, Vector3 b) => a.x * b.x + a.y * b.y + a.z * b.z;
         public static Vector3 Lerp(Vector3 a, Vector3 b, float t) { t = Mathf.Clamp01(t); return a + (b - a) * t; }
+        public static Vector3 Slerp(Vector3 a, Vector3 b, float t)
+        {
+            t = Mathf.Clamp01(t);
+            float ma = a.magnitude, mb = b.magnitude;
+            if (ma < 1e-6f || mb < 1e-6f) return Lerp(a, b, t);
+            Vector3 an = a / ma, bn = b / mb;
+            float d = Mathf.Clamp(Dot(an, bn), -1f, 1f), th = (float)System.Math.Acos(d);
+            if (th < 1e-4f) return Lerp(a, b, t);
+            Vector3 rel = bn - an * d;
+            if (rel.sqrMagnitude < 1e-8f) { rel = Cross(an, Vector3.up); if (rel.sqrMagnitude < 1e-8f) rel = Cross(an, Vector3.right); }
+            rel = rel.normalized;
+            return (an * Mathf.Cos(th * t) + rel * Mathf.Sin(th * t)) * (ma + (mb - ma) * t);
+        }
         public static Vector3 Cross(Vector3 a, Vector3 b) => new Vector3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
         public static Vector3 Scale(Vector3 a, Vector3 b) => new Vector3(a.x * b.x, a.y * b.y, a.z * b.z);
         public static Vector3 ClampMagnitude(Vector3 v, float m) => v.magnitude > m ? v.normalized * m : v;

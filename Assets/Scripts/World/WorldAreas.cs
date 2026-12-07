@@ -30,7 +30,7 @@ public partial class World
     public static bool InCave(Vector3 p) { var a = AreaAt(p); return a != null && a.cave && !a.lit; }   // dark underground
     public static bool Instanced(Vector3 p) { var a = AreaAt(p); return a != null && a.cave; }           // only reachable through a door
 
-    public const float SideDepth = 24f, CaveX = 400f, CaveW = 40f;
+    public const float SideDepth = 34f, CaveX = 400f, CaveW = 40f;
     readonly List<Vector2> wallGaps = new List<Vector2>(); // (side, z centre) openings in the edge walls
     struct Box { public float x0, x1, z0, z1; }
     readonly List<Box> noScenery = new List<Box>(); // kept clear of edge scenery
@@ -88,10 +88,11 @@ public partial class World
         var keep = rng;
         rng = arng; // own seed: nothing in the main world moves
 
-        SideArea("orchard", "Old Orchard", 0, 1, 12, 42, 27); // right next to camp, east
-        SideArea("deepwoods", "Deep Woods", 1, -1, 80, 124, 102);
-        SideArea("railyard", "Rail Yard", 2, 1, 150, 194, 172);
-        SideArea("glacier", "Glacier Field", 3, -1, 220, 264, 242);
+        // v0.31: the side areas are bigger (they felt cramped): deeper (SideDepth 24 -> 34 m) and longer
+        SideArea("orchard", "Old Orchard", 0, 1, 6, 52, 27); // right next to camp, east
+        SideArea("deepwoods", "Deep Woods", 1, -1, 76, 132, 102);
+        SideArea("railyard", "Rail Yard", 2, 1, 146, 202, 172);
+        SideArea("glacier", "Glacier Field", 3, -1, 216, 274, 242);
 
         Cave("oldmine", "Old Mine", 0, -1, 30, 60, 46);
         Cave("metro", "Metro Tunnels", 2, -1, 150, 196, 170);
@@ -277,13 +278,13 @@ public partial class World
         float iz0 = zone * ZoneLen + 6, iz1 = (zone + 1) * ZoneLen - 6;
         var a = new Area { id = id, name = name, zone = zone, cave = true, x0 = CaveX, x1 = CaveX + CaveW, z0 = iz0, z1 = iz1 };
         var mouth = new Vector3(side * (HalfW - 2.2f), 0, gz);
-        a.outside = mouth + new Vector3(-side * 2.6f, 0, 0);
+        a.outside = mouth + new Vector3(-side * 4f, 0, 0); // v0.31: in front of the mine cart now that the opening faces the road
         a.inside = new Vector3(CaveX + CaveW / 2, 0, iz0 + 4.5f);
         Areas.Add(a);
 
         // the entrance in the main world: a rocky hill with a dark opening
         var e = Art.Node(name + " entrance", Root, mouth);
-        e.localEulerAngles = new Vector3(0, side > 0 ? 90 : -90, 0); // opening faces the road
+        e.localEulerAngles = new Vector3(0, side > 0 ? -90 : 90, 0); // opening faces the road (v0.31: it faced away)
         CaveMouth(e, id);
         var door = e.gameObject.AddComponent<CaveDoor>();
         door.area = a; door.enter = true; door.range = 3f;

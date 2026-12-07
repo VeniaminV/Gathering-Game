@@ -1640,6 +1640,7 @@ public static partial class Program
             Check(G.farm.RatePerSec(P) > winterRate * 2.4f, "spring crops grow much faster than winter ones");
             G.S.nights = baseN + 4; Frames(2);
             P.grow = 0.9999f; Frames(30);
+            if (!Farm.Ripe(P)) Console.WriteLine($"   ripen debug: grow {P.grow:0.0000} crop {P.crop} blocked {G.Blocked} win {G.hud.win} modal {G.hud.Modal} cut {G.cutscene.Playing}");
             Check(Farm.Ripe(P) && plot.Prompt.StartsWith("Harvest"), "it ripens");
             int c0 = G.S.items[(int)Item.Carrot];
             plot.Interact(G.player);
@@ -2426,6 +2427,102 @@ public static partial class Program
             G.player.Teleport(World.BaseCenter + new Vector3(2, 0, -3)); Frames(30);
         }
 
+        // v0.31: dens (a pack guarding a hoard) and the explore sites' daily features
+        {
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            G.hud.win = HUD.Win.None; Frames(2);
+            Check(Den.All.Count >= 8, $"there are dens out in the zones ({Den.All.Count})");
+            var den = Den.All.FirstOrDefault(d => d.zone == 0) ?? Den.All.FirstOrDefault();
+            if (den != null)
+            {
+                int zu = G.S.zonesUnlocked; G.S.zonesUnlocked = Mathf.Max(zu, den.zone + 1);
+                var dir = (den.transform.position - World.BaseCenter); dir.y = 0;
+                G.player.Teleport(Obstacles.Resolve(den.transform.position - dir.normalized * 30f, 0.5f)); Frames(90);
+                Check(den.Alive == den.pack.Length, $"walking near a den, its pack is there ({den.Alive}/{den.pack.Length})");
+                var guards = Enemy.All.Where(e => e.den == den).ToList();
+                var g0 = guards.Select(e => e.transform.position).ToList();
+                Frames(180);
+                Check(guards.All(e => (e.transform.position - den.transform.position).magnitude < den.radius + 3f), "the pack stays round its den while you keep your distance");
+                G.player.Teleport(Obstacles.Resolve(den.transform.position - dir.normalized * (den.radius + 1.5f), 0.5f)); Frames(60);
+                float closest = guards.Min(e => (e.transform.position - G.player.transform.position).magnitude);
+                Check(closest < 3.5f, $"come close and they come for you ({closest:0.0} m)");
+                G.player.Teleport(World.BaseCenter + new Vector3(2, 0, -3)); Frames(240);
+                Check(guards.All(e => e == null || (e.transform.position - den.transform.position).magnitude < den.radius + 4f), "run off and they go back to the den");
+                foreach (var e in guards) if (e != null) typeof(Enemy).GetMethod("Die", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(e, null);
+                Frames(150);
+                Check(den.Cleared && den.Alive == 0, "kill the pack and the den is cleared");
+                var hoard = den.GetComponentInChildren<Cache>();
+                Check(hoard != null && hoard.lootMult > 1.5f, "it guards a hoard with better loot than a crate");
+                G.player.Teleport(Obstacles.Resolve(den.transform.position - dir.normalized * 30f, 0.5f)); Frames(90);
+                Check(den.Alive == 0, "the pack doesn't come straight back");
+                G.S.nights += Den.BackAfterNights; Frames(90);
+                Check(den.Alive == den.pack.Length, "two nights later it has moved back in");
+                foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+                G.S.nights -= Den.BackAfterNights; G.S.zonesUnlocked = zu;
+                G.player.Teleport(World.BaseCenter + new Vector3(2, 0, -3)); Frames(30);
+            }
+            var feat = Interactable.All.OfType<SiteFeature>().FirstOrDefault(f => f.site == 1);
+            Check(Interactable.All.OfType<SiteFeature>().Count() == 5, "every explore site has something to use");
+            if (feat != null)
+            {
+                G.S.flags.Remove("cleared_site_quarry");
+                Check(!feat.Available, "you have to get through the junk ring first");
+                G.SetFlag("cleared_site_quarry");
+                Check(feat.Available, "then the quarry's rock face is there to use");
+                int st0 = G.S.carried[(int)Res.Stone] + G.S.stored[(int)Res.Stone]; G.DepositAll();
+                feat.Interact(G.player); Frames(2);
+                TakeOpen();
+                Check(G.S.carried[(int)Res.Stone] > 0, $"it gives stone and ore ({G.S.carried[(int)Res.Stone]} stone, {G.S.carried[(int)Res.Iron]} iron)");
+                Check(!feat.Available, "once a day");
+                G.S.nights++; Check(feat.Available, "and again the next day"); G.S.nights--;
+            }
+        }
+
+        // v0.31: sleep in the tent through the night; cave entrances face the road
+        {
+            foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+            G.hud.win = HUD.Win.None; Frames(2);
+            var tent = Interactable.All.OfType<SleepSpot>().FirstOrDefault();
+            Check(tent != null, "the camp tent is a place to sleep");
+            if (tent != null)
+            {
+                G.S.time = 0.5f; Frames(1);
+                Check(!tent.Available, "you can only sleep at night");
+                G.S.time = 0.9f; Frames(2);
+                if (G.raids.Active) typeof(Raids).GetMethod("EndRaid", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(G.raids, null);
+                foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
+                Frames(2);
+                int n0 = G.S.nights;
+                Check(tent.Available && tent.Prompt == "Sleep until morning", $"at night the tent says Sleep ({tent.Prompt})");
+                tent.Interact(G.player); Frames(120);
+                Check(G.S.time > 0.23f && G.S.time < 0.3f && !G.dayNight.IsNight, $"sleeping skips to morning ({G.S.time:0.00})");
+                Check(G.S.nights == n0, "without counting an extra night");
+                G.S.time = 0.9f; Frames(2);
+                var wolfN = Enemy.Spawn(EnemyKind.Wolf, tent.transform.position + new Vector3(6, 0, 0), 0, false); Frames(1);
+                float t0 = G.S.time;
+                tent.Interact(G.player); Frames(60);
+                Check(G.dayNight.IsNight && G.S.time >= t0, "with an animal close by you can't sleep");
+                UnityEngine.Object.Destroy(wolfN.gameObject);
+                G.S.time = 0.4f; Frames(2);
+            }
+            // the camp is a rectangle with no fence to start; "Fence the camp" puts one round it
+            Check(World.InBase(World.BaseCenter + new Vector3(16.5f, 0, 16.5f)) && !World.InBase(World.BaseCenter + new Vector3(18.5f, 0, 0)), "the camp is a rectangle (its corners count as camp)");
+            Check(!Placed.All.Any(pl => pl.Type == 1 || pl.Type == 5) || G.S.decor.Count > 0, "a new camp has no fence round it");
+            int canFence = G.world.FenceCamp(1, true);
+            Check(canFence >= 20, $"there's room for a fence all round ({canFence} pieces)");
+            G.S.stored[(int)Res.Wood] += 500;
+            int fenced = G.world.FenceCamp(1, false);
+            Check(fenced == canFence && Placed.All.Count(pl => pl.Type == 1) >= fenced, $"Fence the camp builds it in one go ({fenced})");
+            Check(G.world.FenceCamp(1, true) == 0, "and then there's nothing left to fence");
+            Check(!Obstacles.Blocked(World.BaseCenter + new Vector3(0, 0, World.BaseHalfZ - 4f), World.BaseCenter + new Vector3(0, 0, World.BaseHalfZ + 4f)) && !Obstacles.Blocked(World.BaseCenter - new Vector3(0, 0, World.BaseHalfZ - 4f), World.BaseCenter - new Vector3(0, 0, World.BaseHalfZ + 2f)), "the road out of camp stays open");
+            foreach (var pl in Placed.All.Where(pl => pl.Type == 1).ToArray()) pl.Demolish();
+            foreach (var d in Interactable.All.OfType<CaveDoor>().Where(d => d.enter && d.area != null && d.gameObject.name.EndsWith(" entrance")))
+            {
+                var to = d.area.outside - d.transform.position; to.y = 0;
+                Check(Vector3.Dot(d.transform.forward, to) > 0, $"{d.area.name}: the entrance opens toward the road, where you stand to go in");
+            }
+        }
+
         // v0.26: Last Day on Earth style containers, backpack screen, quick slots and the F food
         {
             foreach (var e in Enemy.All.ToArray()) UnityEngine.Object.Destroy(e.gameObject);
@@ -2575,7 +2672,7 @@ public static partial class Program
             Models.RoundTree(tn);
             var tm = tn.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "model OakTree");
             var cols = tn.GetComponentsInChildren<Collider>(true).Where(c => tm == null || !c.transform.IsChildOf(tm)).ToList();
-            Check(tn.GetComponentsInChildren<Transform>(true).Any(t => t.name == "model OakTree") && cols.Count > 0 && cols.All(c => c.enabled), "trees get theirs too, and keep their colliders");
+            Check(!tn.GetComponentsInChildren<Transform>(true).Any(t => t.name == "model OakTree") && cols.Count > 0 && cols.All(c => c.enabled), "oak trees keep their blocks and colliders (v0.31 playtest: the model was blobby)");
             UnityEngine.Object.Destroy(tn.gameObject);
             var hand = Art.Node("test hand", G.world.Root, new Vector3(0, 1, 0));
             int bt = G.S.batTier; G.S.batTier = 0;
@@ -2594,6 +2691,35 @@ public static partial class Program
             var mesh = wm == null ? null : wm.Find("mesh");
             Check(mesh != null && Mathf.Abs(Mathf.DeltaAngle(mesh.localEulerAngles.y, 26.75f)) < 0.1f, $"a turned model is turned square first ({(mesh != null ? mesh.localEulerAngles.y : -1):0.00} deg)");
             UnityEngine.Object.Destroy(wn.gameObject); UnityEngine.Object.Destroy(fakeW);
+            // v0.31 playtest fixes
+            {
+                var fb = FakeModel("Bed", new Vector3(1.4f, 0.9f, 1.05f), new Vector3(0, 0.45f, 0)); // long along x, like the real one
+                var bn = Art.Node("test bed", G.world.Root, World.BaseCenter + new Vector3(44, 0, 40));
+                Houses.Bed(bn, new Color(0.3f, 0.4f, 0.8f));
+                var bedM = bn.Find("model Bed")?.Find("mesh");
+                Check(bedM != null && Mathf.Abs(Mathf.DeltaAngle(bedM.localEulerAngles.y, -90f)) < 0.5f, "the bed model is turned so its headboard is where the blocky bed's is");
+                UnityEngine.Object.Destroy(bn.gameObject); UnityEngine.Object.Destroy(fb);
+                var fs = FakeModel("ShopShelf", new Vector3(1.55f, 1.6f, 0.7f), new Vector3(0, 0.8f, 0));
+                var sn = Art.Node("test shelf", G.world.Root, World.BaseCenter + new Vector3(44, 0, 36));
+                Art.P(PrimitiveType.Cube, sn, new Vector3(0, 0.8f, 0), new Vector3(3.45f, 1.6f, 0.62f), new Color(.5f, .5f, .5f));
+                var sm = NewArt.Apply(sn, "ShopShelf", NewArt.Fit.Stretch);
+                int copies = sm == null ? 0 : sm.GetComponentsInChildren<Renderer>().Length;
+                Check(copies == 2, $"a long shop shelf is two shelf models side by side, not one stretched ({copies})");
+                UnityEngine.Object.Destroy(sn.gameObject); UnityEngine.Object.Destroy(fs);
+                var fp = FakeModel("PowerPole", Vector3.one, Vector3.zero);
+                Check(!NewArt.Has("PowerPole") && !NewArt.Has("OakTree"), "power poles and oak trees keep their blocks (playtest)");
+                UnityEngine.Object.Destroy(fp);
+                var mats = new HashSet<Material>();
+                var pn = Art.Node("test paint", G.world.Root, World.BaseCenter + new Vector3(44, 0, 32));
+                Art.P(PrimitiveType.Cube, pn, new Vector3(0, 0.5f, 0), Vector3.one, new Color(.5f, .5f, .5f));
+                var pm = NewArt.Apply(pn, "Wolf");
+                if (pm != null) foreach (var r in pm.GetComponentsInChildren<Renderer>()) mats.Add(r.sharedMaterial);
+                UnityEngine.Object.Destroy(pn.gameObject);
+                Check(mats.Count > 0, "(a painted model to look at)");
+                Check(mats.All(m => m != null && m.shader != null && m.shader.name == "SurvivalCraft/Model"), "models use the matte two-sided shader");
+                var fade = mats.Count > 0 ? Art.FadeMat(mats.First()) : null;
+                Check(fade != null && fade.shader.name == "SurvivalCraft/ModelFade" && fade.mainTexture == wolfTex, "and fade with its see-through twin, keeping the texture");
+            }
             Settings.NewModels = false;
             var wolf2 = Enemy.Spawn(EnemyKind.Wolf, World.BaseCenter + new Vector3(30, 0, 30), 0, false); Frames(1);
             Check(wolf2.GetComponentsInChildren<Transform>(true).All(t => !t.name.StartsWith("model")) && Priv<Models.Rig>(wolf2, "rig").root.GetComponentsInChildren<Renderer>(true).All(r => r.enabled), "with 3D models off in Settings you get the blocks");

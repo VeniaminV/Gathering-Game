@@ -9,6 +9,7 @@ public partial class World : MonoBehaviour
     public const float ZoneLen = 70f, HalfW = 32f;
     public static readonly Vector3 BaseCenter = new Vector3(0, 0, 14);
     public const float BaseRadius = 18f;
+    public const float BaseHalfX = 17.5f, BaseHalfZ = 17.5f; // v0.31: the camp is a rectangle (it was a circle of BaseRadius)
     public static readonly Vector3 CraterCenter = new Vector3(0, 0, 192);
     public static readonly Vector3 HeartCenter = new Vector3(0, 0, 332);
     public static readonly Vector3 RangerCabin = new Vector3(-21.6f, 0, 108);
@@ -32,7 +33,7 @@ public partial class World : MonoBehaviour
     public static bool InBase(Vector3 p, float extra = 0)
     {
         p.y = 0;
-        return (p - BaseCenter).magnitude < BaseRadius + extra;
+        return Mathf.Abs(p.x - BaseCenter.x) < BaseHalfX + extra && Mathf.Abs(p.z - BaseCenter.z) < BaseHalfZ + extra;
     }
 
     public static Vector3 ClampToZone(Vector3 p, int z)
@@ -90,6 +91,8 @@ public partial class World : MonoBehaviour
         BuildSites();
         BuildTowers();
         BuildAreas(); // side areas, caves, edge walls and scenery (own seed, last)
+        rng = new System.Random(3131);
+        BuildDens(); // v0.31: guarded dens with a hoard (own seed, after everything else)
 
         // the camp was laid out again in v0.11: anything you'd placed where a building or path now sits comes back to you in full
         if (G.S.layout < 1)
@@ -180,6 +183,33 @@ public partial class World : MonoBehaviour
         Art.P(PrimitiveType.Cube, Root, new Vector3(0, 0.01f, 175), new Vector3(8, 0.02f, 70), asphalt);
         for (float z = 142; z < 210; z += 4) Art.P(PrimitiveType.Cube, Root, new Vector3(0, 0.025f, z), new Vector3(0.2f, 0.02f, 1.6f), Art.Hex("#E8D36A"));
 
+        // v0.31: soften the edges between zones: the ground fades from one zone's colour to the next over ~14 m,
+        // and the road narrows/widens and changes surface gradually instead of in one line
+        Color[] zg = { g[0], g[1], g[2], Models.Snow, Art.Hex("#5A5068") };
+        for (int b = 1; b < ZoneCount; b++)
+        {
+            const int n = 12; const float span = 14f;
+            for (int k = 0; k < n; k++)
+            {
+                float t = (k + 0.5f) / n;
+                var strip = Art.P(PrimitiveType.Cube, Root, new Vector3(0, 0.002f, b * ZoneLen - span / 2 + span * t), new Vector3(HalfW * 2 + 140, 0.004f, span / n + 0.02f), Color.Lerp(zg[b - 1], zg[b], Mathf.SmoothStep(0, 1, t)));
+                strip.name = "Zone blend";
+            }
+        }
+        Color dirtRoad = Art.Hex("#A68B5B");
+        void RoadBlend(float z, float wA, float wB, Color cA, Color cB, float span = 10f)
+        {
+            const int n = 8;
+            for (int k = 0; k < n; k++)
+            {
+                float t = (k + 0.5f) / n;
+                Art.P(PrimitiveType.Cube, Root, new Vector3(0, 0.021f, z - span / 2 + span * t), new Vector3(Mathf.Lerp(wA, wB, t), 0.004f, span / n + 0.02f), Color.Lerp(cA, cB, Mathf.SmoothStep(0, 1, t))).name = "Road blend";
+            }
+        }
+        RoadBlend(70, 6, 4, asphalt, dirtRoad);
+        RoadBlend(140, 4, 8, dirtRoad, asphalt);
+        RoadBlend(210, 8, 2.5f, asphalt, Color.Lerp(asphalt, Models.Snow, 0.85f), 12f);
+
         // border scenery outside the walls (first three zones)
         for (float z = -4; z < 214; z += 6f)
         {
@@ -268,7 +298,6 @@ public partial class World : MonoBehaviour
             if (Claim(p, 0.4f))
             {
                 Models.StreetLamp(Root, p, s * 90);
-                if (i % 2 == 1) { var sl = Root.GetChild(Root.childCount - 1); var olds = NewArt.Shown(sl); if (NewArt.Box(sl, "VineStreetlight", Vector3.zero, new Vector3(1f, 3.6f, 1f), 0, NewArt.Fit.Height) != null) NewArt.Hide(olds); }
             }
         }
         Vector3? last = null;
@@ -344,33 +373,20 @@ public partial class World : MonoBehaviour
     {
         // camp ground: darker packed dirt with a worn edge, a trampled middle and a few scuffed patches.
         // each layer sits a few mm above the last (and above the road) so nothing flickers.
-        Art.P(PrimitiveType.Cylinder, Root, BaseCenter + Vector3.up * 0.015f, new Vector3(BaseRadius * 2 + 1.2f, 0.03f, BaseRadius * 2 + 1.2f), Art.Hex("#7E6440"));
-        Art.P(PrimitiveType.Cylinder, Root, BaseCenter + Vector3.up * 0.0225f, new Vector3(BaseRadius * 2, 0.045f, BaseRadius * 2), Art.Hex("#9C7B4E"));
+        Art.P(PrimitiveType.Cube, Root, BaseCenter + Vector3.up * 0.015f, new Vector3(BaseHalfX * 2 + 1.2f, 0.03f, BaseHalfZ * 2 + 1.2f), Art.Hex("#7E6440"));
+        Art.P(PrimitiveType.Cube, Root, BaseCenter + Vector3.up * 0.0225f, new Vector3(BaseHalfX * 2, 0.045f, BaseHalfZ * 2), Art.Hex("#9C7B4E"));
         Art.P(PrimitiveType.Cylinder, Root, BaseCenter + Vector3.up * 0.0275f, new Vector3(9.5f, 0.055f, 9.5f), Art.Hex("#8C6D44"));
         Art.P(PrimitiveType.Cylinder, Root, BaseCenter + Vector3.up * 0.03f, new Vector3(4.2f, 0.06f, 4.2f), Art.Hex("#6E5A44")); // ash and soot round the fire
         float[][] patches = { new[] { -6.5f, -3f, 2.6f }, new[] { 5.5f, 5f, 2.2f }, new[] { -4f, 6.5f, 1.8f }, new[] { 7f, -4.5f, 2f }, new[] { -8f, 3f, 1.6f }, new[] { 1.5f, -8f, 2.4f } };
         foreach (var pt in patches)
             Art.P(PrimitiveType.Cylinder, Root, BaseCenter + new Vector3(pt[0], 0.0255f, pt[1]), new Vector3(pt[2], 0.051f, pt[2] * 0.75f), pt[0] > 0 ? Art.Hex("#A58556") : Art.Hex("#8E7048"));
-        // one continuous fence: a 16-sided ring, with openings where the road crosses (north and south)
-        const int sides = 16;
-        float fr = BaseRadius + 0.5f;
-        var gatePosts = new List<Transform>();
-        Vector3 Corner(int k) { float a = (k * 360f / sides + 360f / sides / 2f) * Mathf.Deg2Rad; return BaseCenter + new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * fr; }
-        for (int k = 0; k < sides; k++)
+        // v0.31: no fence to start with (you build one from the Build menu to keep raiders out: "Fence the camp").
+        // Just the two gate frames where the road comes in, north and south
+        foreach (int side in new[] { -1, 1 })
         {
-            bool gap = k == sides - 1 || k == sides / 2 - 1; // the sides centred on 0 and 180 degrees
-            if (gap) continue;
-            bool gapBefore = k == 0 || k == sides / 2, gapAfter = k == sides - 2 || k == sides / 2 - 2;
-            Models.FenceRun(Root, Corner(k), Corner(k + 1), gapBefore, true);
-            if (gapBefore) gatePosts.Add(Models.GatePost(Root, Corner(k)));
-            if (gapAfter) gatePosts.Add(Models.GatePost(Root, Corner(k + 1)));
-        }
-        // the two camp entrances: a gate frame with a hanging sign over each gap (the lantern posts go)
-        foreach (int k in new[] { sides / 2 - 1, sides - 1 })
-        {
-            Vector3 a = Corner(k), b = Corner(k + 1), d = b - a;
-            if (NewArt.Box(Root, "GatePosts", (a + b) / 2f, new Vector3(d.magnitude + 0.5f, 3f, 0.5f), Mathf.Atan2(-d.z, d.x) * Mathf.Rad2Deg, NewArt.Fit.Height) != null)
-                foreach (var gp in gatePosts) if (gp != null && (gp.position - a).sqrMagnitude + (gp.position - b).sqrMagnitude < d.sqrMagnitude * 1.5f) NewArt.Hide(NewArt.Shown(gp));
+            var gp = BaseCenter + new Vector3(0, 0, side * (BaseHalfZ + 0.3f));
+            if (NewArt.Box(Root, "GatePosts", gp, new Vector3(5.2f, 3f, 0.5f), 0, NewArt.Fit.Height) == null)
+                foreach (int gs in new[] { -1, 1 }) Models.GatePost(Root, gp + new Vector3(gs * 2.4f, 0, 0));
         }
 
         // camp layout (v0.11): a plaza round the fire, a crafting row to the west, homes to the east,
@@ -382,7 +398,7 @@ public partial class World : MonoBehaviour
             Art.P(PrimitiveType.Cube, Root, new Vector3(x, 0.08f, z), new Vector3(w + 0.3f, 0.016f, l + 0.3f), pathEdge);
             Art.P(PrimitiveType.Cube, Root, new Vector3(x, 0.086f, z), new Vector3(w, 0.016f, l), path);
         }
-        float fz0 = BaseCenter.z - BaseRadius - 0.5f, fz1 = BaseCenter.z + BaseRadius + 0.5f, pl = 4.6f; // fence, plaza edge
+        float fz0 = BaseCenter.z - BaseHalfZ - 0.5f, fz1 = BaseCenter.z + BaseHalfZ + 0.5f, pl = 4.6f; // camp edge, plaza edge
         Path(0, (fz0 + BaseCenter.z - pl) / 2, 3.2f, BaseCenter.z - pl - fz0); // the road through camp, south half
         Path(0, (fz1 + BaseCenter.z + pl) / 2, 3.2f, fz1 - BaseCenter.z - pl); // and north half
         Path(-8.2f, 15f, 2.2f, 21f);                         // west street (crafting row)
@@ -432,6 +448,7 @@ public partial class World : MonoBehaviour
         tent.localEulerAngles = new Vector3(0, -90, 0); // door faces the plaza
         Models.Tent(tent);
         spots["tent"] = tent.position;
+        tent.gameObject.AddComponent<SleepSpot>().range = 2.8f; // v0.31: sleep through the night
 
         // main campfire = cooking station, with seats
         var fire = Art.Node("Fire", Root, BaseCenter);
@@ -811,6 +828,22 @@ public partial class World : MonoBehaviour
                 cache.main = z == 3 ? Res.Scrap : rich;
                 cache.lid = t.GetChild(2);
             }
+            // v0.31: something to use there every day (see SiteFeature)
+            var feat = Art.Node("Feature", site, new Vector3(0, 0, 1.1f)).gameObject.AddComponent<SiteFeature>();
+            feat.site = z; feat.ring = "site_" + SiteIds[z]; feat.range = 2.2f;
+            var ft = feat.transform;
+            if (z == 4)
+            {
+                Art.P(PrimitiveType.Cylinder, ft, new Vector3(0, 0.03f, 0), new Vector3(1.4f, 0.03f, 1.1f), Art.Hex("#7FE3FF"), false, 1.2f);
+                NewArt.Box(ft, "CrystalRock", new Vector3(0.9f, 0, 0.3f), new Vector3(0.7f, 0.8f, 0.7f), 40, NewArt.Fit.Longest);
+            }
+            else
+            {
+                string fk = new[] { "GasPump", "RockCluster", "ScrapPile", "Locker" }[z];
+                var fs = new[] { new Vector3(0.6f, 1.6f, 0.5f), new Vector3(1f, 0.8f, 1f), new Vector3(1f, 0.8f, 1f), new Vector3(0.6f, 1.8f, 0.5f) }[z];
+                if (NewArt.Box(ft, fk, Vector3.zero, fs, 180, NewArt.Fit.Longest) == null)
+                    Art.P(PrimitiveType.Cube, ft, new Vector3(0, fs.y / 2, 0), fs, z == 0 ? Art.Hex("#C0392B") : z == 3 ? Art.Hex("#6B7A86") : Models.Rust);
+            }
             // ringed with junk: clear a pile to get in
             Enclose(site, Mathf.Max(4.3f, clear - 0.2f), z, "site_" + SiteIds[z], SiteDebris[z, 0], SiteDebris[z, 1]);
         }
@@ -861,6 +894,7 @@ public partial class World : MonoBehaviour
             dn.localRotation = Quaternion.Euler(0, a, 0);
             var blocker = Art.Node("blocker", dn, Vector3.zero);
             JunkPile(blocker, kind, w, seed + k * 7919);
+            PileModels(blocker, kind, w, seed + k * 7919);
             Obstacles.Add(blocker, Vector3.zero, w / 2f, 0.55f);
             var d = dn.gameObject.AddComponent<Debris>();
             d.id = k == 0 ? id : id + "_" + k; d.ring = id; d.kind = kind; d.blocker = blocker.gameObject; d.range = 2.4f;
@@ -920,6 +954,115 @@ public partial class World : MonoBehaviour
                     Art.P(PrimitiveType.Cube, t, new Vector3(-w / 2 + 0.4f + k * (w - 0.8f) / 3f, 0.9f, Rn(-0.2f, 0.2f)), new Vector3(0.4f, Rn(1f, 1.6f), 0.4f), new Vector3(Rn(-15, 15), Rn(0, 90), Rn(-15, 15)), Models.Crystal, false, 1.2f);
                 break;
         }
+    }
+
+    // v0.31: the piles were blocky. Dress each one with models (rubble, scrap, logs, snow, crystal rock) and hide the
+    // blocks; the one solid collider stays, so they block the same as before.
+    static void PileModels(Transform t, Debris.Kind kind, float w, int seed)
+    {
+        var rng = new System.Random(seed ^ 0x5EED);
+        float Rn(float a, float b) => a + (float)rng.NextDouble() * (b - a);
+        var olds = NewArt.Shown(t);
+        bool any = false;
+        void Put(string key, float x, float y, float z, Vector3 size, float yaw, NewArt.Fit fit = NewArt.Fit.Longest)
+        {
+            var b = NewArt.Box(t, key, new Vector3(x, y, z), size, yaw, fit);
+            if (b != null) { any = true; b.localPosition = new Vector3(x, y, z); }
+        }
+        switch (kind)
+        {
+            case Debris.Kind.Rubble:
+                Put("Rubble", -w * 0.24f, 0, Rn(-0.1f, 0.1f), new Vector3(w * 0.62f, 0.9f, w * 0.62f), Rn(0, 360));
+                Put("Rubble", w * 0.24f, 0, Rn(-0.1f, 0.1f), new Vector3(w * 0.55f, 0.8f, w * 0.55f), Rn(0, 360));
+                break;
+            case Debris.Kind.Junk:
+                Put("ScrapPile", -w * 0.18f, 0, 0, new Vector3(w * 0.66f, 1.1f, w * 0.66f), Rn(0, 360));
+                Put("Rubble", w * 0.3f, 0, Rn(-0.1f, 0.1f), new Vector3(w * 0.42f, 0.6f, w * 0.42f), Rn(0, 360));
+                break;
+            case Debris.Kind.Wreck:
+                Put("ScrapPile", -w * 0.22f, 0, 0, new Vector3(w * 0.6f, 1.1f, w * 0.6f), Rn(0, 360));
+                Put("ScrapPile", w * 0.24f, 0, Rn(-0.1f, 0.1f), new Vector3(w * 0.55f, 1f, w * 0.55f), Rn(0, 360));
+                break;
+            case Debris.Kind.Logs:
+                Put("FallenLog", 0, 0, -0.18f, new Vector3(w, 0.55f, 0.6f), Rn(-5, 5), NewArt.Fit.Stretch);
+                Put("FallenLog", Rn(-0.2f, 0.2f), 0.42f, 0.18f, new Vector3(w * 0.8f, 0.5f, 0.55f), Rn(-10, 10), NewArt.Fit.Stretch);
+                break;
+            case Debris.Kind.Ice:
+                Put("SnowPile", -w * 0.24f, 0, 0, new Vector3(w * 0.62f, 1f, w * 0.62f), Rn(0, 360));
+                Put("SnowPile", w * 0.24f, 0, Rn(-0.1f, 0.1f), new Vector3(w * 0.55f, 0.85f, w * 0.55f), Rn(0, 360));
+                break;
+            case Debris.Kind.Crystal:
+                Put("CrystalRock", -w * 0.24f, 0, 0, new Vector3(w * 0.55f, 1.3f, w * 0.55f), Rn(0, 360));
+                Put("CrystalRock", w * 0.24f, 0, 0, new Vector3(w * 0.5f, 1.1f, w * 0.5f), Rn(0, 360));
+                break;
+        }
+        if (any) NewArt.Hide(olds);
+    }
+
+    // v0.31: two dens per zone, off the road: a pack that stays put guarding a hoard
+    void BuildDens()
+    {
+        var packs = new[]
+        {
+            (new[] { EnemyKind.Wolf, EnemyKind.Wolf, EnemyKind.Wolf }, "Wolf den", Res.Scrap),
+            (new[] { EnemyKind.Wolf, EnemyKind.Wolf, EnemyKind.Boar, EnemyKind.Boar }, "Wolf den", Res.Wood),
+            (new[] { EnemyKind.Raider, EnemyKind.Raider, EnemyKind.RaiderArcher, EnemyKind.Raider }, "Raider camp", Res.Scrap),
+            (new[] { EnemyKind.FrostWolf, EnemyKind.FrostWolf, EnemyKind.FrostWolf, EnemyKind.Mutant }, "Frost den", Res.Iron),
+            (new[] { EnemyKind.Crawler, EnemyKind.Crawler, EnemyKind.Crawler, EnemyKind.Mutant }, "Crawler nest", Res.Crystal),
+        };
+        for (int z = 0; z < ZoneCount; z++)
+        {
+            int made = 0;
+            for (int tries = 0; tries < 2 && made < 2; tries++)
+            {
+                // the most open spot left in the zone (off the road)
+                float clear = Clearing(z, out var p);
+                if (clear < 2.8f) break;
+                if ((z == 4 && (p - HeartCenter).magnitude < 22f) || (z == 2 && (p - CraterCenter).magnitude < 16f)) { Mark(p, clear); tries--; if (tries < -6) break; continue; }
+                Mark(p, Mathf.Min(clear, 5f));
+                MakeDen(z, made++, p, packs[z]);
+            }
+            // a crowded zone: put the den out in the zone's side area instead (they're roomy since v0.31)
+            var side = Areas.Find(a => !a.cave && a.zone == z);
+            for (int tries = 0; side != null && made < 2 && tries < 80; tries++)
+            {
+                var p = side.Clamp(new Vector3(R(side.x0, side.x1), 0, R(side.z0, side.z1)), 7f);
+                if (Mathf.Abs(Mathf.Abs(p.x) - HalfW) < 12f) continue; // not by the way in
+                if ((Obstacles.Resolve(p, 2.6f) - p).sqrMagnitude > 0.01f) continue;
+                bool far = true;
+                foreach (var d0 in Den.All) if ((d0.transform.position - p).magnitude < 14f) far = false;
+                foreach (var n in ResourceNode.All) if ((n.transform.position - p).magnitude < 3.5f) far = false;
+                foreach (var it in Interactable.All) if ((it.transform.position - p).magnitude < 4f) far = false;
+                if (!far) continue;
+                MakeDen(z, made++, p, packs[z]);
+            }
+            if (made < 2) Debug.LogWarning($"Only {made} dens in zone {z}");
+        }
+    }
+
+    void MakeDen(int z, int n, Vector3 p, (EnemyKind[] pack, string title, Res loot) kind)
+    {
+        var (pack, title, loot) = kind;
+        var t = Art.Node(title, Root, p);
+        t.localEulerAngles = new Vector3(0, R(0, 360), 0);
+        // what's there: a den for animals, a little camp for raiders, a dark nest for crawlers
+        if (z == 2)
+        {
+            var tn = Art.Node("Tent", t, new Vector3(-2.2f, 0, 1.6f)); tn.localEulerAngles = new Vector3(0, 30, 0); Models.Tent(tn);
+            Models.Barricade(t, new Vector3(2.6f, 0, -1.2f), 70);
+            Models.Campfire(t, new Vector3(0.6f, 0, -0.4f));
+        }
+        else if (NewArt.Box(t, z == 4 ? "CrystalRock" : z == 3 ? "IcyRock" : "WolfDen", new Vector3(-1.8f, 0, 1.6f), new Vector3(2.8f, 1.8f, 2.8f), R(0, 360), NewArt.Fit.Longest) == null)
+            Art.P(PrimitiveType.Sphere, t, new Vector3(-1.8f, 0.6f, 1.6f), new Vector3(2.6f, 1.4f, 2.4f), z == 3 ? Models.Snow : z == 4 ? Art.Hex("#4A4058") : Art.Hex("#6E6458"), true);
+        for (int b = 0; b < 4; b++) Art.P(PrimitiveType.Cube, t, new Vector3(R(-2, 2), 0.06f, R(-2, 2)), new Vector3(0.5f, 0.06f, 0.12f), new Vector3(0, R(0, 180), 0), new Color(0.88f, 0.86f, 0.8f)); // old bones
+        // the hoard
+        var c = Art.Node("Hoard", t, new Vector3(1.4f, 0, 1.2f));
+        Models.Crate(c, Art.Hex("#8A5A2E"));
+        var k = c.gameObject.AddComponent<Cache>();
+        k.id = $"den_{z}_{n}_hoard"; k.label = z == 2 ? "raiders' stash" : "hoard"; k.main = loot; k.lootMult = 1.8f; k.lid = c.childCount > 2 ? c.GetChild(2) : null;
+        Obstacles.Add(c, Vector3.zero, 0.6f, 0.6f);
+        var den = t.gameObject.AddComponent<Den>();
+        den.id = $"{z}_{n}"; den.title = title; den.zone = z; den.pack = pack; den.radius = z == 2 ? 7f : 6f;
     }
 
     // a travel tower near the entrance of every zone past the suburb
@@ -1239,6 +1382,40 @@ public partial class World : MonoBehaviour
         if (G.BLevel(b) >= 1 && G.S.Get(G.S.ngLevels, b) >= Data.DecorNeedsLevel[type]) return true; // New Game+
         why = $"Needs {Data.Buildings[b].title} level {Data.DecorNeedsLevel[type]}";
         return false;
+    }
+
+    // v0.31: fence (or wall) the whole camp edge in one go, leaving the road through camp open. Places as many
+    // pieces as you can pay for, where there's room. Returns how many went up (dryRun: how many would, ignoring cost)
+    int fenceFrame = -1; readonly int[] fenceCount = new int[2];
+    public int FenceCamp(int type, bool dryRun)
+    {
+        int slot = type == 1 ? 0 : 1;
+        if (dryRun && fenceFrame == Time.frameCount && fenceCount[slot] >= 0) return fenceCount[slot];
+        int n = 0;
+        float step = 2.05f, ex = BaseHalfX - 1.6f, ez = BaseHalfZ - 1.6f;
+        var spots = new List<(Vector3 p, float rot)>();
+        for (float x = -ex; x <= ex + 0.01f; x += step)
+            foreach (int sz in new[] { -1, 1 })
+                if (Mathf.Abs(x) > 3.2f) spots.Add((BaseCenter + new Vector3(x, 0, sz * ez), 0f));
+        for (float z = -ez + step; z <= ez - step + 0.01f; z += step)
+            foreach (int sx in new[] { -1, 1 }) spots.Add((BaseCenter + new Vector3(sx * ex, 0, z), 90f));
+        foreach (var (p, rot) in spots)
+        {
+            if (!CanPlaceDecor(p) || (G.player.transform.position - p).sqrMagnitude < 1f) continue;
+            bool taken = false;
+            foreach (var pl in Placed.All) if (Vector3.Distance(pl.Pos, p) < pl.Radius + Data.DecorRadius[type] - 0.3f) { taken = true; break; }
+            if (taken) continue;
+            if (!dryRun)
+            {
+                if (!G.CanAfford(Data.DecorCosts[type])) break;
+                G.Pay(Data.DecorCosts[type]);
+                PlaceDecor(type, p, rot);
+                fenceFrame = -1; // what's left to fence just changed
+            }
+            n++;
+        }
+        if (dryRun) { if (fenceFrame != Time.frameCount) { fenceFrame = Time.frameCount; fenceCount[0] = fenceCount[1] = -1; } fenceCount[slot] = n; }
+        return n;
     }
 
     public Placed PlaceDecor(int type, Vector3 p, float rot)

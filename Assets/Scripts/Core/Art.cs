@@ -47,6 +47,11 @@ public static class Art
     {
         var m = new Material(src);
         m.name = src.name + " (fade)";
+        if (src.shader != null && src.shader.name == "SurvivalCraft/Model") // the CellCog models' shader has a see-through twin
+        {
+            var fs = Shader.Find("SurvivalCraft/ModelFade");
+            if (fs != null) { m.shader = fs; m.renderQueue = (int)RenderQueue.Transparent; return m; }
+        }
         if (m.HasProperty("_Surface")) // URP
         {
             m.SetFloat("_Surface", 1f);

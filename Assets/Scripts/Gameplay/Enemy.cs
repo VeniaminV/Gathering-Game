@@ -21,10 +21,15 @@ public class Enemy : MonoBehaviour
 
     Models.Rig rig;
     Vector3 home, wanderTarget, knock, dashDir;
+    // v0.31: den guards stay round their den (home) and only go for you when you come close to it
+    public float guardR;
+    public Den den;
+    public void Guard(Den d, Vector3 center, float r) { den = d; home = center; wanderTarget = center; guardR = r; }
     float attackCd, windup, wanderT, punch, animT, specialCd = 3f, dashT, pendingT, deathT;
     public float scale = 1f;
     int pending, specialCount; // 0 none, 1 slam, 2 dash
     bool angry, dying;
+    public bool Dying => dying;
     public bool Hostile => angry || raid || hunt || boss; // already coming for you (Scout only joins fights, he doesn't start them)
     Telegraph tele;
     Puppet pup; // v0.31: the model acts out wind-ups, hits and flinches
@@ -311,6 +316,15 @@ public class Enemy : MonoBehaviour
         bool inZone = World.ZoneAt(p.transform.position.z) == zone;
         if (hunt) range = 999f;
         bool chase = !p.dead && !G.hud.BuildMode && dist < range && (raid || boss || hunt || (inZone && !World.InBase(p.transform.position)));
+        bool homeward = false;
+        if (guardR > 0 && !raid && !boss && !hunt)
+        {
+            Vector3 ph = p.transform.position - home; ph.y = 0;
+            Vector3 mh = transform.position - home; mh.y = 0;
+            float pd = ph.magnitude;
+            chase = !p.dead && !G.hud.BuildMode && (pd < guardR + 3f || (angry && pd < guardR + 10f));
+            if (!chase && mh.magnitude > guardR + 1f) { homeward = true; angry = false; }
+        }
         if (G.hud.BuildMode && !raid) angry = false;
         rageT -= dt;
 
@@ -432,6 +446,13 @@ public class Enemy : MonoBehaviour
                 }
             }
         }
+        else if (homeward)
+        {
+            // back to the den, healing up on the way
+            Vector3 hd = home - transform.position; hd.y = 0;
+            vel = hd.normalized * spd * 0.8f;
+            hp = Mathf.Min(maxHp, hp + maxHp * 0.15f * dt);
+        }
         else
         {
             angry = false;
@@ -440,7 +461,8 @@ public class Enemy : MonoBehaviour
             if (wanderT <= 0 || w.magnitude < 0.5f)
             {
                 wanderT = Random.Range(3f, 7f);
-                wanderTarget = World.ClampToZone(home + new Vector3(Random.Range(-8f, 8f), 0, Random.Range(-8f, 8f)), zone);
+                float wr = guardR > 0 ? guardR * 0.6f : 8f;
+                wanderTarget = World.ClampToZone(home + new Vector3(Random.Range(-wr, wr), 0, Random.Range(-wr, wr)), zone);
             }
             else vel = w.normalized * spd * 0.35f;
         }
@@ -805,6 +827,7 @@ public class Enemy : MonoBehaviour
     {
         if (dying) return;
         dying = true;
+        if (den != null) den.killed++;
         All.Remove(this);
         if (tele != null) Destroy(tele.gameObject);
         if (hunt && G.arena != null && G.arena.Running)
@@ -1077,8 +1100,8 @@ public class Spawner : MonoBehaviour
         if (Enemy.ActiveBoss != null && Enemy.ActiveBoss.zone == z) return; // no extra spawns during a boss fight
         bool night = g.dayNight.IsNight;
         int count = 0;
-        foreach (var e in Enemy.All) if (e.zone == z && !e.raid && !e.boss && World.AreaAt(e.transform.position) == null) count++;
-        int max = (z == 0 ? 3 : z == 1 ? 5 : 6) + (night ? 3 : 0);
+        foreach (var e in Enemy.All) if (e.zone == z && !e.raid && !e.boss && e.guardR <= 0 && World.AreaAt(e.transform.position) == null) count++;
+        int max = (z == 0 ? 2 : z == 1 ? 3 : 4) + (night ? 2 : 0); // v0.31: fewer animals roaming (the dens hold the rest)
         if (count >= max) return;
 
         EnemyKind k;

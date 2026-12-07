@@ -429,3 +429,32 @@ public class EnvoyNPC : Interactable
     public override string Prompt => "Talk to the raider envoy";
     public override void Interact(Player p) { G.hud.Open(HUD.Win.Envoy); }
 }
+
+// v0.31: sleep in the camp tent to skip the night (not while raiders or animals are close)
+public class SleepSpot : Interactable
+{
+    public override bool Available => G.dayNight.IsNight;
+    public override string Prompt => G.raids.Active ? "Can't sleep - the camp is under attack!" : Danger() ? "Can't sleep - something is close by" : "Sleep until morning";
+
+    bool Danger()
+    {
+        foreach (var e in Enemy.All)
+            if (e != null && (e.transform.position - transform.position).sqrMagnitude < 18f * 18f) return true;
+        return false;
+    }
+
+    public override void Interact(Player p)
+    {
+        if (!G.dayNight.IsNight) return;
+        if (G.raids.Active || Danger()) { G.Toast(Prompt); return; }
+        G.hud.FadeThrough(() =>
+        {
+            if (!G.dayNight.IsNight || G.raids.Active) return;
+            G.S.time = 0.24f; // just after dawn
+            p.Heal(p.maxHealth * 0.5f);
+            G.S.AddStat("slept");
+            G.Toast("You wake up rested. Good morning!");
+            G.Save();
+        });
+    }
+}
