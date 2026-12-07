@@ -38,7 +38,8 @@ public class Cache : Interactable
     public Item bonus; public float bonusChance; // dungeon crates: sometimes a keycard
 
     int Emptied => G.S.Get(G.S.caches, id);
-    public bool Ready => !G.S.caches.Exists(k => k.k == id) || G.S.nights >= Emptied + RefillNights;
+    // v0.35: crates in caves, dungeons and side areas come back with the place (4 hours after you last fought or looted there)
+    public bool Ready => !G.S.caches.Exists(k => k.k == id) || (!AreaReset.Holds(id) && G.S.nights >= Emptied + RefillNights);
     public override bool Available => Ready || Chests.HasLoot(id);
     public override string Prompt => Ready ? "Search the " + label : "Open the " + label;
 
@@ -52,6 +53,7 @@ public class Cache : Interactable
     void Fill()
     {
         G.S.Set(G.S.caches, id, G.S.nights);
+        AreaReset.Looted(id, transform.position);
         var c = Chests.Fresh(id);
         float lm = lootMult * G.LootMult; // New Game+ crates are fuller
         int n = Mathf.RoundToInt(Random.Range(8, 15) * lm);

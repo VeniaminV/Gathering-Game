@@ -14,6 +14,7 @@ public class Area
     public Vector3 inside, outside; // caves: where you appear when going in / coming out
     public readonly List<EnemyKind> pop = new List<EnemyKind>(); // who lives here (topped up slowly while you're away)
     public float refillAt;
+    public System.Action onReset; // v0.35: brings back what isn't in pop (a dungeon's guardian) when the place resets
     public bool Contains(Vector3 p) => p.x >= x0 && p.x <= x1 && p.z >= z0 && p.z <= z1;
     public Vector3 Clamp(Vector3 p, float m = 1f) { p.x = Mathf.Clamp(p.x, x0 + m, x1 - m); p.z = Mathf.Clamp(p.z, z0 + m, z1 - m); return p; }
     public Vector3 Center => new Vector3((x0 + x1) / 2f, 0, (z0 + z1) / 2f);

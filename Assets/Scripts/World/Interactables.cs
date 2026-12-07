@@ -172,6 +172,7 @@ public class LootBag : Interactable
 {
     public int[] res = new int[Data.ResCount];
     public int arrows, bullets;
+    public BagSave save;
     public override string Prompt => "Pick up your dropped loot";
 
     public override void Interact(Player p)
@@ -179,6 +180,7 @@ public class LootBag : Interactable
         G.S.items[(int)Item.Arrow] += arrows;
         G.S.items[(int)Item.Bullet] += bullets;
         arrows = bullets = 0;
+        if (save != null) save.arrows = save.bullets = 0;
         bool left = false;
         for (int i = 0; i < Data.ResCount; i++)
         {
@@ -189,7 +191,7 @@ public class LootBag : Interactable
             if (res[i] > 0) left = true;
         }
         if (left) G.Toast("Backpack full - some loot is still in the bag");
-        else { G.Toast("Got your stuff back!"); Sfx.Play(Sfx.Coin); Destroy(gameObject); }
+        else { G.Toast("Got your stuff back!"); Sfx.Play(Sfx.Coin); if (save != null) G.S.bags.Remove(save); Destroy(gameObject); }
     }
 
     void Update()

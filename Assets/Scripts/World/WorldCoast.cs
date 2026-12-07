@@ -393,13 +393,18 @@ public partial class World
             }
             else
             {
-                if (!G.HasFlag("dboss_" + id))
+                var gRoom = lv.room(lv.far);
+                void SpawnGuardian()
                 {
-                    var boss = Enemy.Spawn(guardian, lv.room(lv.far), zone, false);
+                    var boss = Enemy.Spawn(guardian, gRoom, zone, false);
                     boss.bossFlag = "dboss_" + id;
                     boss.scale = Mathf.Max(boss.scale, 1.7f) * (index == 1 ? 1.15f : 1f);
                     boss.hp = boss.maxHp = boss.maxHp * (guardian == EnemyKind.DrownedSentinel ? (index == 1 ? 1.3f : 1f) : 3.5f);
                 }
+                // v0.35: the guardian comes back with the place, 4 hours after you last fought there (the way out stays open once you've won)
+                AreaReset.Migrate(a, G.HasFlag("dboss_" + id));
+                if (!AreaReset.BossDown(a)) SpawnGuardian();
+                a.onReset = SpawnGuardian;
                 var ex = Art.Node("Way out", Root, lv.room(lv.far) + new Vector3(3.5f, 0, 3.5f));
                 Art.P(PrimitiveType.Cylinder, ex, new Vector3(0, 0.05f, 0), new Vector3(1.6f, 0.05f, 1.6f), Models.Crystal, false, 1.5f);
                 Art.PointLight(ex, new Vector3(0, 1.2f, 0), Models.Crystal, 6, 1.5f);

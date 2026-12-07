@@ -24,6 +24,7 @@ public class Enemy : MonoBehaviour
     // v0.31: den guards stay round their den (home) and only go for you when you come close to it
     public float guardR;
     public Den den;
+    public Vector3 Home => home;
     public void Guard(Den d, Vector3 center, float r) { den = d; home = center; wanderTarget = center; guardR = r; }
     float attackCd, windup, wanderT, punch, animT, specialCd = 3f, dashT, pendingT, deathT;
     public float scale = 1f;
@@ -828,6 +829,7 @@ public class Enemy : MonoBehaviour
         if (dying) return;
         dying = true;
         if (den != null) den.killed++;
+        if (!hunt) AreaReset.Killed(this); // v0.35: stays dead until the place resets
         All.Remove(this);
         if (tele != null) Destroy(tele.gameObject);
         if (hunt && G.arena != null && G.arena.Running)
@@ -1132,20 +1134,31 @@ public class Spawner : MonoBehaviour
     }
 
     // side areas and caves keep their own animals: one comes back every minute or so while you're somewhere else
+    static Area lastHere;
     static void TopUpAreas(GameManager g)
     {
         var here = World.AreaAt(g.player.transform.position);
         if (here != null && !here.cave && !g.HasFlag("area_" + here.id)) { g.SetFlag("area_" + here.id); g.Toast("Found the " + here.name + "!"); g.S.AddStat("areas"); }
+        // v0.35: walking into a place you cleared says when it comes back
+        if (here != lastHere && here != null && AreaReset.Cleared(here)) g.Toast($"{here.name}: cleared. Things come back in {AreaReset.LeftText(here)}.");
+        lastHere = here;
+        var me = g.player.transform.position;
         foreach (var a in World.Areas)
         {
-            if (a.pop.Count == 0 || a == here || g.S.zonesUnlocked <= a.zone || Time.time < a.refillAt) continue;
+            // 4 hours after you last fought or looted somewhere, it all comes back at once (while you're elsewhere)
+            bool fresh = AreaReset.Due(a, me);
+            if (fresh) { AreaReset.Restock(a); a.refillAt = 0; }
+            if (a.pop.Count == 0 || a == here || g.S.zonesUnlocked <= a.zone || Time.time < a.refillAt || AreaReset.Cleared(a)) continue;
             int n = 0;
             foreach (var e in Enemy.All) if (!e.raid && a.Contains(e.transform.position)) n++;
             if (n >= a.pop.Count) continue;
             a.refillAt = Time.time + 60f;
-            var p = a.Clamp(new Vector3(Random.Range(a.x0, a.x1), 0, Random.Range(a.z0, a.z1)), 3f);
-            p = Obstacles.Resolve(p, 0.8f);
-            Enemy.Spawn(a.pop[n % a.pop.Count], p, a.zone, false);
+            for (int k = 0; k < (fresh ? a.pop.Count - n : 1); k++)
+            {
+                var p = a.Clamp(new Vector3(Random.Range(a.x0, a.x1), 0, Random.Range(a.z0, a.z1)), 3f);
+                p = Obstacles.Resolve(p, 0.8f);
+                Enemy.Spawn(a.pop[(n + k) % a.pop.Count], p, a.zone, false);
+            }
         }
     }
 }

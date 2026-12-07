@@ -93,6 +93,12 @@ public partial class World : MonoBehaviour
         BuildAreas(); // side areas, caves, edge walls and scenery (own seed, last)
         rng = new System.Random(3131);
         BuildDens(); // v0.31: guarded dens with a hoard (own seed, after everything else)
+        AreaReset.OnLoad(); // v0.35: what you killed in a place stays gone until it resets
+        foreach (var bag in G.S.bags.ToArray())
+        {
+            if (bag.res == null || bag.res.Length != Data.ResCount) { G.S.bags.Remove(bag); continue; }
+            SpawnLootBag(new Vector3(bag.x, 0, bag.z), bag.res, bag.arrows, bag.bullets, bag);
+        }
 
         // the camp was laid out again in v0.11: anything you'd placed where a building or path now sits comes back to you in full
         if (G.S.layout < 1)
@@ -1355,14 +1361,15 @@ public partial class World : MonoBehaviour
     }
 
     // runtime spawns ------------------------------------------------------
-    public void SpawnLootBag(Vector3 pos, int[] res, int arrows, int bullets)
+    public void SpawnLootBag(Vector3 pos, int[] res, int arrows, int bullets, BagSave save = null)
     {
+        if (save == null) { save = new BagSave { x = pos.x, z = pos.z, res = (int[])res.Clone(), arrows = arrows, bullets = bullets }; G.S.bags.Add(save); }
         var t = Art.Node("LootBag", Root, new Vector3(pos.x, 0, pos.z));
         var vis = Art.Node("vis", t, Vector3.zero);
         Art.P(PrimitiveType.Sphere, vis, Vector3.zero, new Vector3(0.7f, 0.6f, 0.7f), Art.Hex("#B5894E"), false, 0.4f);
         Art.P(PrimitiveType.Cylinder, vis, new Vector3(0, 0.35f, 0), new Vector3(0.25f, 0.08f, 0.25f), Art.Hex("#7A5A30"));
         var b = t.gameObject.AddComponent<LootBag>();
-        b.res = (int[])res.Clone(); b.arrows = arrows; b.bullets = bullets;
+        b.res = save.res; b.arrows = arrows; b.bullets = bullets; b.save = save; // the save shares the array, so a half-emptied bag is saved as it is
     }
 
     public bool CanPlaceDecor(Vector3 p) => InBase(p, -1.5f) && (p - BaseCenter).magnitude > 2.5f && !InsideBuilding(p, 0.6f)

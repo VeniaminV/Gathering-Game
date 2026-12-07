@@ -78,6 +78,12 @@ With a controller, menus get a gold outline: move it with the D-pad or left stic
   - **The backpack screen (Tab / I / the Bag button)** shows you in your armour (head, body, feet, with the weapon in your hand and your tools underneath) on the left, everything you carry in a grid in the middle, and what's selected on the right with what you can do with it (eat, equip, wear / take off, put on a quick slot, use for F). The old list view is the "List" tab.
   - **Quick slots:** 5 slots along the bottom (keys 1-5, or tap). Put weapons, food or meds there. New weapons go on the bar by themselves the first time. Take one off and it stays off.
   - **F eats the food you pick** ("Eat this with F", or tap the F slot with a food selected). Every food is its own stack. If your F food runs out, F eats something else and tells you. The phone Heal button shows what it will eat.
+- **Places stay cleared for 4 hours (v0.35):**
+  - Caves, dungeon levels, vaults and side areas keep their own clock. Once you fight or loot there, what you killed stays dead and the crates you emptied stay empty until **4 real hours after you last fought or looted there**. Then it all comes back at once, guardians included (but never while you're standing in it).
+  - That works through reloads and while the game is closed. Walking into a cleared place tells you how long until it's back.
+  - Beating a dungeon's guardian keeps its way out open for good. The guardian itself comes back with the rest.
+  - **Your loot bag is saved:** the bag you drop when knocked out now stays put through a reload (it used to vanish), so you can go back for it.
+  - Open-world crates still refill after 3 nights, and dens still come back after 2 nights.
 - **Stuck in the Mall Basement + look fixes (v0.34):**
   - **Mall guardian exit:** beating the Mall Basement's guardian (a raider brute) didn't count, because only "boss" enemies saved the win, so "Climb out" stayed locked. Any guardian counts now. If your save was stuck, the guardian is back once; beat it again and the way out opens.
   - **Travel from anywhere:** the map's fast travel works from inside caves, dungeons and vaults too (it used to say "Walk out of here first"). It still won't go with enemies right on you or in a boss fight.

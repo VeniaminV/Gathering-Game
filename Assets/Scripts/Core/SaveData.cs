@@ -9,6 +9,8 @@ using UnityEngine;
 [Serializable] public class DecorSave { public int type; public float x, z, rot; public float hp = -1; } // hp -1 = full
 [Serializable] public class CraftJob { public int recipe; public long endTicks; }
 [Serializable] public class PlotSave { public string id; public int crop = -1; public float grow, wet; } // grow 0..1, wet = seconds of watering left
+[Serializable] public class AreaSave { public string id; public int killed; public bool boss; public long resetTicks; public List<string> crates = new List<string>(); } // v0.35: a cleared place's 4-hour clock
+[Serializable] public class BagSave { public float x, z; public int[] res; public int arrows, bullets; } // v0.35: dropped loot bags survive a reload
 [Serializable] public class TripSave { public string dest; public List<string> team = new List<string>(); public long endTicks; }
 
 [Serializable]
@@ -62,6 +64,8 @@ public class SaveData
     public int nextRaid = -1;     // raid type picked at dusk
     public List<KV> depleted = new List<KV>(); // mined-out deposits: key -> night it ran out
     public List<KV> caches = new List<KV>();   // explore-site caches: id -> night they were emptied
+    public List<AreaSave> areaResets = new List<AreaSave>(); // v0.35: places you cleared, and when they come back
+    public List<BagSave> bags = new List<BagSave>();         // v0.35: loot bags you dropped when knocked out
     public List<ChestSave> chests = new List<ChestSave>(); // v0.26: loot left in containers until you take it
     public int levelVer;                                    // v0.33: 1 = the workbench level fix-up has run (new saves start at 1)
     public List<int> hotbar = new List<int>();             // v0.26: quick slots 1-5 (item id, -1 = empty)
@@ -144,6 +148,8 @@ public static class SaveSystem
 
     static void Fix(SaveData d)
     {
+        if (d.areaResets == null) d.areaResets = new List<AreaSave>();
+        if (d.bags == null) d.bags = new List<BagSave>();
         if (d.items == null || d.items.Length < Data.ItemCount) Array.Resize(ref d.items, Data.ItemCount);
         if (d.carried == null || d.carried.Length < Data.ResCount) Array.Resize(ref d.carried, Data.ResCount);
         if (d.stored == null || d.stored.Length < Data.ResCount) Array.Resize(ref d.stored, Data.ResCount);

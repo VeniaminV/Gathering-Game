@@ -2491,6 +2491,59 @@ public static partial class Program
             var ups = G.world.Root.GetComponentsInChildren<StairsDoor>(true).Where(sd => sd.label == "Climb back up" || sd.label == "Go back up a level").ToList();
             Check(ups.Count > 0 && ups.All(sd => (Obstacles.Resolve(sd.transform.position + new Vector3(1.2f, 0, 1.2f), 0.5f) - (sd.transform.position + new Vector3(1.2f, 0, 1.2f))).magnitude < 0.05f),
                 $"the dungeons' stairs up aren't blocked by barrels or shelves ({ups.Count})");
+            // v0.35: a place you cleared stays cleared for 4 hours (mobs, guardian, crates), then it all comes back
+            {
+                var topUp = typeof(Spawner).GetMethod("TopUpAreas", BindingFlags.NonPublic | BindingFlags.Static);
+                var die = typeof(Enemy).GetMethod("Die", BindingFlags.Instance | BindingFlags.NonPublic);
+                int Count(Area ar) => Enemy.All.Count(e => !e.raid && ar.Contains(e.transform.position));
+                var lvA = World.Areas.Where(ar => ar.id.StartsWith("dun_mall_") && ar.pop.Count >= 2).OrderByDescending(Count).First();
+                var bossA = World.Areas.First(ar => ar.id == "dun_mall_2");
+                G.S.areaResets.Clear(); AreaReset.SkipHours = 0;
+                int zonesWas = G.S.zonesUnlocked; G.S.zonesUnlocked = Math.Max(G.S.zonesUnlocked, 5);
+                G.player.Teleport(World.BaseCenter); Frames(1);
+                for (int k = 0; k < 12 && Count(lvA) < lvA.pop.Count; k++) { lvA.refillAt = 0; topUp.Invoke(null, new object[] { G }); } // earlier tests cleared the place out
+                if (!Enemy.All.Any(e => e.bossFlag == "dboss_mall")) bossA.onReset?.Invoke();
+                int full = Count(lvA);
+                Check(full >= 2, $"the Mall Basement level has its enemies ({full})");
+                die.Invoke(Enemy.All.First(e => lvA.Contains(e.transform.position) && string.IsNullOrEmpty(e.bossFlag)), null);
+                die.Invoke(Enemy.All.First(e => lvA.Contains(e.transform.position) && string.IsNullOrEmpty(e.bossFlag)), null);
+                var guard = Enemy.All.FirstOrDefault(e => e.bossFlag == "dboss_mall");
+                Check(guard != null, "the Mall Basement's guardian waits at the bottom");
+                if (guard != null) die.Invoke(guard, null);
+                var crate = Interactable.All.OfType<Cache>().FirstOrDefault(c => World.AreaAt(c.transform.position) is Area ca && ca.id.StartsWith("dun_mall_"));
+                Check(crate != null, "the Mall Basement has crates");
+                if (crate != null) { G.S.caches.RemoveAll(k => k.k == crate.id); crate.Interact(G.player); G.hud.win = HUD.Win.None; }
+                Frames(2);
+                Check(AreaReset.Cleared(lvA) && AreaReset.BossDown(bossA), "killing things in a dungeon level starts its 4-hour clock");
+                for (int k = 0; k < 3; k++) { foreach (var ar in World.Areas) ar.refillAt = 0; topUp.Invoke(null, new object[] { G }); }
+                Check(Count(lvA) == full - 2, $"what you killed stays dead before the 4 hours are up ({Count(lvA)} of {full})");
+                Check(crate == null || !crate.Ready, "a looted dungeon crate stays empty before the 4 hours are up");
+                Check(!Enemy.All.Any(e => e.bossFlag == "dboss_mall"), "the guardian stays beaten before the 4 hours are up");
+                AreaReset.SkipHours = 3; foreach (var ar in World.Areas) ar.refillAt = 0; topUp.Invoke(null, new object[] { G });
+                Check(Count(lvA) == full - 2, "still cleared after 3 hours");
+                AreaReset.SkipHours = 4.1; foreach (var ar in World.Areas) ar.refillAt = 0; topUp.Invoke(null, new object[] { G });
+                Check(Count(lvA) >= full, $"after 4 hours the level is full again ({Count(lvA)} of {full})");
+                Check(Enemy.All.Any(e => e.bossFlag == "dboss_mall"), "after 4 hours the guardian is back");
+                Check(crate == null || crate.Ready, "after 4 hours the dungeon's crates are full again");
+                Check(G.HasFlag("dboss_mall"), "the way out stays open once you've beaten the guardian");
+                // on a reload, the dead stay dead: the world spawns everyone, then the ones you'd killed go away
+                AreaReset.SkipHours = 0;
+                die.Invoke(Enemy.All.First(e => lvA.Contains(e.transform.position) && string.IsNullOrEmpty(e.bossFlag)), null); Frames(1);
+                int before = Count(lvA);
+                AreaReset.OnLoad(); Frames(1);
+                Check(Count(lvA) == before - 1, "a reload doesn't bring back what you killed");
+                G.S.areaResets.Clear(); G.S.zonesUnlocked = zonesWas;
+                foreach (var e in Enemy.All.Where(e => e.bossFlag == "dboss_mall").ToList()) { e.gameObject.SetActive(false); }
+                // a dropped loot bag is in the save until you pick it up
+                int bags0 = G.S.bags.Count;
+                var res = new int[Data.ResCount]; res[0] = 5;
+                G.world.SpawnLootBag(G.player.transform.position + new Vector3(2, 0, 0), res, 3, 0);
+                Check(G.S.bags.Count == bags0 + 1 && G.S.bags.Last().res[0] == 5, "your dropped loot bag is saved (it used to vanish on a reload)");
+                var lb = G.world.Root.GetComponentsInChildren<LootBag>(true).Last();
+                for (int i = 0; i < Data.ResCount; i++) G.S.carried[i] = 0;
+                lb.Interact(G.player); Frames(1);
+                Check(G.S.bags.Count == bags0, "picking up your bag takes it out of the save");
+            }
             // the rail yard's train cars stand on the tracks; dungeon rooms have things on their walls
             var cars = G.world.Root.GetComponentsInChildren<Transform>(true).Where(t => t.name == "Train car").ToList();
             Check(cars.Count == 3 && cars.All(t => Mathf.Abs(t.localEulerAngles.y) < 0.1f), $"the train cars stand on the rail yard's tracks ({cars.Count})");
