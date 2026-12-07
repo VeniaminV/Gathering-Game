@@ -614,8 +614,82 @@ public static class Houses
         Models.Crate(Art.Node("c", crate, Vector3.zero), Art.Hex("#B07A45"));
         Plant(s.F("plant", 2.15f, -1.55f, 0));
         s.Lamp(Art.Hex("#FFC27A"), 1.1f);
+        Yard(s, roofC);
         s.Finish(id, "Camp house");
         // smoke from the chimney: it's lived in
+        var sm = Art.Node("smoke", s.root, s.chimneyTop);
+        sm.gameObject.AddComponent<Smoke>();
+        return b;
+    }
+
+    // v0.36 playtest ("old style with a bit more outside detail"): what makes a house look lived in from outside -
+    // stepping stones to the door, a doormat, a rain barrel under a downspout, a log pile, a flower bed, a washing line
+    static void Yard(Shell s, Color accent)
+    {
+        float fz = -s.D / 2, hw = s.W / 2;
+        var y = s.yard;
+        Art.P(Cube, y, new Vector3(0, 0.02f, fz - 0.35f), new Vector3(1.0f, 0.03f, 0.55f), Dk(accent, 0.7f)); // doormat
+        for (int k = 0; k < 3; k++) Art.P(Cyl, y, new Vector3((k % 2 == 0 ? 0.08f : -0.1f), 0.025f, fz - 0.95f - k * 0.6f), new Vector3(0.55f, 0.025f, 0.45f), Art.Hex("#9A968E"));
+        // the downspout and its rain barrel at the front corner
+        Art.P(Cube, s.up, new Vector3(hw + 0.06f, s.H / 2, fz + 0.12f), new Vector3(0.08f, s.H, 0.08f), Art.Hex("#6E7681"));
+        Art.P(Cyl, y, new Vector3(hw + 0.38f, 0.38f, fz + 0.3f), new Vector3(0.5f, 0.38f, 0.5f), Art.Hex("#7A5A3A"));
+        Art.P(Cyl, y, new Vector3(hw + 0.38f, 0.77f, fz + 0.3f), new Vector3(0.44f, 0.01f, 0.44f), Art.Hex("#3E6A8A"));
+        for (int k = 0; k < 2; k++) Art.P(Cyl, y, new Vector3(hw + 0.38f, 0.2f + k * 0.38f, fz + 0.3f), new Vector3(0.52f, 0.025f, 0.52f), Art.Hex("#4A4F55"));
+        // a log pile against the other side wall
+        for (int r = 0; r < 3; r++)
+            for (int k = 0; k < 3 - r; k++)
+                Art.P(Cyl, y, new Vector3(-hw - 0.3f, 0.14f + r * 0.24f, 0.2f + k * 0.28f + r * 0.14f), new Vector3(0.24f, 0.45f, 0.24f), new Vector3(0, 0, 90), k % 2 == 0 ? Models.Wood : Models.DarkWood);
+        // a flower bed along the side
+        Art.P(Cube, y, new Vector3(hw + 0.32f, 0.08f, 0.6f), new Vector3(0.5f, 0.16f, 1.6f), Art.Hex("#5A4030"));
+        Color[] fl = { Art.Hex("#E87A5D"), Art.Hex("#F2C14E"), Art.Hex("#C77DDB"), Color.white };
+        for (int k = 0; k < 5; k++) Art.P(Sphere, y, new Vector3(hw + 0.32f + (k % 2 == 0 ? -0.1f : 0.1f), 0.25f, 0.0f + k * 0.3f), Vector3.one * 0.17f, fl[k % fl.Length]);
+        // a washing line off the back, with a shirt and a towel
+        Art.P(Cube, y, new Vector3(-hw + 0.4f, 0.8f, -fz + 0.9f), new Vector3(0.06f, 1.6f, 0.06f), Models.DarkWood);
+        Art.P(Cube, y, new Vector3(hw - 0.4f, 0.8f, -fz + 0.9f), new Vector3(0.06f, 1.6f, 0.06f), Models.DarkWood);
+        Art.P(Cube, y, new Vector3(0, 1.55f, -fz + 0.9f), new Vector3(s.W - 0.8f, 0.015f, 0.015f), Cream);
+        Art.P(Cube, y, new Vector3(-0.6f, 1.3f, -fz + 0.9f), new Vector3(0.45f, 0.5f, 0.02f), accent);
+        Art.P(Cube, y, new Vector3(0.5f, 1.25f, -fz + 0.9f), new Vector3(0.5f, 0.6f, 0.02f), Cream);
+    }
+
+    // v0.36 playtest: your own little house, where the tent was - walk in, and sleep in your bed at night
+    public static Transform PlayerHome(Transform parent, out Transform bed)
+    {
+        var b = Art.Node("built", parent, Vector3.zero);
+        var s = new Shell(b, "PlayerHome", Vector3.zero, 180, 4.4f, 3.8f, 2.4f, Art.Hex("#D9B98A"), Art.Hex("#6B4A2E"), Art.Hex("#6E6A62"));
+        s.accent = Art.Hex("#7A4F4F");
+        s.Floor(Art.Hex("#B08655"), Art.Hex("#94703F"), 0.4f);
+        s.Outer(0, 1.0f);
+        Logs(s, 0, 1.0f);
+        s.Door(0, 1.0f, Art.Hex("#7A4F4F"), 85);
+        s.Window(-1.3f, s.FrontZ, true, -1, 1, 0.7f);
+        s.Window(1.3f, s.FrontZ, true, -1, 1, 0.7f);
+        s.Window(s.LeftX, 0.4f, false, -1, 0, 0.7f);
+        s.FlowerBox(-1.3f, s.FrontZ, true, -1, 0.7f);
+        s.FlowerBox(1.3f, s.FrontZ, true, -1, 0.7f);
+        Art.P(Cube, s.up, new Vector3(0.7f, 1.85f, -s.D / 2 - 0.08f), new Vector3(0.18f, 0.26f, 0.14f), Art.Hex("#FFE7A0"), false, 1f); // door lantern
+        Art.P(Cube, s.up, new Vector3(0.7f, 2.0f, -s.D / 2 - 0.08f), new Vector3(0.22f, 0.04f, 0.18f), Art.Hex("#3D3D3D"));
+        s.Gable(Art.Hex("#5C7A4A"), 34f, 0.4f, true, false);
+        bed = s.F("bed", 1.2f, 0.55f, 0);
+        Bed(bed, Art.Hex("#F2C14E"), 1.3f);
+        Nightstand(s.F("ns", 0.2f, 1.3f, 0));
+        Rug(s.F("rug", -0.5f, -0.4f, 0), 1.8f, 1.2f, Art.Hex("#7A4F4F"), Cream);
+        // a little table with a chair, a chest at the foot of the bed, a plant and a picture on the wall
+        var tb = s.F("table", -1.3f, 0.9f, 0);
+        Art.P(Cube, tb, new Vector3(0, 0.72f, 0), new Vector3(0.9f, 0.06f, 0.7f), LightWood, true);
+        for (int k = 0; k < 4; k++) Art.P(Cube, tb, new Vector3(k < 2 ? -0.38f : 0.38f, 0.36f, k % 2 == 0 ? -0.28f : 0.28f), new Vector3(0.06f, 0.72f, 0.06f), Models.DarkWood);
+        Art.P(Cyl, tb, new Vector3(0.15f, 0.82f, 0.05f), new Vector3(0.14f, 0.08f, 0.14f), Art.Hex("#8E6A2E")); // a mug
+        Art.P(Cube, tb, new Vector3(-0.15f, 0.76f, -0.05f), new Vector3(0.3f, 0.02f, 0.22f), Paper);
+        var ch = s.F("chair", -1.3f, 0.25f, 0);
+        Art.P(Cube, ch, new Vector3(0, 0.45f, 0), new Vector3(0.45f, 0.06f, 0.45f), LightWood);
+        Art.P(Cube, ch, new Vector3(0, 0.72f, -0.2f), new Vector3(0.45f, 0.5f, 0.05f), LightWood);
+        for (int k = 0; k < 4; k++) Art.P(Cube, ch, new Vector3(k < 2 ? -0.18f : 0.18f, 0.22f, k % 2 == 0 ? -0.18f : 0.18f), new Vector3(0.04f, 0.45f, 0.04f), Models.DarkWood);
+        Models.Crate(Art.Node("chest", s.F("chestspot", 1.2f, -0.75f, 0), Vector3.zero), Art.Hex("#8E5A3A"), true);
+        Plant(s.F("plant", -1.75f, -1.35f, 0));
+        Art.P(Cube, s.room, new Vector3(-0.6f, 1.5f, s.IZ - 0.02f), new Vector3(0.6f, 0.45f, 0.03f), Art.Hex("#6B4A2E"));
+        Art.P(Cube, s.room, new Vector3(-0.6f, 1.5f, s.IZ - 0.04f), new Vector3(0.5f, 0.35f, 0.02f), Art.Hex("#7FA0C0"));
+        s.Lamp(Art.Hex("#FFC27A"), 1.0f);
+        Yard(s, Art.Hex("#7A4F4F"));
+        s.Finish("home", "Your house");
         var sm = Art.Node("smoke", s.root, s.chimneyTop);
         sm.gameObject.AddComponent<Smoke>();
         return b;

@@ -19,7 +19,7 @@ public abstract class Interactable : MonoBehaviour
 
 public class Stash : Interactable
 {
-    public override string Prompt => $"Stash (level {G.BLevel("stash")})";
+    public override string Prompt => $"Stash (level {G.BLevel("stash")}, holds {G.StashCap} of each)";
     public override void Interact(Player p) { G.DepositAll(); G.hud.OpenBuilding("stash"); }
 
     void Update()
@@ -27,6 +27,8 @@ public class Stash : Interactable
         // walking up to the stash with stuff auto-deposits, less tapping on mobile
         var p = G.player;
         if (p == null || G.CarriedCount == 0) return;
+        bool room = false; for (int i = 0; i < Data.ResCount; i++) if (G.S.carried[i] > 0 && G.StashRoom((Res)i) > 0) room = true;
+        if (!room) return; // everything you carry is full at the Stash: leave it in the backpack
         Vector3 d = p.transform.position - transform.position; d.y = 0;
         if (d.magnitude < (G.BLevel("stash") >= 3 ? 4f : 2.2f)) G.DepositAll();
     }

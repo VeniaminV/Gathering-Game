@@ -18,7 +18,7 @@ public partial class HUD
         Bar2(r.x + 260, "Raiders", G.S.repRaid, Bad);
         var f2 = G.factions;
         string notes = (G.S.repScav >= Factions.HelpAt ? "Wayfarers help in raids. " : "") + (f2.Discount < 1 ? $"{Mathf.RoundToInt((1 - f2.Discount) * 100)}% off. " : "")
-            + (f2.Truce ? "Truce: raids every 4th night, no gangs." : f2.RaidEvery == 2 ? "Feud: raids every other night!" : "");
+            + (f2.Truce ? "Truce: raids every 7th night, no gangs." : f2.RaidEvery == 3 ? "Feud: raids every 3rd night!" : "");
         Txt(new Rect(r.x + 500, r.y + 8, r.width - 510, 44), notes, new GUIStyle(tiny) { wordWrap = true }, Muted);
     }
 

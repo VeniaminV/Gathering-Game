@@ -11,6 +11,18 @@ class ModelImport : AssetPostprocessor
 
     void OnPreprocessTexture()
     {
+        if (assetPath.Contains("Resources/Icons/"))
+        {
+            // v0.36 item icons: drawn by the HUD, see-through edges, no blurry mip levels
+            var ic = (TextureImporter)assetImporter;
+            ic.textureType = TextureImporterType.GUI;
+            ic.alphaIsTransparency = true;
+            ic.mipmapEnabled = false;
+            ic.filterMode = FilterMode.Bilinear;
+            ic.textureCompression = TextureImporterCompression.CompressedHQ;
+            ic.wrapMode = TextureWrapMode.Clamp;
+            return;
+        }
         if (!assetPath.Contains("Resources/Models/Textures/")) return;
         var t = (TextureImporter)assetImporter;
         t.mipmapFilter = TextureImporterMipFilter.KaiserFilter;

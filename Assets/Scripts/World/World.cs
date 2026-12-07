@@ -182,6 +182,9 @@ public partial class World : MonoBehaviour
         Wall(new Vector3(0, 2, WorldEnd + 1), new Vector3(HalfW * 2 + 140, 4, 1));
 
         // roads
+        MapRoads.Clear();
+        MapRoad(0, 35, 6, 70, Art.Hex("#5B5E63")); MapRoad(0, 105, 4, 70, Art.Hex("#A68B5B")); MapRoad(0, 175, 8, 70, Art.Hex("#5B5E63"));
+        MapRoad(0, 245, 4, 70, Art.Hex("#9FB2C0")); MapRoad(0, 315, 3, 70, Art.Hex("#6A5E80"));
         Color asphalt = Art.Hex("#5B5E63");
         Art.P(PrimitiveType.Cube, Root, new Vector3(0, 0.01f, 35), new Vector3(6, 0.02f, 70), asphalt);
         for (float z = 32; z < 70; z += 4) Art.P(PrimitiveType.Cube, Root, new Vector3(0, 0.025f, z), new Vector3(0.2f, 0.02f, 1.6f), Art.Hex("#E8D36A"));
@@ -449,12 +452,12 @@ public partial class World : MonoBehaviour
         // farm plots: south-west (tilled rows, ready for planting)
         for (int i = 0; i < 3; i++) FarmPlot(new Vector3(-9.6f + i * 3.4f, 0, 1.6f));
 
-        // tent between the two houses
-        var tent = Art.Node("TentSpot", Root, new Vector3(12.2f, 0, 15.2f));
-        tent.localEulerAngles = new Vector3(0, -90, 0); // door faces the plaza
-        Models.Tent(tent);
-        spots["tent"] = tent.position;
-        tent.gameObject.AddComponent<SleepSpot>().range = 2.8f; // v0.31: sleep through the night
+        // your own house between the two camp houses (v0.36: it was a tent) - walk in and sleep in your bed
+        var home = Art.Node("Home", Root, new Vector3(12.2f, 0, 15.2f));
+        home.localEulerAngles = new Vector3(0, -90, 0); // door faces the plaza
+        Houses.PlayerHome(home, out var bed);
+        spots["tent"] = home.position; // the old name: quests, tips and tests know it by this
+        bed.gameObject.AddComponent<SleepSpot>().range = 1.9f; // v0.31: sleep through the night
 
         // main campfire = cooking station, with seats
         var fire = Art.Node("Fire", Root, BaseCenter);
@@ -640,7 +643,7 @@ public partial class World : MonoBehaviour
         Color[] roofs = { Art.Hex("#8E4B3A"), Art.Hex("#4A5A7A"), Art.Hex("#6A4A3A") };
         int h = 0;
         // Maple Street: walk-in houses you can search (one diary page in each of the first six)
-        Scatter(0, 7, 5f, p => { Houses.SuburbHouse(Root, p, FaceRoad(p), rng.Next(0, 4), h, walls[h % 4], roofs[h % 3]); h++; }, 30, 1.5f);
+        Scatter(0, 7, 5f, p => { var wi = Houses.SuburbHouse(Root, p, FaceRoad(p), rng.Next(0, 4), h, walls[h % 4], roofs[h % 3]); HouseFront(wi, h); h++; }, 30, 1.5f);
         mapleHouses = h;
         HoldSiteLot(0);
         Models.Car(Root, new Vector3(12, 0, 46), 35, Art.Hex("#4F7CAC"));
@@ -662,6 +665,53 @@ public partial class World : MonoBehaviour
         Scatter(0, 30, 0.3f, p => Models.Grass(Root, p, Art.Hex("#6FAF45")));
         Crate(new Vector3(-22, 0, 60));
         Crate(new Vector3(24, 0, 30));
+    }
+
+    // v0.36: roads, paths and driveways for the minimap (world centre x/z, width, length along z or x)
+    public struct MapStrip { public float x, z, w, d; public Color c; }
+    public static readonly List<MapStrip> MapRoads = new List<MapStrip>();
+    public static void MapRoad(float x, float z, float w, float d, Color c) => MapRoads.Add(new MapStrip { x = x, z = z, w = w, d = d, c = c });
+
+    // v0.36 playtest ("roads/paths to houses, parking"): a stone path from the front door to the road, and every
+    // other house a gravel driveway (with a car on it when there's room)
+    void HouseFront(WalkIn w, int index)
+    {
+        if (w == null || w.shell == null) return;
+        var s = w.shell;
+        float mx = s.mx;
+        var door = s.root.TransformPoint(new Vector3(1.5f * mx, 0, -s.D / 2 - 0.2f));
+        var toRoad = new Vector3(Mathf.Sign(door.x) * 3.1f, 0, door.z) - door; toRoad.y = 0;
+        float len = toRoad.magnitude;
+        if (len < 0.5f || len > 40f) return;
+        var dir = toRoad / len;
+        float yaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+        for (float d = 0.35f; d < len; d += 0.75f)
+        {
+            var sp = door + dir * d + new Vector3(dir.z, 0, -dir.x) * ((Mathf.RoundToInt(d / 0.75f) % 2 == 0) ? 0.12f : -0.12f);
+            Art.P(PrimitiveType.Cylinder, Root, sp + Vector3.up * 0.018f, new Vector3(0.6f, 0.018f, 0.5f), Art.Hex("#A9A59C")).name = "Path stone";
+        }
+        for (float d = 0.6f; d < len; d += 1.4f) Mark(door + dir * d, 0.7f);
+        var pm = door + toRoad / 2;
+        MapRoad(pm.x, pm.z, Mathf.Abs(toRoad.x) + 0.6f, Mathf.Abs(toRoad.z) + 0.6f, Art.Hex("#A9A59C"));
+        if (index % 2 != 0) return;
+        var side = s.root.TransformPoint(new Vector3(-2.3f * mx, 0, -s.D / 2 - 0.1f));
+        var sTo = new Vector3(Mathf.Sign(side.x) * 3.1f, 0, side.z) - side; sTo.y = 0;
+        float sl = sTo.magnitude;
+        if (sl < 1f || sl > 40f) return;
+        var mid = side + sTo / 2;
+        var gv = Art.P(PrimitiveType.Cube, Root, mid + Vector3.up * 0.013f, new Vector3(2.6f, 0.02f, sl), new Vector3(0, yaw, 0), Art.Hex("#8E8A80"));
+        gv.name = "Driveway";
+        MapRoad(mid.x, mid.z, Mathf.Abs(sTo.x) + 1.6f, Mathf.Abs(sTo.z) + 1.6f, Art.Hex("#8E8A80"));
+        for (float d = 0.8f; d < sl; d += 1.6f) Mark(side + sTo.normalized * d, 1.3f);
+        if (sl < 5f) return;
+        // an intact pickup on the driveway: search it for parts (v0.36 playtest: "a car I can search for parts")
+        var cp = side + sTo.normalized * 2.4f;
+        Models.Car(Root, cp, yaw, new[] { Art.Hex("#3E6E8E"), Art.Hex("#B5533C"), Art.Hex("#8AAA60") }[(index / 2) % 3], "PickupTruck");
+        var car = Root.GetChild(Root.childCount - 1);
+        var trunk = Art.Node("Car trunk", car, new Vector3(0, 0, -2.3f));
+        var cache = trunk.gameObject.AddComponent<Cache>();
+        cache.id = "car_maple" + index; cache.label = "parked pickup"; cache.main = Res.Scrap;
+        cache.lootMult = 1.2f; cache.bonus = Item.SpareParts; cache.bonusChance = 0.5f; cache.range = 2.2f;
     }
 
     // claims room for a walk-in building before the zone fills up with trees and clutter
@@ -1139,6 +1189,21 @@ public partial class World : MonoBehaviour
         switch (z)
         {
             case 0: // gas station: small canopy over two pumps
+            {
+                // v0.36 playtest ("not just on grass"): an asphalt forecourt with a curb and parking bays
+                var es0 = site0.GetComponent<ExploreSite>();
+                float half = Mathf.Clamp(es0 != null ? es0.room : 4f, 3.5f, 6f);
+                Color tar = Art.Hex("#4A4C50");
+                Art.P(PrimitiveType.Cube, site0, new Vector3(0, 0.014f, 0.4f), new Vector3(half * 2, 0.02f, half * 2), tar).name = "Forecourt";
+                var fc = site0.TransformPoint(new Vector3(0, 0, 0.4f));
+                MapRoad(fc.x, fc.z, half * 2, half * 2, tar);
+                foreach (var e in new[] { new Vector3(0, 0, half + 0.4f), new Vector3(0, 0, -half + 0.4f) })
+                    Art.P(PrimitiveType.Cube, site0, e + new Vector3(0, 0.06f, 0), new Vector3(half * 2 + 0.2f, 0.12f, 0.22f), Art.Hex("#B8B5AE"));
+                foreach (float ex in new[] { -half, half })
+                    Art.P(PrimitiveType.Cube, site0, new Vector3(ex, 0.06f, 0.4f), new Vector3(0.22f, 0.12f, half * 2), Art.Hex("#B8B5AE"));
+                for (int k = 0; k < 3; k++) Art.P(PrimitiveType.Cube, site0, new Vector3(-half + 1.2f + k * 1.6f, 0.026f, -half + 2.2f), new Vector3(0.1f, 0.004f, 1.8f), Art.Hex("#E8E3D0")); // parking bays
+                Art.P(PrimitiveType.Cube, site0, new Vector3(0.8f, 0.026f, 0.2f), new Vector3(0.12f, 0.004f, 2.4f), Art.Hex("#E8D36A")); // lane arrow line
+                Art.P(PrimitiveType.Cube, site0, new Vector3(-1.2f, 0.018f, -0.4f), new Vector3(1.0f, 0.004f, 0.7f), new Vector3(0, 20, 0), Art.Hex("#2E2F33")); // an oil stain
                 for (int i = 0; i < 4; i++) Art.P(PrimitiveType.Cube, site, new Vector3(i < 2 ? -1.6f : 1.6f, 1.3f, i % 2 == 0 ? 1.4f : 3f), new Vector3(0.16f, 2.6f, 0.16f), Art.Hex("#D8D8D8"), true);
                 Art.P(PrimitiveType.Cube, site, new Vector3(0, 2.7f, 2.2f), new Vector3(3.8f, 0.22f, 2.3f), Art.Hex("#C0392B"));
                 Art.P(PrimitiveType.Cube, site, new Vector3(0, 2.57f, 2.2f), new Vector3(3.6f, 0.05f, 2.1f), Art.Hex("#F2F2F2"));
@@ -1149,6 +1214,7 @@ public partial class World : MonoBehaviour
                     Art.P(PrimitiveType.Cube, site, new Vector3(i * 0.7f + 0.24f, 0.7f, 2.2f), new Vector3(0.05f, 0.35f, 0.05f), Art.Hex("#2B2B2B"));
                 }
                 break;
+            }
             case 1: // quarry: cut stone blocks and a rusty mine cart
                 for (int i = 0; i < 3; i++)
                     Art.P(PrimitiveType.Cube, site, new Vector3(-1.4f + i * 1.4f, 0.45f, 2.6f + (i % 2) * 0.3f), new Vector3(1.1f, 0.9f, 0.9f), new Vector3(0, i * 17, 0), Art.Hex("#A5A29A"), true);
@@ -1372,8 +1438,28 @@ public partial class World : MonoBehaviour
         b.res = save.res; b.arrows = arrows; b.bullets = bullets; b.save = save; // the save shares the array, so a half-emptied bag is saved as it is
     }
 
-    public bool CanPlaceDecor(Vector3 p) => InBase(p, -1.5f) && (p - BaseCenter).magnitude > 2.5f && !InsideBuilding(p, 0.6f)
-        && (Obstacles.Resolve(p, 0.7f) - p).sqrMagnitude < 0.0001f;
+    public bool CanPlaceDecor(Vector3 p) => (InBase(p, -1.5f) || InHomeBiome(p)) && (p - BaseCenter).magnitude > 2.5f && !InsideBuilding(p, 0.6f)
+        && (Obstacles.Resolve(p, 0.7f) - p).sqrMagnitude < 0.0001f && ClearOfThings(p);
+
+    // v0.36 playtest: you can build outside the camp too, but only in the camp's own biome (the Overgrown Suburb's
+    // main strip) - not in side areas, not on the road, not next to houses, sites or anything you gather
+    public static bool InHomeBiome(Vector3 p)
+    {
+        if (ZoneAt(p.z) != 0 || p.z < 1f || Mathf.Abs(p.x) > HalfW - 2.5f) return false;
+        if (AreaAt(p) != null) return false;
+        if (!InBase(p, 0) && Mathf.Abs(p.x) < 3.2f) return false; // the road out of camp stays open
+        return true;
+    }
+
+    static bool ClearOfThings(Vector3 p)
+    {
+        if (InBase(p, -1.5f)) return true; // the camp has its own rules (paths, buildings) above
+        foreach (var n in ResourceNode.All)
+            if (n.Active && (n.transform.position - p).sqrMagnitude < (n.radius + 0.7f) * (n.radius + 0.7f)) return false;
+        foreach (var it in Interactable.All)
+            if (it != null && it.GetComponentInParent<Placed>() == null && (it.transform.position - p).sqrMagnitude < 2.6f * 2.6f) return false; // your own decor is fine
+        return true;
+    }
 
     public static bool InsideBuilding(Vector3 p, float margin = 0f)
     {
@@ -1497,6 +1583,14 @@ public partial class World : MonoBehaviour
                 if (live) { var ts = shelf.gameObject.AddComponent<TrophyShelf>(); ts.placed = box.GetComponent<Placed>(); ts.range = 2.4f; Obstacles.Add(shelf, Vector3.zero, 1.05f, 0.3f); }
                 break;
             case 18: Models.DogBedModel(box, p, rot); break;
+            case 19:
+                var sc = Art.Node("Storage crate", box, p);
+                sc.localEulerAngles = new Vector3(0, rot, 0);
+                sc.localScale = new Vector3(1.25f, 1.15f, 1.25f);
+                Models.Crate(sc, Art.Hex("#9C6B3E"), true);
+                Art.P(PrimitiveType.Cube, sc, new Vector3(0, 0.42f, -0.42f), new Vector3(0.36f, 0.22f, 0.02f), Art.Hex("#E8D9B0")); // a label
+                Obstacles.Add(sc, Vector3.zero, 0.65f, 0.55f);
+                break;
         }
         if (t != null && live)
         {

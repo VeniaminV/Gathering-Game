@@ -685,7 +685,7 @@ namespace UnityEngine
         public static readonly System.Collections.Generic.Dictionary<string, Object> Fake = new System.Collections.Generic.Dictionary<string, Object>(); // tests put stand-in assets here
         public static T Load<T>(string p) where T : Object => Fake.TryGetValue(p, out var o) ? o as T : default;
     }
-    public class GUIUtility { public static string systemCopyBuffer; public static void RotateAroundPivot(float angle, Vector2 pivot) { } public static void ExitGUI() { throw new ExitGUIException(); } public static Vector2 GUIToScreenPoint(Vector2 p) => p; }
+    public class GUIUtility { public static string systemCopyBuffer; public static void RotateAroundPivot(float angle, Vector2 pivot) { } public static void ExitGUI() { throw new ExitGUIException(); } public static Vector2 GUIToScreenPoint(Vector2 p) => p; public static Vector2 ScreenToGUIPoint(Vector2 p) => p; }
     public class ExitGUIException : Exception { }
 
     // IMGUI
@@ -698,7 +698,7 @@ namespace UnityEngine
     }
     public enum TextAnchor { MiddleCenter, UpperLeft, UpperRight, UpperCenter, MiddleLeft, MiddleRight, LowerLeft, LowerCenter, LowerRight }
     public enum FontStyle { Normal, Bold, Italic, BoldAndItalic }
-    public enum ScaleMode { StretchToFill }
+    public enum ScaleMode { StretchToFill, ScaleAndCrop, ScaleToFit }
     public class RectOffset { public RectOffset(int l, int r, int t, int b) { } }
     public class GUIStyleState { public Texture2D background; public Color textColor; }
     public class GUIStyle

@@ -32,7 +32,7 @@ public partial class World
     public static bool Instanced(Vector3 p) { var a = AreaAt(p); return a != null && a.cave; }           // only reachable through a door
 
     public const float SideDepth = 34f, CaveX = 400f, CaveW = 40f;
-    readonly List<Vector2> wallGaps = new List<Vector2>(); // (side, z centre) openings in the edge walls
+    readonly List<Vector3> wallGaps = new List<Vector3>(); // (side, z from, z to) openings in the edge walls
     struct Box { public float x0, x1, z0, z1; }
     readonly List<Box> noScenery = new List<Box>(); // kept clear of edge scenery
 
@@ -134,15 +134,15 @@ public partial class World
     {
         for (int side = -1; side <= 1; side += 2)
         {
-            var gaps = new List<float>();
-            foreach (var g in wallGaps) if ((int)g.x == side) gaps.Add(g.y);
-            gaps.Sort();
+            var gaps = new List<Vector2>();
+            foreach (var g in wallGaps) if ((int)g.x == side) gaps.Add(new Vector2(g.y, g.z));
+            gaps.Sort((p, q) => p.x.CompareTo(q.x));
             float z = -1f;
-            foreach (var gz in gaps)
+            foreach (var gp in gaps)
             {
-                float a = gz - 3.5f;
+                float a = gp.x;
                 if (a > z) Wall(new Vector3(side * (HalfW + 0.5f), 2, (z + a) / 2f), new Vector3(1, 4, a - z));
-                z = gz + 3.5f;
+                z = Mathf.Max(z, gp.y);
             }
             float end = WorldEnd + 1;
             Wall(new Vector3(side * (HalfW + 0.5f), 2, (z + end) / 2f), new Vector3(1, 4, end - z));
@@ -157,7 +157,7 @@ public partial class World
         float xIn = side * HalfW, xOut = side * (HalfW + SideDepth);
         var a = new Area { id = id, name = name, zone = zone, x0 = Mathf.Min(xIn, xOut), x1 = Mathf.Max(xIn, xOut), z0 = z0, z1 = z1 };
         Areas.Add(a);
-        wallGaps.Add(new Vector2(side, gz));
+        wallGaps.Add(new Vector3(side, z0, z1)); // v0.36 playtest: walk in anywhere along it (it used to be one 7 m gap)
         noScenery.Add(new Box { x0 = a.x0 - 2, x1 = a.x1 + 2, z0 = z0 - 2, z1 = z1 + 2 });
 
         // ground (a slightly different shade so it reads as its own place), walls around the outside
@@ -169,6 +169,7 @@ public partial class World
         // a path in from the gap
         Color path = zone == 3 ? Art.Hex("#C9D6DE") : zone == 2 ? Art.Hex("#6E6F72") : Art.Hex("#A68B5B");
         Art.P(PrimitiveType.Cube, Root, new Vector3(side * (HalfW + 6), 0.012f, gz), new Vector3(12, 0.02f, 3), path);
+        MapRoad(side * (HalfW + 6), gz, 12, 3, path);
         // a sign at the opening
         Models.Signpost(Root, new Vector3(side * (HalfW - 2.5f), 0, gz + 3f), side > 0 ? -90 : 90);
 
@@ -777,24 +778,14 @@ public partial class World
             {
                 var mall = new Vector3(cx, 0, a.z1 - 9);
                 Hold(mall, 14f);
-                var mb = Models.Building(Root, mall, new Vector3(34, 9, 10), 0, true, null);
-                if (NewArt.Has("MallFront"))
-                {
-                    var hid = NewArt.Shown(mb);
-                    for (int k = -1; k <= 1; k++) NewArt.Box(mb, "MallFront", new Vector3(k * 11.33f, 0, 0), new Vector3(11.4f, 9f, 10f), 0);
-                    NewArt.Hide(hid);
-                }
+                MallArt.Front(Root, mall, new Vector3(34, 9, 10)); // v0.36: old block style, like the camp houses
                 Obstacles.Add(Art.Node("solid", Root, mall), Vector3.zero, 17f, 5f);
                 // the service stairs down to the Mall Basement (v0.17): a 3-level bunker with a green-keycard vault on each level
-                var stair = Art.Node("Basement stairs", Root, mall + new Vector3(9f, 0, -6.4f));
-                Art.P(PrimitiveType.Cube, stair, new Vector3(0, 0.05f, 0), new Vector3(2.4f, 0.1f, 2f), new Color(0.05f, 0.05f, 0.06f));
-                for (int st = 0; st < 3; st++) Art.P(PrimitiveType.Cube, stair, new Vector3(0, 0.12f, 0.6f - st * 0.45f), new Vector3(2.2f, 0.06f, 0.3f), Art.Hex("#7A7A7A"));
-                Art.P(PrimitiveType.Cube, stair, new Vector3(0, 2.2f, 1.1f), new Vector3(1.6f, 0.4f, 0.06f), Art.Hex("#2E8B57"), false, 0.8f); // EXIT sign, green
+                var stair = Art.Node("Basement stairs", Root, mall + new Vector3(9f, 0, -6.6f));
+                MallArt.BasementStairs(stair); // v0.36: a real stairwell (it used to be a dark grate on the ground)
                 var mallEntry = BuildDungeon("mall", "Mall Basement", 3, Art.Hex("#4A4C50"), Art.Hex("#8A8C90"), new[] { EnemyKind.Raider, EnemyKind.Mutant, EnemyKind.RaiderArcher }, 2,
                     stair.position + new Vector3(0, 0, -1.8f), 2, EnemyKind.RaiderBrute, Item.KeycardGreen);
                 Stairs(stair, mallEntry, "Go down to the Mall Basement", null, null);
-                Art.P(PrimitiveType.Cube, Root, mall + new Vector3(0, 6.5f, -5.1f), new Vector3(12, 1.4f, 0.2f), Art.Hex("#C0392B"));
-                Art.P(PrimitiveType.Cube, Root, mall + new Vector3(0, 6.5f, -5.22f), new Vector3(9, 0.5f, 0.05f), Color.white);
                 Art.P(PrimitiveType.Cube, Root, new Vector3(cx, 0.02f, z0 + 22), new Vector3(W - 8, 0.03f, 22), Art.Hex("#5A5C60"));
                 for (int l = 0; l < 7; l++) Art.P(PrimitiveType.Cube, Root, new Vector3(x0 + 8 + l * 5.5f, 0.04f, z0 + 22), new Vector3(0.15f, 0.02f, 4f), Color.white);
                 for (int c = 0; c < 6; c++) if (Spot(1.8f, out var cp)) Models.Car(Root, cp, R(0, 360), new[] { Art.Hex("#7A7A7A"), Art.Hex("#A05A3A"), Art.Hex("#3A5A7A") }[c % 3]);

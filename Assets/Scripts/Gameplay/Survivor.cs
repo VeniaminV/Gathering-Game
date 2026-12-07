@@ -68,7 +68,7 @@ public class Survivor : Interactable
             if (Role == 1 && s.haul == HBroken) transform.position = new Vector3(s.hx, 0, s.hz);
             else if (Role == 1 && s.haul != HFollow)
             {
-                if (s.cargo != null) for (int i = 0; i < s.cargo.Length && i < Data.ResCount; i++) { G.S.stored[i] += s.cargo[i]; s.cargo[i] = 0; }
+                if (s.cargo != null) for (int i = 0; i < s.cargo.Length && i < Data.ResCount; i++) { int put = Mathf.Min(s.cargo[i], G.StashRoom((Res)i)); G.S.stored[i] += put; s.cargo[i] -= put; } // v0.36: a full Stash leaves the rest on them for next time
                 s.haul = HFollow;
             }
             return;

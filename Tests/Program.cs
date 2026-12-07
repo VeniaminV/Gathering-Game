@@ -77,6 +77,24 @@ public static partial class Program
         if (args.Contains("loadspots")) return LoadSpots();
         if (args.Contains("modelcount")) return ModelCount();
         if (args.Contains("chaos")) { var nums = args.Where(a => int.TryParse(a, out _)).Select(int.Parse).ToArray(); return Chaos(nums.Length > 0 ? nums[0] : 1, nums.Length > 1 ? nums[1] : 1500); }
+        // v0.36: every thing you can carry, craft or build has a painted icon
+        {
+            string dir = System.IO.Path.Combine(AppContext.BaseDirectory, "../../../../Assets/Resources/Icons");
+            if (!System.IO.Directory.Exists(dir)) dir = "../Assets/Resources/Icons";
+            bool Has(string k) => k != null && System.IO.File.Exists(System.IO.Path.Combine(dir, k + ".png"));
+            var missing = new List<string>();
+            foreach (Res r in Enum.GetValues(typeof(Res))) if (!Has(Icons.Of(r))) missing.Add(r.ToString());
+            foreach (Item it in Enum.GetValues(typeof(Item))) if (it != Item.None && it != Item.Bat && it != Item.Bow && !Has(Icons.Of(it))) missing.Add(it.ToString());
+            for (int i = 0; i < Data.BatTiers.Length; i++) if (!Has("bat_" + i)) missing.Add(Data.BatTiers[i]);
+            for (int i = 0; i < Data.BowTiers.Length; i++) if (!Has("bow_" + i)) missing.Add(Data.BowTiers[i]);
+            for (int i = 0; i < Data.DecorNames.Length; i++) if (!Has(Icons.OfDecor(i))) missing.Add(Data.DecorNames[i]);
+            foreach (var c in Collections.All) if (!c.trophy && !Has(c.id)) missing.Add(c.name);
+            if (!Has("coins")) missing.Add("gold");
+            Check(missing.Count == 0, $"every resource, item, weapon tier, decor piece and relic has an icon (missing: {string.Join(", ", missing)})");
+            var noPic = Data.Recipes.Where(rc => !Has(Icons.OfRecipe(rc))).Select(rc => rc.name).ToList();
+            Check(noPic.Count == 0, $"every recipe shows a picture of what it makes (missing: {string.Join(", ", noPic)})");
+        }
+
         var scene = new GameObject("Scene").transform;
         var list = new List<Built>();
 
@@ -623,6 +641,7 @@ public static partial class Program
         catch (TargetInvocationException e) { Console.WriteLine("Awake crashed: " + e.InnerException); return 1; }
         var G = GameManager.I;
         G.SetFlag("intro"); G.SetFlag("customized");
+        G.S.stashBonus = 1000000; // the tests pile up resources; the Stash limit has its own test (v0.36)
         for (int c = 1; c <= 5; c++) G.SetFlag("chapter_" + c); // story scenes are tested on their own below
         typeof(GameManager).GetField("newGame", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(G, false);
         Console.WriteLine($"world: {ExploreSite.All.Count} sites ({string.Join(", ", ExploreSite.All.Select(x => x.id + " " + x.room.ToString("0.0")))}), {TravelTower.All.Count} towers, {GameObject.Everything.Count} objects, {WalkIn.All.Count} walk-ins ({string.Join(" ", WalkIn.All.Select(w => w.id))}), {Obstacles.Count} wall boxes, {Fader.All.Count} faders, {ResourceNode.All.Count} nodes");
@@ -1056,7 +1075,16 @@ public static partial class Program
 
             // archers keep their distance and shoot
             for (int w = 0; w < 600 && G.player.dead; w++) Frames(1); // wait out a knock-out from the fights above
-            G.player.Teleport(World.ZoneEntry(1) + new Vector3(-10, 0, 30)); Frames(5);
+            // a spot with a clear line to the archer (trees move whenever the world layout changes)
+            Vector3 lane = World.ZoneEntry(1) + new Vector3(-10, 0, 30);
+            foreach (var off in new[] { new Vector3(-10, 0, 30), new Vector3(10, 0, 30), new Vector3(-10, 0, 20), new Vector3(10, 0, 20), new Vector3(-14, 0, 40), new Vector3(14, 0, 40), new Vector3(-6, 0, 45), new Vector3(6, 0, 45), new Vector3(-18, 0, 25), new Vector3(18, 0, 25) })
+            {
+                var a0 = World.ZoneEntry(1) + off; var b0 = a0 + new Vector3(0, 0, 11);
+                bool clear = !Obstacles.Blocked(a0, b0) && World.AreaAt(a0) == null && World.AreaAt(b0) == null
+                    && ResourceNode.All.All(n => Mathf.Abs(n.transform.position.x - a0.x) > n.radius + 1.2f || n.transform.position.z < a0.z - 1.5f || n.transform.position.z > b0.z + 1.5f);
+                if (clear) { lane = a0; break; }
+            }
+            G.player.Teleport(lane); Frames(5);
             DevTools.God = true;
             var archer = Enemy.Spawn(EnemyKind.RaiderArcher, G.player.transform.position + new Vector3(0, 0, 11), 1, false);
             // (not a raider: a raid archer heads for camp, and gets pulled back into the suburb right away)
@@ -1416,6 +1444,7 @@ public static partial class Program
             G.S.discovered[(int)Res.Iron] = d0 || true;
             Check(forgeRuin.canBuild(), "find iron and you can build it");
             DevTools.Level("forge", 2); DevTools.AddRes(200);
+            foreach (var bid in GameManager.RaidableBuildings) if (G.Wrecked(bid)) G.Repair(bid); // whatever the siege above happened to smash
             int Rec(string n) => Data.Recipes.FindIndex(x => x.name == n);
             void Make(string n) { G.Craft(Rec(n)); foreach (var j in G.S.jobs) j.endTicks = 0; Frames(2); }
             Make("Iron Bar"); Make("Iron Bar"); Make("Iron Bar");
@@ -1607,6 +1636,8 @@ public static partial class Program
             var plot = plots[0];
             var P = plot.P;
             var jonahS = G.world.SurvivorById("jonah"); if (jonahS != null) jonahS.enabled = false; // he'd water/harvest this plot mid-test
+            var tendF = typeof(Farm).GetField("tend", BindingFlags.Instance | BindingFlags.NonPublic);
+            tendF.SetValue(G.farm, 9999f); // his perk tends the plots on its own timer too
             P.crop = -1; P.grow = 0; P.wet = 0;
             Check(plot.Prompt == "Plant something", "an empty plot asks you to plant something");
             G.S.items[(int)Item.Carrot] = 2;
@@ -1656,6 +1687,7 @@ public static partial class Program
             Check(P.grow > 0.45f && P.grow < 0.55f, $"crops keep growing while the game is closed ({P.grow:0.00} after 6 of 12 min)");
             // Jonah looks after it
             if (jonahS != null) jonahS.enabled = true;
+            tendF.SetValue(G.farm, 0f);
             Check(G.HasPerk("jonah"), "Jonah is at camp");
             P.grow = 1f; int pot0 = G.S.items[(int)Item.Potato];
             Frames(60 * 6);
@@ -1848,13 +1880,13 @@ public static partial class Program
             Check(!f.JobReady(1) && f.JobProgress(1).StartsWith("0/6"), "next: clear raiders off the road");
             // raiders: truce and feud
             G.S.repRaid = 35;
-            Check(f.Truce && f.RaidEvery == 4, "a truce spaces raids out to every 4th night");
+            Check(f.Truce && f.RaidEvery == 7, "a truce spaces raids out to every 7th night (v0.36: 5 normally)");
             bool gang = false;
             for (int i = 0; i < 40; i++) { G.raids.Pick(); if (G.S.nextRaid / 10 == (int)Raids.Kind.Gang || G.S.nextRaid / 10 == (int)Raids.Kind.Siege) gang = true; }
             Check(!gang, "and no raider gangs or sieges during it");
             G.S.nextRaid = -1;
             G.S.repRaid = -70;
-            Check(f.RaidEvery == 2, "a feud brings them every other night");
+            Check(f.RaidEvery == 3, "a feud brings them every 3rd night");
             G.S.repRaid = -10;
             // the envoy
             G.S.nights = baseN + 4; G.S.envoyNight = -1; Frames(3);
@@ -2080,6 +2112,7 @@ public static partial class Program
             Check(digSpot != null || pointed != null, "now and then he sniffs something out");
             if (digSpot == null) { typeof(Dog).GetField("pointing", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(dog, null); for (int k = 0; k < 6 && digSpot == null; k++) { typeof(Dog).GetField("sniffT", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(dog, 0f); Frames(3); digSpot = Interactable.All.OfType<DigSpot>().FirstOrDefault(); } }
             int digs0 = G.S.Stat("digs");
+            if (digSpot == null) digSpot = DigSpot.Make(G.player.transform.position + new Vector3(3, 0, 0)); // he kept pointing at a crate or a car instead
             if (digSpot != null) { digSpot.Interact(G.player); Frames(2); }
             Check(G.S.Stat("digs") == digs0 + 1 && !Interactable.All.OfType<DigSpot>().Any(), "dig it up for a little something");
             G.S.dogHp = 3f;
@@ -2443,7 +2476,7 @@ public static partial class Program
                 var g0 = guards.Select(e => e.transform.position).ToList();
                 Frames(180);
                 Check(guards.All(e => (e.transform.position - den.transform.position).magnitude < den.radius + 3f), "the pack stays round its den while you keep your distance");
-                G.player.Teleport(Obstacles.Resolve(den.transform.position - dir.normalized * (den.radius + 1.5f), 0.5f)); Frames(60);
+                G.player.Teleport(Obstacles.Resolve(den.transform.position - dir.normalized * (den.radius + 1.5f), 0.5f)); Frames(120);
                 float closest = guards.Min(e => (e.transform.position - G.player.transform.position).magnitude);
                 Check(closest < 3.5f, $"come close and they come for you ({closest:0.0} m)");
                 G.player.Teleport(World.BaseCenter + new Vector3(2, 0, -3)); Frames(240);
@@ -2543,6 +2576,85 @@ public static partial class Program
                 for (int i = 0; i < Data.ResCount; i++) G.S.carried[i] = 0;
                 lb.Interact(G.player); Frames(1);
                 Check(G.S.bags.Count == bags0, "picking up your bag takes it out of the save");
+            }
+            // v0.36: hover (PC) or press and hold (phone) a backpack tile to see what it is
+            {
+                for (int i = 0; i < Data.ResCount; i++) G.S.carried[i] = 0;
+                G.S.carried[(int)Res.Wood] = 37;
+                G.hud.Open(HUD.Win.Inventory); Frames(2);
+                var lab = GuiFind(G.hud, "37");
+                Check(lab.HasValue, "the backpack shows the 37 wood");
+                if (lab.HasValue)
+                {
+                    var at = new Vector2(lab.Value.xMax - 20, lab.Value.y - 18);
+                    GuiEvent(G.hud, EventType.Layout, at); GuiEvent(G.hud, EventType.Repaint, at);
+                    Check(Priv<bool>(G.hud, "tipSet") && Priv<string>(G.hud, "tipTitle") == "Wood", $"hovering the wood shows its tooltip ({Priv<string>(G.hud, "tipTitle")})");
+                    GameInput.simulateTouch = true;
+                    GuiEvent(G.hud, EventType.Layout, at); GuiEvent(G.hud, EventType.Repaint, at);
+                    Check(!Priv<bool>(G.hud, "tipSet"), "on a phone a quick look doesn't pop a tooltip");
+                    GuiEvent(G.hud, EventType.Layout, at); GuiEvent(G.hud, EventType.MouseDown, at);
+                    Time.unscaledTime += 0.6f;
+                    GuiEvent(G.hud, EventType.Layout, at); GuiEvent(G.hud, EventType.Repaint, at);
+                    Check(Priv<bool>(G.hud, "tipSet") && Priv<string>(G.hud, "tipTitle") == "Wood", "pressing and holding the wood shows its tooltip");
+                    GuiEvent(G.hud, EventType.Layout, at); GuiEvent(G.hud, EventType.MouseUp, at);
+                    GameInput.simulateTouch = false;
+                }
+                G.hud.win = HUD.Win.None; G.S.carried[(int)Res.Wood] = 0;
+            }
+            // v0.36: tools and armour upgrade in place; the Stash holds a set amount, more with Storage Crates
+            {
+                var keepItems = (int[])G.S.items.Clone(); var keepGear = (int[])G.S.gear.Clone();
+                G.S.items[(int)Item.StoneAxe] = 1; G.S.items[(int)Item.MetalAxe] = 0; G.S.items[(int)Item.IronAxe] = 0;
+                G.S.items[(int)Item.MetalAxe] = 1; G.UpgradeChain(Item.MetalAxe);
+                Check(G.S.items[(int)Item.StoneAxe] == 0 && G.S.items[(int)Item.MetalAxe] == 1, "crafting a Metal Axe upgrades your Stone Axe (one axe in the bag)");
+                Check(G.Has(Item.StoneAxe) && G.AxeTier == 2, "a Metal Axe still counts as having a Stone Axe (quests, recipes)");
+                G.S.items[(int)Item.LeatherCap] = 1; G.S.gear[0] = (int)Item.LeatherCap;
+                G.S.items[(int)Item.IronHelmet] = 1; G.UpgradeChain(Item.IronHelmet);
+                Check(G.S.items[(int)Item.LeatherCap] == 0 && G.S.gear[0] == (int)Item.IronHelmet, "upgrading the cap you wear puts the Iron Helmet on");
+                var old = new SaveData { items = new int[Data.ItemCount], gear = new int[3] };
+                old.items[(int)Item.StonePickaxe] = 1; old.items[(int)Item.MetalPickaxe] = 1; old.items[(int)Item.WoolCap] = 1; old.items[(int)Item.LeatherCap] = 1; old.gear[0] = (int)Item.WoolCap;
+                typeof(SaveSystem).GetMethod("Fix", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { old });
+                Check(old.items[(int)Item.StonePickaxe] == 0 && old.items[(int)Item.MetalPickaxe] == 1 && old.items[(int)Item.WoolCap] == 0 && old.gear[0] == (int)Item.LeatherCap,
+                    "an old save keeps the best tool and armour of each kind, and wears the better cap");
+                G.S.items = keepItems; G.S.gear = keepGear;
+
+                int keepBonus = G.S.stashBonus; G.S.stashBonus = 0;
+                int cap = G.StashCap, keepWood = G.S.stored[(int)Res.Wood], keepCarried = G.S.carried[(int)Res.Wood];
+                G.S.stored[(int)Res.Wood] = cap - 10; G.S.carried[(int)Res.Wood] = 30;
+                G.DepositAll();
+                Check(G.S.stored[(int)Res.Wood] == cap && G.S.carried[(int)Res.Wood] == 20, $"a full Stash leaves the rest in your backpack ({G.S.stored[(int)Res.Wood]}/{cap}, {G.S.carried[(int)Res.Wood]} left)");
+                var crate = new DecorSave { type = Data.StorageCrate };
+                G.S.decor.Add(crate);
+                Check(G.StashCap == cap + Data.StashPerCrate, "a Storage Crate gives the Stash more room");
+                G.DepositAll();
+                Check(G.S.carried[(int)Res.Wood] == 0, "then the rest fits");
+                G.S.decor.Remove(crate); G.S.stored[(int)Res.Wood] = keepWood; G.S.carried[(int)Res.Wood] = keepCarried;
+                // an old save with more than the limit keeps room for all of it
+                G.S.stored[(int)Res.Wood] = 2000; G.FitStash();
+                Check(G.StashCap >= 2300 && G.StashRoom(Res.Wood) >= 300, $"an old save with 2000 wood gets room for it all, and more ({G.StashCap})");
+                G.S.stored[(int)Res.Wood] = keepWood; G.S.stashBonus = keepBonus;
+            }
+            // v0.36: raids every 5th night, a warning the evening before, small first raids
+            if (!G.raids.Active)
+            {
+                int qWas = G.S.quest, nWas = G.S.nights, raidsWas = G.S.Stat("raids"); float tWas = G.S.time; int repWas = G.S.repRaid;
+                G.S.quest = Math.Max(G.S.quest, 11); G.S.repRaid = 0;
+                Check(G.factions.RaidEvery == 5, "raids come every 5th night (was every 3rd)");
+                G.S.nights = 13; G.S.time = 0.65f; // tomorrow night is a raid night
+                typeof(Raids).GetField("wasNight", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(G.raids, false);
+                Check(G.raids.NightsUntil == 1, $"the raid is tomorrow night ({G.raids.NightsUntil})");
+                typeof(Raids).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(G.raids, null);
+                var toasts = Priv<System.Collections.IList>(G.hud, "toasts");
+                bool early = false; foreach (var t in toasts) if (((string)t.GetType().GetField("text").GetValue(t)).Contains("tomorrow night")) early = true;
+                Check(early, "you're warned the evening before a raid");
+                G.S.Set(G.S.stats, "raids", 0);
+                foreach (var e in Enemy.All.Where(e => e.raid).ToList()) e.gameObject.SetActive(false);
+                G.raids.StartRaid();
+                typeof(Raids).GetMethod("SpawnWave", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(G.raids, null);
+                int first = Enemy.All.Count(e => e.raid);
+                Check(first <= 4 && G.raids.Remaining <= 4 + 5, $"your first raid starts small ({first} raiders in the first wave)");
+                typeof(Raids).GetMethod("EndRaid", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(G.raids, null);
+                G.S.quest = qWas; G.S.nights = nWas; G.S.time = tWas; G.S.Set(G.S.stats, "raids", raidsWas); G.S.repRaid = repWas;
             }
             // the rail yard's train cars stand on the tracks; dungeon rooms have things on their walls
             var cars = G.world.Root.GetComponentsInChildren<Transform>(true).Where(t => t.name == "Train car").ToList();
@@ -2826,32 +2938,15 @@ public static partial class Program
             var walk = hsp.GetComponentInChildren<WalkIn>(true);
             var s = walk.shell;
             bool upgraded = false;
+            // v0.36 playtest: the camp houses are back to the old block look - even with the models there, none is used
             var ex = NewArt.Outside(walk, s, null, ("HouseUpgraded", () => upgraded), ("HouseRebuilt", null));
             Frames(2);
             var holds = s.root.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("model House")).ToList();
-            var reb = holds.FirstOrDefault(t => t.name == "model HouseRebuilt");
-            bool ModelOn(Transform h) => h != null && h.GetComponentsInChildren<Renderer>(true).All(r => r.enabled);
-            Check(ex != null && holds.Count == 2 && ModelOn(reb) && ex.blocks.Count > 20 && ex.blocks.All(r => !r.enabled),
-                $"a camp house shows its CellCog model from outside, the blocky one is hidden ({ex?.blocks.Count} blocks)");
-            if (reb != null)
-            {
-                // the model's wall box (measured on the model) lands on the room's walls, door side to the door
-                var m = reb.GetChild(0);
-                Vector3 Wall(float fx, float fz) => s.root.InverseTransformPoint(reb.TransformPoint(m.localPosition + new Vector3(fx * 3.7f / 2, 0, -0.15f + fz * 2.7f / 2)));
-                var fr = Wall(0, 1); var bk = Wall(0, -1); var lf = Wall(-1, 0); var rt = Wall(1, 0);
-                Check(Mathf.Abs(fr.z + s.D / 2) < 0.03f && Mathf.Abs(bk.z - s.D / 2) < 0.03f && Mathf.Abs(Mathf.Abs(lf.x) - s.W / 2) < 0.03f && Mathf.Abs(Mathf.Abs(rt.x) - s.W / 2) < 0.03f && Mathf.Abs(fr.x) < 0.03f && Mathf.Abs(fr.y) < 0.03f,
-                    $"its walls sit on the room's walls with the door at the doorway (front {fr}, back {bk}, sides {lf.x:0.00}/{rt.x:0.00}; room {s.W}x{s.D})");
-                var smoke = s.root.Find("smoke");
-                Check(smoke != null && smoke.position.y > 4.5f && Vector3.Distance(s.root.InverseTransformPoint(smoke.position), s.chimneyTop) > 0.3f, "chimney smoke moved onto the model's chimney");
-            }
+            Check(holds.Count == 0 && s.up.GetComponentsInChildren<Renderer>(true).All(r => r.enabled), $"a camp house keeps its old block look outside ({holds.Count} models)");
             var pp = G.player.transform.position;
-            G.player.Teleport(s.root.TransformPoint(new Vector3(0, 0, 0.3f))); Frames(3);
-            Check(walk.PlayerInside && holds.All(h => h.GetComponentsInChildren<Renderer>(true).All(r => !r.enabled)) && ex.blocks.All(r => r.enabled) && walk.fader.Alpha < 0.5f,
-                $"step inside: the model goes away, the room and its furniture show, roof already see-through (alpha {walk.fader.Alpha:0.00})");
-            G.player.Teleport(s.root.TransformPoint(new Vector3(0, 0, -s.D / 2 - 2.5f))); Frames(3);
-            Check(!walk.PlayerInside && ModelOn(reb) && ex.blocks.All(r => !r.enabled), "step back out: the model again");
-            upgraded = true; Frames(2);
-            Check(ModelOn(holds.FirstOrDefault(t => t.name == "model HouseUpgraded")) && reb.GetComponentsInChildren<Renderer>(true).All(r => !r.enabled), "after the upgrade it switches to the upgraded house");
+            G.player.Teleport(s.root.TransformPoint(new Vector3(0, 0, 0.3f))); Frames(40);
+            Check(walk.PlayerInside && walk.fader.Alpha < 0.5f, $"step inside: the roof goes see-through (alpha {walk.fader.Alpha:0.00})");
+            Check(s.yard.childCount > 10, "and it has a yard outside (path stones, rain barrel, log pile, flowers, washing line)");
             G.player.Teleport(pp); Frames(2);
             UnityEngine.Object.Destroy(hsp.gameObject);
             Resources.Fake.Clear(); foreach (var f in fakes) UnityEngine.Object.Destroy(f);

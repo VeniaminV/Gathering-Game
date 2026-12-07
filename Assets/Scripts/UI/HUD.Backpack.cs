@@ -47,13 +47,14 @@ public partial class HUD
 
     void ThingIcon(Vector2 c, float s, string key)
     {
-        if (key == Chests.GoldKey) { Glyph("coin", c, s, Gold); return; }
+        if (key == Chests.GoldKey) { if (!Pic(c, s * 1.15f, "coins")) Glyph("coin", c, s, Gold); return; }
         if (Chests.Parse(key, out var r, out var it)) { ResIcon(c, s * 0.42f, (int)r); return; }
         ItemIcon(c, s, it);
     }
 
     void ItemIcon(Vector2 c, float s, Item it)
     {
+        if (Pic(c, s * 1.15f, Icons.Of(it))) return;
         var gear = Data.GearOf(it);
         if (System.Array.IndexOf(Data.Weapons, it) > 0) { Glyph(WeaponGlyph(it), c, s, Data.Weapon(it).crystal ? Purple : Cream); return; }
         if (IsMed(it))
@@ -102,7 +103,8 @@ public partial class HUD
     {
         Fill(r, selected ? new Color(0.5f, 0.35f, 0.17f) : new Color(1, 1, 1, 0.07f), 10);
         if (selected) Outline(r, Accent, 2.5f, 10);
-        ThingIcon(new Vector2(r.center.x, r.y + r.height * 0.42f), r.width * 0.5f, key);
+        ThingIcon(new Vector2(r.center.x, r.y + r.height * 0.42f), r.width * 0.62f, key);
+        TipThing(r, key);
         if (count > 1 || key.StartsWith("r:") || key == Chests.GoldKey) Txt(new Rect(r.x, r.yMax - 18, r.width - 6, 16), count.ToString(), new GUIStyle(tiny) { alignment = TextAnchor.UpperRight, fontStyle = FontStyle.Bold }, Cream, true);
         if (badge != null) { RR(new Rect(r.x + 3, r.y + 3, 16, 16), Gold, 8); Txt(new Rect(r.x + 3, r.y + 3, 16, 16), badge, new GUIStyle(centerS) { fontSize = 10 }, new Color(0.2f, 0.12f, 0.05f)); }
         return Hit(r);

@@ -18,7 +18,7 @@ public class SaveData
 {
     // a brand-new save is already up to date. (Starting at version 0 made the first reload "upgrade" it like an
     // ancient save: past the Heart, the quest skipped the whole Coast act; a tier-3+ bat got swapped. v0.24)
-    public static SaveData Fresh() => new SaveData { meleeVer = 1, questVer = 1, levelVer = 1, hotbar = new List<int> { -1, -1, -1, -1, -1 } }; // 5 empty quick slots, the same as a loaded save has
+    public static SaveData Fresh() => new SaveData { meleeVer = 1, questVer = 1, levelVer = 1, stashVer = 1, hotbar = new List<int> { -1, -1, -1, -1, -1 } }; // 5 empty quick slots, the same as a loaded save has
 
     public int[] carried = new int[Data.ResCount];
     public int[] stored = new int[Data.ResCount];
@@ -64,6 +64,7 @@ public class SaveData
     public int nextRaid = -1;     // raid type picked at dusk
     public List<KV> depleted = new List<KV>(); // mined-out deposits: key -> night it ran out
     public List<KV> caches = new List<KV>();   // explore-site caches: id -> night they were emptied
+    public int stashBonus, stashVer;                         // v0.36: extra Stash room (old saves get room for what they already had)
     public List<AreaSave> areaResets = new List<AreaSave>(); // v0.35: places you cleared, and when they come back
     public List<BagSave> bags = new List<BagSave>();         // v0.35: loot bags you dropped when knocked out
     public List<ChestSave> chests = new List<ChestSave>(); // v0.26: loot left in containers until you take it
@@ -149,6 +150,19 @@ public static class SaveSystem
     static void Fix(SaveData d)
     {
         if (d.areaResets == null) d.areaResets = new List<AreaSave>();
+        // v0.36: tools and armour upgrade in place - an old save keeps the best of each chain (and wears it if it wore a lower one)
+        if (d.items != null && d.items.Length >= Data.ItemCount && d.gear != null)
+            foreach (var ch in Data.Chains)
+            {
+                int best = -1;
+                for (int j = ch.Length - 1; j >= 0 && best < 0; j--) if (d.items[(int)ch[j]] > 0) best = j;
+                for (int j = 0; j < best; j++)
+                {
+                    int id = (int)ch[j];
+                    d.items[id] = 0;
+                    for (int sl = 0; sl < d.gear.Length; sl++) if (d.gear[sl] == id) d.gear[sl] = (int)ch[best];
+                }
+            }
         if (d.bags == null) d.bags = new List<BagSave>();
         if (d.items == null || d.items.Length < Data.ItemCount) Array.Resize(ref d.items, Data.ItemCount);
         if (d.carried == null || d.carried.Length < Data.ResCount) Array.Resize(ref d.carried, Data.ResCount);

@@ -58,9 +58,19 @@ public class ResourceNode : MonoBehaviour
         Deplete(true);
     }
 
+    // something you built sits where this would grow back
+    bool UnderBuild()
+    {
+        var p = transform.position;
+        foreach (var pl in Placed.All)
+            if (pl != null && (pl.Pos - p).sqrMagnitude < (radius + 0.9f) * (radius + 0.9f)) return true;
+        return false;
+    }
+
     void Update()
     {
-        if (!Active && Time.time >= respawnAt && NightsLeft == 0)
+        if (!Active && Time.time >= respawnAt && NightsLeft == 0 && UnderBuild()) respawnAt = Time.time + 20f; // v0.36: wait until it's clear
+        else if (!Active && Time.time >= respawnAt && NightsLeft == 0)
         {
             if (Days > 0) G.S.depleted.RemoveAll(k => k.k == Key);
             amount = maxAmount;

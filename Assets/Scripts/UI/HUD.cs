@@ -187,8 +187,18 @@ public partial class HUD : MonoBehaviour
 
     static void Dot(Vector2 c, float rad, Color col) { RR(new Rect(c.x - rad, c.y - rad, rad * 2, rad * 2), col, rad); }
 
+    // v0.36: a painted icon, centred on c, s across (false when there's no picture for it)
+    static bool Pic(Vector2 c, float s, string key)
+    {
+        var t = Icons.Get(key);
+        if (t == null) return false;
+        GUI.DrawTexture(new Rect(c.x - s / 2, c.y - s / 2, s, s), t, ScaleMode.ScaleToFit, true, 0, GUI.color, 0, 0);
+        return true;
+    }
+
     static void ResIcon(Vector2 c, float rad, int res)
     {
+        if (Pic(c, rad * 2.5f, Icons.Of((Res)res))) return;
         Dot(c, rad, Data.ResColors[res] * 0.7f + new Color(0, 0, 0, 0.3f));
         Dot(c + new Vector2(0, -rad * 0.12f), rad * 0.8f, Data.ResColors[res]);
         Dot(c + new Vector2(-rad * 0.3f, -rad * 0.35f), rad * 0.25f, new Color(1, 1, 1, 0.45f));
@@ -298,6 +308,7 @@ public partial class HUD : MonoBehaviour
             RR(r, ok ? new Color(0.3f, 0.45f, 0.28f, 0.8f) : new Color(0.5f, 0.22f, 0.2f, 0.8f), 12);
             ResIcon(new Vector2(x + 13, y + 12), 7, i);
             Txt(new Rect(x + 25, y + 3, w - 26, 20), t, small, ok ? Cream : new Color(1f, 0.8f, 0.75f));
+            TipThing(r, Chests.K((Res)i));
             x += w + 6;
         }
         x = ItemChip(x, y, needItem, needCount, ref any);
@@ -312,9 +323,13 @@ public partial class HUD : MonoBehaviour
         any = true;
         bool ok = G.S.items[(int)it] >= n;
         string t = $"{n} {Data.Name(it)}";
-        float w = 22 + t.Length * 7f;
-        RR(new Rect(x, y, w, 24), ok ? new Color(0.3f, 0.45f, 0.28f, 0.8f) : new Color(0.5f, 0.22f, 0.2f, 0.8f), 12);
-        Txt(new Rect(x + 11, y + 3, w - 12, 20), t, small, ok ? Cream : new Color(1f, 0.8f, 0.75f));
+        bool pic = Icons.Get(Icons.Of(it)) != null;
+        float w = (pic ? 34 : 22) + t.Length * 7f;
+        var cr = new Rect(x, y, w, 24);
+        RR(cr, ok ? new Color(0.3f, 0.45f, 0.28f, 0.8f) : new Color(0.5f, 0.22f, 0.2f, 0.8f), 12);
+        if (pic) Pic(new Vector2(x + 13, y + 12), 20, Icons.Of(it));
+        Txt(new Rect(x + (pic ? 25 : 11), y + 3, w - 12, 20), t, small, ok ? Cream : new Color(1f, 0.8f, 0.75f));
+        TipThing(cr, Chests.K(it));
         return x + w + 6;
     }
 
@@ -326,6 +341,7 @@ public partial class HUD : MonoBehaviour
     void OnGUI()
     {
         clickedNow = false;
+        TrackPress();
         under = false; // never carried over from an earlier event (an exception mid-draw would leave every button dead)
         try { DrawGui(); }
         catch (ArgumentException e) when (clickedNow && (e.Message.Contains("position in a group") || e.Message.StartsWith("GUILayout: Mismatched"))) { GUIUtility.ExitGUI(); }
@@ -363,6 +379,7 @@ public partial class HUD : MonoBehaviour
         under = false;
         if (win != Win.None) DrawWindow();
         DrawToasts(); // on top, so messages like "Backpack full" show over an open window
+        DrawItemTip();
         if (G.ads.Showing) DrawAd();
         DrawCrosshair();
         if (fadeA > 0) RR(new Rect(0, 0, VW, VH), new Color(0, 0, 0, fadeA), 0);
@@ -672,7 +689,8 @@ public partial class HUD : MonoBehaviour
             ResIcon(new Vector2(card.x + 26, y + 11), 8, i);
             Txt(new Rect(card.x + 42, y + 2, 120, 20), Data.ResNames[i], body);
             Txt(new Rect(card.x + 120, y + 2, 60, 20), $"<b>{S.carried[i]}</b>", new GUIStyle(body) { alignment = TextAnchor.UpperRight });
-            Txt(new Rect(card.x + 186, y + 4, 70, 20), $"camp {S.stored[i]}", small, Muted);
+            bool stashFull = S.stored[i] >= G.StashCap;
+            Txt(new Rect(card.x + 186, y + 4, 70, 20), $"camp {S.stored[i]}", small, stashFull ? new Color(1f, 0.6f, 0.5f) : Muted); // v0.36: red when the Stash can't take more
             y += 26;
         }
         // ores: a compact two-column grid
@@ -724,6 +742,7 @@ public partial class HUD : MonoBehaviour
         Txt(new Rect(zr.x + 50, zr.y + 8, 264, 22), here != null ? here.name : World.ZoneNames[Mathf.Max(0, G.zones.Current)], h2);
         string sub = G.dayNight.Clock + (G.climate != null ? "  ·  " + G.climate.Label : "");
         if (G.raids.NightsUntil == 0 && !G.raids.Active) sub += "  ·  <color=#ff9a8a>raid tonight</color>";
+        else if (G.raids.NightsUntil == 1 && !G.raids.Active) sub += "  ·  <color=#ffc08a>raid tomorrow night</color>"; // v0.36
         Txt(new Rect(zr.x + 50, zr.y + 30, 264, 18), sub, small, Muted);
 
         // gold + menu buttons (top-right)
@@ -862,6 +881,22 @@ public partial class HUD : MonoBehaviour
         Func<Vector3, Vector2> map = w => new Vector2(inner.center.x + (w.x - pp.x) * k, inner.center.y - (w.z - pp.z) * k);
         bool In(Vector2 v) => v.x > inner.x + 3 && v.x < inner.xMax - 3 && v.y > inner.y + 3 && v.y < inner.yMax - 3;
 
+        // v0.36 playtest: every region in its own shade, and the roads and paths on top
+        if (!World.InCave(pp))
+        {
+            void Box(float x0, float z0, float x1, float z1, Color col)
+            {
+                var a = map(new Vector3(x0, 0, z1)); var b = map(new Vector3(x1, 0, z0));
+                float rx0 = Mathf.Max(a.x, inner.x + 2), ry0 = Mathf.Max(a.y, inner.y + 2), rx1 = Mathf.Min(b.x, inner.xMax - 2), ry1 = Mathf.Min(b.y, inner.yMax - 2);
+                if (rx1 > rx0 && ry1 > ry0) RR(new Rect(rx0, ry0, rx1 - rx0, ry1 - ry0), col, 0);
+            }
+            for (int z = 0; z < World.ZoneCount; z++) Box(-World.HalfW, z * World.ZoneLen, World.HalfW, (z + 1) * World.ZoneLen, ground[z]);
+            Box(-World.HalfW - 200, -20, -World.HalfW, World.WorldEnd, ground[World.ZoneAt(pp.z)] * 0.72f + new Color(0, 0, 0, 0.28f)); // past the edge: darker
+            Box(World.HalfW, -20, World.HalfW + 200, World.WorldEnd, ground[World.ZoneAt(pp.z)] * 0.72f + new Color(0, 0, 0, 0.28f));
+            foreach (var ar in World.Areas)
+                if (!ar.cave) Box(ar.x0, ar.z0, ar.x1, ar.z1, Color.Lerp(ground[Mathf.Clamp(ar.zone, 0, ground.Length - 1)], new Color(0.95f, 0.9f, 0.7f), 0.22f));
+            foreach (var rd in World.MapRoads) Box(rd.x - rd.w / 2, rd.z - rd.d / 2, rd.x + rd.w / 2, rd.z + rd.d / 2, rd.c);
+        }
         var bc = map(World.BaseCenter);
         if (In(bc)) { float hw = Mathf.Min(World.BaseHalfX * k, 30), hh = Mathf.Min(World.BaseHalfZ * k, 30); RR(new Rect(bc.x - hw, bc.y - hh, hw * 2, hh * 2), new Color(0.85f, 0.7f, 0.45f, 0.8f), 3); } // the camp (a rectangle since v0.32)
         foreach (var w in WalkIn.All)
@@ -1217,10 +1252,17 @@ public partial class HUD : MonoBehaviour
         var icon = new Rect(r.x + 12, r.y + 12, 46, 46);
         RR(icon, !unlocked ? new Color(0.3f, 0.28f, 0.26f) : rc.time > 0 ? new Color(0.45f, 0.35f, 0.6f) : new Color(0.55f, 0.4f, 0.25f), 12);
         string ab = rc.name.Length > 2 ? rc.name.Substring(0, 2) : rc.name;
-        Txt(icon, unlocked ? ab : "Lv" + rc.minLevel, new GUIStyle(centerS) { fontSize = unlocked ? 16 : 13 }, Color.white, true);
-        Txt(new Rect(r.x + 70, r.y + 8, 300, 22), rc.name, h2, unlocked ? Cream : Muted);
+        string ik = Icons.OfRecipe(rc);
+        var oldC = GUI.color; if (!unlocked) GUI.color = new Color(1, 1, 1, 0.35f);
+        bool drew = Pic(icon.center, 46, ik);
+        GUI.color = oldC;
+        if (!drew || !unlocked) Txt(drew ? new Rect(icon.x, icon.yMax - 18, icon.width, 18) : icon, unlocked ? ab : "Lv" + rc.minLevel, new GUIStyle(centerS) { fontSize = drew ? 11 : unlocked ? 16 : 13 }, Color.white, true);
+        if (rc.item != Item.None) TipThing(icon, Chests.K(rc.item)); else Tip(icon, ik, rc.name, rc.desc ?? "");
+        var chain = Data.ChainOf(rc.item, out int ci);
+        string label = chain != null && ci > 0 && G.Has(chain[ci - 1]) ? "Upgrade: " + rc.name : rc.name; // v0.36: replaces the one you have
+        Txt(new Rect(r.x + 70, r.y + 8, 300, 22), label, h2, unlocked ? Cream : Muted);
         float t = G.CraftTime(rc);
-        Txt(new Rect(r.x + 70 + rc.name.Length * 9.5f + 10, r.y + 11, 120, 18), t > 0 ? $"{t:0}s" : "instant", small, t > 0 ? new Color(0.8f, 0.7f, 1f) : Muted);
+        Txt(new Rect(r.x + 70 + label.Length * 9.5f + 10, r.y + 11, 120, 18), t > 0 ? $"{t:0}s" : "instant", small, t > 0 ? new Color(0.8f, 0.7f, 1f) : Muted);
         if (!unlocked)
         {
             Txt(new Rect(r.x + 70, r.y + 38, 400, 20), $"Upgrade this station to level {rc.minLevel} to unlock", small, Muted);
@@ -1254,6 +1296,7 @@ public partial class HUD : MonoBehaviour
             var rc = Data.Recipes[i];
             if (rc.station != st) continue;
             if (rc.show != null && !rc.show()) continue;
+            if (rc.single && Data.ChainOf(rc.item, out _) != null && G.Has(rc.item)) continue; // v0.36: already upgraded past this
             RecipeRow(i, rc);
         }
         if (withScroll) GUILayout.EndScrollView();
@@ -1499,7 +1542,7 @@ public partial class HUD : MonoBehaviour
 
     void DrawBuild()
     {
-        bool inCamp = World.InBase(G.player.transform.position, 6f);
+        bool inCamp = World.InBase(G.player.transform.position, 6f) || World.InHomeBiome(G.player.transform.position); // v0.36: the Suburb round camp too
         Line1(inCamp ? "Pick something, then place it where you want (green = it fits). Enemies leave you alone while you build."
                      : "<color=#ff9a8a>Go back to your camp to build.</color>", body);
         Line1("Big buildings are rebuilt and upgraded from the ruins around camp - walk up and press E.", tiny);
@@ -1529,7 +1572,11 @@ public partial class HUD : MonoBehaviour
             var r = Row(70);
             var icon = new Rect(r.x + 12, r.y + 12, 46, 46);
             RR(icon, !unlocked ? new Color(0.3f, 0.28f, 0.26f) : i >= 5 && i <= 7 ? new Color(0.6f, 0.35f, 0.3f) : new Color(0.4f, 0.55f, 0.35f), 12);
-            Txt(icon, Data.DecorNames[i].Substring(0, 2), new GUIStyle(centerS) { fontSize = 16 }, Color.white, true);
+            var oc = GUI.color; if (!unlocked) GUI.color = new Color(1, 1, 1, 0.35f);
+            bool dp = Pic(icon.center, 50, Icons.OfDecor(i));
+            GUI.color = oc;
+            if (!dp) Txt(icon, Data.DecorNames[i].Substring(0, 2), new GUIStyle(centerS) { fontSize = 16 }, Color.white, true);
+            Tip(icon, Icons.OfDecor(i), Data.DecorNames[i], Data.DecorNotes[i]);
             Txt(new Rect(r.x + 70, r.y + 8, 440, 22), Data.DecorNames[i] + $"  <color=#c9b89e><size=12>{Data.DecorNotes[i]}</size></color>", h2, unlocked ? Cream : Muted);
             if (!unlocked) { Txt(new Rect(r.x + 70, r.y + 38, 400, 20), why, small, Muted); continue; }
             var part = Data.DecorPart(i);

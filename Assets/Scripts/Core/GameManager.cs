@@ -6,7 +6,7 @@ using UnityEngine;
 public class GameManager : MonoBehaviour
 {
     public static GameManager I;
-    public const string Version = "0.35 (Dec 6 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
+    public const string Version = "0.36 (Dec 7 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
 
     public SaveData S;
     public Player player;
@@ -60,6 +60,7 @@ public class GameManager : MonoBehaviour
         Sfx.Init(gameObject);
         Settings.Load();
         S = SaveSystem.Load();
+        if (S.stashVer < 1) { FitStash(); S.stashVer = 1; } // v0.36: a save from before the Stash limit keeps room for what it holds
         newGame = !HasFlag("intro");
 
         dayNight = gameObject.AddComponent<DayNight>();
@@ -347,8 +348,14 @@ public class GameManager : MonoBehaviour
 
     public void DepositAll()
     {
-        int n = 0;
-        for (int i = 0; i < Data.ResCount; i++) { n += S.carried[i]; S.stored[i] += S.carried[i]; S.carried[i] = 0; }
+        int n = 0; string full = null;
+        for (int i = 0; i < Data.ResCount; i++)
+        {
+            int put = Mathf.Min(S.carried[i], StashRoom((Res)i)); // v0.36: what doesn't fit stays in your backpack
+            if (put < S.carried[i]) full = Data.ResNames[i];
+            n += put; S.stored[i] += put; S.carried[i] -= put;
+        }
+        if (full != null && Time.unscaledTime - stashFullToast > 8f) { stashFullToast = Time.unscaledTime; Toast($"The Stash is full of {full}. Build a Storage Crate for more room."); }
         if (n > 0)
         {
             SetFlag("deposited");
@@ -377,7 +384,40 @@ public class GameManager : MonoBehaviour
         }
     }
 
-    public bool Has(Item i) => S.items[(int)i] > 0;
+    // a lower tier counts as owned once you have a better one in its chain (a Metal Axe "has" a Stone Axe)
+    public bool Has(Item i)
+    {
+        if (S.items[(int)i] > 0) return true;
+        var ch = Data.ChainOf(i, out int k);
+        if (ch != null) for (int j = k + 1; j < ch.Length; j++) if (S.items[(int)ch[j]] > 0) return true;
+        return false;
+    }
+
+    // crafting the next tier replaces the one you had (and you keep wearing it if you were)
+    public void UpgradeChain(Item it)
+    {
+        var ch = Data.ChainOf(it, out int k);
+        if (ch == null) return;
+        for (int j = 0; j < k; j++)
+        {
+            int id = (int)ch[j];
+            if (S.items[id] <= 0) continue;
+            S.items[id] = 0;
+            for (int sl = 0; sl < S.gear.Length; sl++) if (S.gear[sl] == id) S.gear[sl] = (int)it;
+        }
+    }
+
+    float stashFullToast = -99f;
+    // 400 of each, +300 per Stash level above 1, +300 per Storage Crate (and whatever an old save already had)
+    public int StashCap { get { int c = 0; foreach (var d in S.decor) if (d.type == Data.StorageCrate) c++; return Data.StashBase + Data.StashPerCrate * (c + Mathf.Max(0, BLevel("stash") - 1)) + S.stashBonus; } }
+    // saves from before the limit: room for everything they hold, plus 300
+    public void FitStash()
+    {
+        int most = 0; foreach (var v in S.stored) most = Mathf.Max(most, v);
+        int over = most - StashCap; // with the bonus it has now
+        if (over > -Data.StashPerCrate) S.stashBonus += Mathf.CeilToInt((over + Data.StashPerCrate) / (float)Data.StashPerCrate) * Data.StashPerCrate; // only ever grows
+    }
+    public int StashRoom(Res r) => Mathf.Max(0, StashCap - S.stored[(int)r]);
 
     public bool HasIngredients(Recipe r)
     {
@@ -449,7 +489,7 @@ public class GameManager : MonoBehaviour
     {
         int count = r.count;
         if (r.station == StationType.Gunsmith && (r.item == Item.Arrow || r.item == Item.Bullet) && StationLevel(StationType.Gunsmith) >= 2) count = Mathf.CeilToInt(count * 1.5f);
-        if (r.item != Item.None) S.items[(int)r.item] += count;
+        if (r.item != Item.None) { S.items[(int)r.item] += count; UpgradeChain(r.item); }
         var gd = Data.GearOf(r.item);
         if (gd != null) { var cur = Data.GearOf((Item)S.gear[gd.slot]); if (cur == null || cur.tier < gd.tier) Equip(r.item); }
         S.AddStat("crafted");

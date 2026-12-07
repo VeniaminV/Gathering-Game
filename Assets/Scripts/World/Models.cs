@@ -1083,11 +1083,56 @@ public static class Models
         Color m = Art.Hex("#8C99A6"), red = Art.Hex("#D9483B");
         if (!built)
         {
+            // v0.36 playtest ("a bit more detailed"): the mast snapped and fell - a stump of lattice on the base, the
+            // top half lying in the grass with its red and white bands, the dish face down, the shack and its cables
             Art.P(Cube, t, new Vector3(0, 0.3f, 0), new Vector3(1.6f, 0.6f, 1.6f), Concrete, true);
-            Art.P(Cube, t, new Vector3(1.8f, 0.2f, 0.4f), new Vector3(4f, 0.2f, 0.2f), new Vector3(0, 20, 0), m);
-            Art.P(Cube, t, new Vector3(1.5f, 0.25f, -0.4f), new Vector3(3f, 0.2f, 0.2f), new Vector3(0, -10, 0), red);
-            Art.P(Cube, t, new Vector3(-1.2f, 0.15f, 0.8f), new Vector3(1.6f, 0.15f, 0.15f), new Vector3(0, 60, 8), m);
-            Art.P(Cube, t, new Vector3(-0.9f, 0.3f, -1f), new Vector3(0.8f, 0.6f, 0.6f), new Vector3(0, 30, 70), Art.Hex("#5A6B7A"));
+            Art.P(Cube, t, new Vector3(0, 0.62f, 0), new Vector3(1.7f, 0.05f, 1.7f), Concrete * 0.85f);
+            for (int b = 0; b < 4; b++) Art.P(Cyl, t, new Vector3(b < 2 ? -0.62f : 0.62f, 0.66f, b % 2 == 0 ? -0.62f : 0.62f), new Vector3(0.12f, 0.04f, 0.12f), Art.Hex("#4A4F55")); // anchor bolts
+            // the stump: four legs snapped at different heights
+            float[] stub = { 1.3f, 0.9f, 1.6f, 0.7f };
+            for (int i = 0; i < 4; i++)
+            {
+                float sx = i < 2 ? -1 : 1, sz = i % 2 == 0 ? -1 : 1;
+                Art.P(Cube, t, new Vector3(sx * 0.3f, 0.6f + stub[i] / 2, sz * 0.3f), new Vector3(0.08f, stub[i], 0.08f), new Vector3(sz * -3f, 0, sx * 3f), m);
+                Art.P(Cube, t, new Vector3(sx * 0.3f, 0.6f + stub[i], sz * 0.3f), new Vector3(0.1f, 0.06f, 0.1f), new Vector3(30, i * 40, 20), Models.Rust); // jagged break
+            }
+            Art.P(Cube, t, new Vector3(0, 1.1f, -0.3f), new Vector3(0.62f, 0.06f, 0.06f), red);
+            Art.P(Cube, t, new Vector3(-0.3f, 1.1f, 0), new Vector3(0.06f, 0.06f, 0.62f), red);
+            Art.P(Cube, t, new Vector3(0.3f, 0.95f, 0), new Vector3(0.06f, 0.06f, 0.62f), new Vector3(0, 0, -25), Color.white); // a bent band
+            // the fallen top: a lattice lying along the ground, slightly twisted
+            var top = Art.Node("fallen top", t, new Vector3(1.3f, 0.32f, 0.5f));
+            top.localEulerAngles = new Vector3(0, 45, 4); // falls away from the street
+            const float L = 3.6f;
+            for (int i = 0; i < 4; i++)
+                Art.P(Cube, top, new Vector3(L / 2, (i < 2 ? -0.22f : 0.22f), (i % 2 == 0 ? -0.22f : 0.22f)), new Vector3(L, 0.06f, 0.06f), m);
+            for (int k = 0; k < 6; k++)
+            {
+                float x = 0.3f + k * (L - 0.5f) / 5f, w = 0.46f - k * 0.03f;
+                Color bc = k % 2 == 0 ? red : Color.white;
+                Art.P(Cube, top, new Vector3(x, -0.22f, 0), new Vector3(0.06f, 0.06f, w), bc);
+                Art.P(Cube, top, new Vector3(x, 0.22f, 0), new Vector3(0.06f, 0.06f, w), bc);
+                Art.P(Cube, top, new Vector3(x, 0, -0.22f), new Vector3(0.06f, w, 0.06f), bc);
+                Art.P(Cube, top, new Vector3(x, 0, 0.22f), new Vector3(0.06f, w, 0.06f), bc);
+                if (k < 5) Art.P(Cube, top, new Vector3(x + 0.38f, 0, -0.23f), new Vector3(0.9f, 0.04f, 0.04f), new Vector3(0, 0, 32), m);
+            }
+            Art.P(Cube, top, new Vector3(L - 0.2f, 0, 0), new Vector3(0.1f, 1.4f, 0.1f), new Vector3(70, 0, 0), m); // cross arm, dug into the grass
+            Art.P(Sphere, top, new Vector3(L + 0.15f, 0, 0), Vector3.one * 0.26f, Art.Hex("#7A2A26")); // the dead warning light
+            // the dish, face down on the other side, and a loose panel
+            Art.P(Cyl, t, new Vector3(-1.5f, 0.28f, -0.9f), new Vector3(0.95f, 0.06f, 0.95f), new Vector3(62, 25, 0), Color.white * 0.9f);
+            Art.P(Cube, t, new Vector3(-1.32f, 0.45f, -0.7f), new Vector3(0.06f, 0.6f, 0.06f), new Vector3(40, 25, 0), m);
+            Art.P(Cube, t, new Vector3(-0.2f, 0.03f, 1.5f), new Vector3(0.9f, 0.04f, 0.6f), new Vector3(0, 35, 0), Models.Rust);
+            // the radio shack: door hanging open, a dead screen; the generator on its side next to it
+            Art.P(Cube, t, new Vector3(-1.4f, 0.45f, 0.9f), new Vector3(0.9f, 0.9f, 0.7f), Art.Hex("#5A6B7A"), true);
+            Art.P(Cube, t, new Vector3(-1.4f, 0.93f, 0.9f), new Vector3(1.0f, 0.06f, 0.8f), Art.Hex("#4A5662"));
+            Art.P(Cube, t, new Vector3(-0.98f, 0.42f, 0.55f), new Vector3(0.04f, 0.7f, 0.42f), new Vector3(0, -55, 0), Art.Hex("#4A5662"));
+            Art.P(Cube, t, new Vector3(-1.4f, 0.6f, 0.54f), new Vector3(0.4f, 0.22f, 0.02f), Art.Hex("#1E2A22"));
+            Art.P(Cube, t, new Vector3(-0.75f, 0.28f, 1.55f), new Vector3(0.75f, 0.5f, 0.5f), new Vector3(0, 20, 85), Art.Hex("#C9A13A"));
+            Art.P(Cyl, t, new Vector3(-0.55f, 0.3f, 1.7f), new Vector3(0.12f, 0.12f, 0.12f), new Vector3(0, 0, 85), Art.Hex("#3D3D3D"));
+            // cables snaking from the shack to the stump and off into the grass
+            for (int c = 0; c < 5; c++) Art.P(Cube, t, new Vector3(-1.0f + c * 0.22f, 0.025f, 0.7f - c * 0.14f + Mathf.Sin(c * 1.7f) * 0.08f), new Vector3(0.28f, 0.03f, 0.04f), new Vector3(0, 30 + c * 9, 0), Art.Hex("#262626"));
+            for (int c = 0; c < 4; c++) Art.P(Cube, t, new Vector3(-1.9f - c * 0.25f, 0.025f, 1.1f + Mathf.Sin(c * 2.1f) * 0.12f), new Vector3(0.3f, 0.03f, 0.04f), new Vector3(0, -10 + c * 25, 0), Art.Hex("#262626"));
+            // bolts and bits
+            for (int k = 0; k < 6; k++) Art.P(Cube, t, new Vector3(Mathf.Sin(k * 2.3f) * 1.6f + 0.6f, 0.03f, Mathf.Cos(k * 1.9f) * 1.4f), new Vector3(0.12f, 0.04f, 0.05f), new Vector3(0, k * 47, 0), k % 2 == 0 ? m : Models.Rust);
             return NewArt.Wrap(t, built ? "RadioMast" : null);
         }
         Art.P(Cube, t, new Vector3(0, 0.3f, 0), new Vector3(1.6f, 0.6f, 1.6f), Concrete, true);

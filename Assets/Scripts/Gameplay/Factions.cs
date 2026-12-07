@@ -4,7 +4,7 @@ using UnityEngine;
 // two sides out on the road: the Wayfarers (a scavenger caravan that trades and helps) and Brick's old
 // raider gang. Reputation with each goes from -100 to 100 and changes what happens at camp:
 //  Wayfarers 40+: two of them come to help when a raid hits. 50+/100: cheaper trading.
-//  Raiders 30+: a truce (raids only every 4th night, and no raider gangs). -60 or worse: a feud (every 2nd night).
+//  Raiders 30+: a truce (raids only every 7th night, and no raider gangs). -60 or worse: a feud (every 3rd night). Normal: every 5th (v0.36).
 public class Factions : MonoBehaviour
 {
     public const int HelpAt = 40, TruceAt = 30, FeudAt = -60;
@@ -14,7 +14,7 @@ public class Factions : MonoBehaviour
     public bool CaravanHere => S.nights >= 1 && S.nights % 4 == 2;
     public bool EnvoyHere => S.nights >= 3 && S.nights % 4 == 0 && S.envoyNight != S.nights && G.raids.Unlocked;
     public bool Truce => S.repRaid >= TruceAt;
-    public int RaidEvery => S.repRaid >= TruceAt ? 4 : S.repRaid <= FeudAt ? 2 : 3;
+    public int RaidEvery => S.repRaid >= TruceAt ? 7 : S.repRaid <= FeudAt ? 3 : 5; // v0.36 playtest: raids came too often (was 4/2/3)
     public float Discount => S.repScav >= 100 ? 0.8f : S.repScav >= 50 ? 0.9f : 1f;
     public static string Standing(int rep) => rep >= 60 ? "Friends" : rep >= 20 ? "Friendly" : rep > -20 ? "Neutral" : rep > -60 ? "Wary" : "Hostile";
 
@@ -198,7 +198,7 @@ public class Factions : MonoBehaviour
         else
         {
             Add(5, -10);
-            G.Toast(S.repRaid <= FeudAt ? "Vex spits. \"Then it's war.\" Raids will come every other night!" : "Vex shrugs. \"Your funeral.\"");
+            G.Toast(S.repRaid <= FeudAt ? "Vex spits. \"Then it's war.\" Raids will come every 3rd night!" : "Vex shrugs. \"Your funeral.\"");
         }
         S.envoyNight = S.nights;
         G.hud.win = HUD.Win.None;

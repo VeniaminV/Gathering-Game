@@ -316,7 +316,7 @@ public class Enemy : MonoBehaviour
         if (raid) range = kind == EnemyKind.RaiderArcher ? 16f : kind == EnemyKind.Wolf || kind == EnemyKind.FrostWolf ? 14f : angry ? 12f : 7.5f; // close = you're the target
         bool inZone = World.ZoneAt(p.transform.position.z) == zone;
         if (hunt) range = 999f;
-        bool chase = !p.dead && !G.hud.BuildMode && dist < range && (raid || boss || hunt || (inZone && !World.InBase(p.transform.position)));
+        bool chase = !p.dead && !(G.hud.BuildMode && World.InBase(p.transform.position, 6f)) && dist < range && (raid || boss || hunt || (inZone && !World.InBase(p.transform.position)));
         bool homeward = false;
         if (guardR > 0 && !raid && !boss && !hunt)
         {

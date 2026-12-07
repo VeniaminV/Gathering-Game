@@ -1,6 +1,7 @@
 using UnityEngine;
 
-// every third night (once the forest is open) something attacks the camp.
+// every fifth night (once the forest is open) something attacks the camp - you're told the evening before, again in
+// the morning, and at dusk. The first few are small (v0.36 playtest: raids were too hard and too often at the start).
 // each raid has a type (who shows up) and sometimes a twist. raiders go for your stash, your buildings and
 // your walls - but if you're close, you're the main target.
 public class Raids : MonoBehaviour
@@ -23,12 +24,12 @@ public class Raids : MonoBehaviour
     public int Remaining => toSpawn + Alive;
     int toSpawn, wavesLeft, waveNo, stolen, lost;
     float waveT, smokeT;
-    bool warned, wasNight, toldAway;
+    bool warned, warnedEarly, warnedMorning, wasNight, toldAway;
 
     GameManager G => GameManager.I;
 
     public bool Unlocked => G.S.quest >= 11;
-    int Every => G.factions != null ? G.factions.RaidEvery : 3; // a truce with the raiders spaces raids out, a feud brings them closer
+    int Every => G.factions != null ? G.factions.RaidEvery : 5; // a truce with the raiders spaces raids out, a feud brings them closer
     public bool RaidTonight => Unlocked && (G.S.nights + 1) % Every == 0;
     public int NightsUntil => Unlocked ? (Every - (G.S.nights + 1) % Every) % Every : -1;
     int Done => G.S.Stat("raids");
@@ -48,10 +49,10 @@ public class Raids : MonoBehaviour
         if (z >= 2) options.Add(Kind.WolfPack);
         bool truce = G.factions != null && G.factions.Truce; // no raider gangs during a truce
         if (z >= 3 && !truce) { options.Add(Kind.Gang); options.Add(Kind.Gang); }
-        if (z >= 3 && Done >= 2 && !truce) options.Add(Kind.Siege);
+        if (z >= 3 && Done >= 3 && !truce) options.Add(Kind.Siege);
         if (z >= 4) options.Add(Kind.Storm);
         var k = options[Random.Range(0, options.Count)];
-        int twist = Done >= 1 && Random.value < 0.6f ? Random.Range(1, TwistNames.Length) : 0;
+        int twist = Done >= 2 && Random.value < 0.5f ? Random.Range(1, TwistNames.Length) : 0; // no twists on your first two
         G.S.nextRaid = (int)k * 10 + twist;
     }
 
@@ -68,10 +69,23 @@ public class Raids : MonoBehaviour
         bool night = G.dayNight.IsNight;
         float T = G.S.time;
 
+        // the evening before: a heads-up, so there's a whole day to get ready
+        if (!night && T > 0.6f && T < 0.78f && !warnedEarly && Unlocked && NightsUntil == 1)
+        {
+            warnedEarly = true;
+            G.Toast("Scouts spotted raiders heading for camp. They'll hit tomorrow night!");
+        }
+        // the morning of: what's coming
+        if (!night && T > 0.22f && T < 0.5f && !warnedMorning && RaidTonight)
+        {
+            warnedMorning = true;
+            if (G.S.nextRaid < 0) Pick();
+            G.Toast($"Raid tonight: {NextText()}. You have the day to build defenses.");
+        }
         if (!night && T > 0.68f && T < 0.78f && !warned && RaidTonight)
         {
             warned = true;
-            Pick();
+            if (G.S.nextRaid < 0) Pick();
             G.Toast($"Raid tonight: {NextText()}! {KindTips[G.S.nextRaid / 10]}.");
             G.Toast("Build walls, spike traps and turrets - raiders will attack your buildings too.");
             Sfx.Play(Sfx.Hurt, 0.5f);
@@ -83,7 +97,7 @@ public class Raids : MonoBehaviour
         }
         if (!night && wasNight)
         {
-            warned = false;
+            warned = warnedEarly = warnedMorning = false;
             if (Active) EndRaid();
         }
         wasNight = night;
@@ -116,7 +130,7 @@ public class Raids : MonoBehaviour
         Twist = G.S.nextRaid % 10;
         G.S.nextRaid = -1;
         Active = true;
-        wavesLeft = 3 + (Done >= 3 ? 1 : 0) + (Twist == 4 ? 1 : 0);
+        wavesLeft = (Done < 2 ? 2 : 3) + (Done >= 5 ? 1 : 0) + (Twist == 4 ? 1 : 0); // the first two raids are two waves
         waveNo = 0;
         waveT = 3f;
         stolen = lost = 0;
@@ -164,11 +178,12 @@ public class Raids : MonoBehaviour
         wavesLeft--;
         waveNo++;
         waveT = 20f;
-        int n = Mathf.Min(13, 3 + G.S.zonesUnlocked + Done / 2);
+        int n = Mathf.Min(13, 2 + G.S.zonesUnlocked + Done / 2);
         if (Type == Kind.Siege) n = Mathf.CeilToInt(n * 0.75f);
         if (Type == Kind.WolfPack || Type == Kind.Storm) n += 2;
+        if (Done < 2) n = Mathf.Min(n, 3 + waveNo); // a gentle start: 4 then 5, whatever kind of raid it is
         float baseAngle = Random.Range(0f, 360f);
-        float hpMult = Mathf.Min(1.5f, 1f + 0.05f * Done) * (Twist == 2 ? 1.4f : 1f);
+        float hpMult = (Done == 0 ? 0.75f : Done == 1 ? 0.85f : Mathf.Min(1.5f, 0.9f + 0.05f * Done)) * (Twist == 2 ? 1.4f : 1f);
         for (int i = 0; i < n; i++)
         {
             float side = Twist == 1 && i % 2 == 1 ? 180f : 0f;

@@ -69,6 +69,7 @@ public static class DevTools
     public static void AddRes(int n)
     {
         for (int i = 0; i < Data.ResCount; i++) G.AddStored((Res)i, n);
+        if (G.S.stored[0] > G.StashCap) G.FitStash(); // the dev pile shouldn't block drop-offs
     }
 
     public static void AllGear()

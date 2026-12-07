@@ -24,8 +24,8 @@ public partial class HUD
 
     bool CanEnterBuild()
     {
-        if (World.InBase(G.player.transform.position, 6f)) return true;
-        Toast("You can only build at camp");
+        if (World.InBase(G.player.transform.position, 6f) || World.InHomeBiome(G.player.transform.position)) return true;
+        Toast("You can only build at camp and in the Suburb round it");
         return false;
     }
 
@@ -62,7 +62,7 @@ public partial class HUD
     bool UpdateBuild()
     {
         var p = G.player;
-        if (p.dead || !World.InBase(p.transform.position, 8f)) { StopBuilding(); Toast("Left build mode"); return false; }
+        if (p.dead || !(World.InBase(p.transform.position, 8f) || World.InHomeBiome(p.transform.position))) { StopBuilding(); Toast("Left build mode"); return false; }
         if (win != Win.None) { if (ghost != null) ghost.gameObject.SetActive(false); return false; }
 
         Vector3 point = PointerGround();
@@ -102,7 +102,7 @@ public partial class HUD
     {
         why = "";
         if (!G.world.DecorUnlocked(type, out var lockWhy)) { why = lockWhy; return false; }
-        if (!G.world.CanPlaceDecor(pos)) { why = "Doesn't fit here (stay in camp, off paths and buildings)"; return false; }
+        if (!G.world.CanPlaceDecor(pos)) { why = "Doesn't fit here (camp or the Suburb around it, off the road, paths, buildings and resources)"; return false; }
         foreach (var pl in Placed.All)
             if (Vector3.Distance(pl.Pos, pos) < pl.Radius + Data.DecorRadius[type] - 0.3f) { why = $"Too close to your {pl.Title}"; return false; }
         if (Vector3.Distance(G.player.transform.position, pos) < Data.DecorRadius[type] * 0.7f + 0.3f) { why = "Step out of the way first"; return false; }

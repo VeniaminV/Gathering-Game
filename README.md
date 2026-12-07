@@ -78,6 +78,21 @@ With a controller, menus get a gold outline: move it with the D-pad or left stic
   - **The backpack screen (Tab / I / the Bag button)** shows you in your armour (head, body, feet, with the weapon in your hand and your tools underneath) on the left, everything you carry in a grid in the middle, and what's selected on the right with what you can do with it (eat, equip, wear / take off, put on a quick slot, use for F). The old list view is the "List" tab.
   - **Quick slots:** 5 slots along the bottom (keys 1-5, or tap). Put weapons, food or meds there. New weapons go on the bar by themselves the first time. Take one off and it stays off.
   - **F eats the food you pick** ("Eat this with F", or tap the F slot with a food selected). Every food is its own stack. If your F food runs out, F eats something else and tells you. The phone Heal button shows what it will eat.
+- **Playtest round 3: icons, upgrades, raids, houses, world, minimap (v0.36):**
+  - **Icons:** all 143 hand-painted icons from the Gemini sheets are in (`Assets/Resources/Icons`, cut by `docs/tools/crop_icons.py`). Resources, items, every weapon tier, armour, food, ammo, keycards, relics, decor and gold use them in the backpack, chest, quick slots, cost chips, crafting lists and the Build menu.
+  - **Tooltips:** hover (PC) or press and hold (phone) anything in the backpack, a chest, a cost chip, a recipe or a decor piece to see its picture, name and what it's for.
+  - **Upgrade in place:** axes, pickaxes and each armour slot are one item that gets better. Crafting the next tier replaces the one you have (it says "Upgrade: ..."), and you keep wearing it. Old saves keep only their best of each.
+  - **Storage:** the Stash holds 400 of each resource. Each **Storage Crate** (new in the Build menu, 20 wood + 8 scrap) adds 300. What doesn't fit stays in your backpack, and the Stash shows red when it's full. Quest rewards are never lost to the limit.
+  - **Raids:** every 5th night instead of every 3rd (truce every 7th, feud every 3rd). You're warned the evening before, again in the morning, and at dusk, and the HUD says "raid tomorrow night". The first two raids are two small waves of slightly weaker enemies, with no twists. Sieges come from the 4th raid on.
+  - **Your house:** a little walk-in house between the camp houses (where the tent was). Sleep in your bed at night.
+  - **Camp houses** are back to the old block style, with more outside detail: a doormat, stepping stones, a downspout and rain barrel, a log pile, a flower bed, a washing line.
+  - **The Abandoned Mall** is rebuilt in the same style: shop bays with striped awnings and signs, smashed windows, a glass entrance under a canopy with a big MALL sign, rooftop AC units, planters and benches. The way down to the Mall Basement is a real stairwell with railings, hazard stripes, a rolled-up shutter, signs and a lamp.
+  - **Radio Mast ruin:** the toppled lattice tower lies in the grass with its red and white bands, next to the broken dish, the radio shack and its cables.
+  - **Build outside camp:** anywhere in the Overgrown Suburb round the camp (not in side areas, on the road, next to houses or sites, or on things you gather). Things you gather never grow back under something you built. Enemies only leave you alone in build mode inside camp.
+  - **Side areas:** walk in anywhere along their edge (it used to be one 7 m gap).
+  - **Roads:** Maple Street houses have stone paths to the road, and every other house a gravel driveway. The gas station sits on an asphalt forecourt with a curb and parking bays.
+  - **Searchable cars:** the pickups on the driveways can be searched for scrap and spare parts.
+  - **Minimap:** each zone and side area in its own shade, and the roads, paths, driveways and forecourt on top.
 - **Places stay cleared for 4 hours (v0.35):**
   - Caves, dungeon levels, vaults and side areas keep their own clock. Once you fight or loot there, what you killed stays dead and the crates you emptied stay empty until **4 real hours after you last fought or looted there**. Then it all comes back at once, guardians included (but never while you're standing in it).
   - That works through reloads and while the game is closed. Walking into a cleared place tells you how long until it's back.
