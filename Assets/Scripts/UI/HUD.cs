@@ -806,6 +806,7 @@ public partial class HUD : MonoBehaviour
         // interaction prompt
         string key = null, prompt = null;
         if (BuildMode) { }
+        else if (p.driving != null) { key = touch ? "Use" : "E"; prompt = $"Get out of the truck   ·   fuel {Mathf.RoundToInt(G.S.carFuel)}%   ·   {Mathf.RoundToInt(Mathf.Abs(p.driving.speed) * 3.6f)} km/h"; } // v0.37
         else if (p.focusInteract != null) { key = touch ? "Use" : "E"; prompt = p.focusInteract.Prompt; }
         else if (p.focusNode != null) { key = touch ? "Gather" : "Space"; prompt = p.focusNode.berries ? "Pick berries" : "Gather " + Data.ResNames[(int)p.focusNode.res]; }
         if (prompt != null)

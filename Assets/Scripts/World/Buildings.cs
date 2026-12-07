@@ -459,6 +459,16 @@ public static class Obstacles
 
     public static void Clear() { boxes.Clear(); grid.Clear(); }
 
+    // v0.37: forget the boxes under t (the truck's model registers one where it was built, but the truck drives off)
+    public static void Remove(Transform t)
+    {
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            var b = boxes[i];
+            if (b.t != null && b.t.IsChildOf(t)) { b.t = null; boxes[i] = b; }
+        }
+    }
+
     public static void Add(Transform t, Vector3 localCenter, float hx, float hz)
     {
         var b = new Box { t = t, c = localCenter, hx = hx, hz = hz, wc = t.TransformPoint(localCenter), reach = Mathf.Sqrt(hx * hx + hz * hz) };

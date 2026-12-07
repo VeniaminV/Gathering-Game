@@ -76,8 +76,8 @@ public class MobileControls : MonoBehaviour
         Circle(AimCenter, AimR, new Color(0.95f, 0.45f, 0.3f, 0.2f));
         Circle(AimCenter + GameInput.touchAim * AimR, 38 * U, new Color(0.95f, 0.5f, 0.3f, aimId != None ? 0.9f : 0.6f), Data.Name(g.player.Weapon));
         Circle(GatherC, BtnR, new Color(0.45f, 0.78f, 0.4f, GameInput.touchGather ? 0.95f : 0.6f), g.player.focusNode != null ? "Gather" : "gather");
-        bool canInteract = g.player.focusInteract != null;
-        Circle(InteractC, BtnR, new Color(0.38f, 0.66f, 0.92f, canInteract ? 0.9f : 0.3f), "Use");
+        bool canInteract = g.player.focusInteract != null || g.player.driving != null;
+        Circle(InteractC, BtnR, new Color(0.38f, 0.66f, 0.92f, canInteract ? 0.9f : 0.3f), g.player.driving != null ? "Get out" : "Use");
         Circle(WeaponC, BtnR * 0.8f, new Color(0.25f, 0.2f, 0.17f, 0.75f), "Swap");
         var qf = GameManager.I != null && GameManager.I.S != null ? Hotbar.QuickFood() : Item.None; // shows what Heal will eat (pick it in the backpack)
         Circle(HealC, BtnR * 0.8f, new Color(0.3f, 0.6f, 0.38f, 0.8f), qf == Item.None ? "Heal" : Data.Name(qf).Split(' ')[0]);

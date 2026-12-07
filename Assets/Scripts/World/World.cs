@@ -67,6 +67,11 @@ public partial class World : MonoBehaviour
         BuildBase();
         Reserve();
         ReserveOpenings(); // v0.11: the ways into side areas and caves
+        // v0.37: a gravel pad just north of camp where your truck waits
+        Mark(Vehicle.HomeSpot, 3.6f);
+        Art.P(PrimitiveType.Cube, Root, Vehicle.HomeSpot + new Vector3(0, 0.012f, 0), new Vector3(4.6f, 0.02f, 6.2f), Art.Hex("#8E8A80")).name = "Parking";
+        for (int k = -1; k <= 1; k += 2) Art.P(PrimitiveType.Cube, Root, Vehicle.HomeSpot + new Vector3(k * 2.1f, 0.025f, 0), new Vector3(0.1f, 0.004f, 5.6f), Art.Hex("#E8E3D0"));
+        MapRoad(Vehicle.HomeSpot.x, Vehicle.HomeSpot.z, 4.6f, 6.2f, Art.Hex("#8E8A80"));
         BuildSuburb();
         BuildForest();
         BuildCity();
@@ -93,6 +98,7 @@ public partial class World : MonoBehaviour
         BuildAreas(); // side areas, caves, edge walls and scenery (own seed, last)
         rng = new System.Random(3131);
         BuildDens(); // v0.31: guarded dens with a hoard (own seed, after everything else)
+        Vehicle.Make(Root); // v0.37: your truck
         AreaReset.OnLoad(); // v0.35: what you killed in a place stays gone until it resets
         foreach (var bag in G.S.bags.ToArray())
         {

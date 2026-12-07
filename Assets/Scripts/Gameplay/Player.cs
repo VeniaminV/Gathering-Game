@@ -5,6 +5,7 @@ public class Player : MonoBehaviour
     public float speed = 6.5f, maxHealth = 100f;
     public float health;
     public bool dead;
+    public Vehicle driving; // v0.37: in the truck
     public Vector3 aimDir = Vector3.forward;
     public Interactable focusInteract;
     public ResourceNode focusNode;
@@ -49,7 +50,10 @@ public class Player : MonoBehaviour
     Vector3 StartSpot()
     {
         var p = new Vector3(G.S.px, 0, G.S.pz);
-        return World.AreaAt(p) != null || Mathf.Abs(p.x) <= World.HalfW + 80f ? p : World.BaseCenter;
+        p = World.AreaAt(p) != null || Mathf.Abs(p.x) <= World.HalfW + 80f ? p : World.BaseCenter;
+        // saved while driving: wake up next to the truck, not inside it (v0.37)
+        if (Vehicle.I != null && (p - Vehicle.I.transform.position).magnitude < 2.4f) p = Vehicle.I.transform.position + Vehicle.I.transform.right * 2.6f;
+        return p;
     }
 
     public void BuildModel()
@@ -118,6 +122,7 @@ public class Player : MonoBehaviour
             return;
         }
 
+        if (driving != null) { RideAlong(dt); return; }
         bool blocked = G.Blocked;
         Vector2 mv = blocked ? Vector2.zero : GameInput.Move;
         Vector3 move = new Vector3(mv.x, 0, mv.y);
@@ -509,6 +514,7 @@ public class Player : MonoBehaviour
 
     void Die()
     {
+        if (driving != null) driving.Exit(); // thrown out of the truck
         dead = true;
         health = 0;
         deadTimer = 3f;
@@ -546,8 +552,30 @@ public class Player : MonoBehaviour
         popT = 0f;
     }
 
+    // v0.37: you sit in the truck; it does the moving
+    public void SetDriving(Vehicle v, bool on)
+    {
+        driving = on ? v : null;
+        vel = Vector3.zero;
+        cc.enabled = !on;
+        if (rig != null) rig.root.gameObject.SetActive(!on);
+        if (on) { focusInteract = null; focusNode = null; }
+    }
+
+    void RideAlong(float dt)
+    {
+        transform.position = driving.Seat;
+        safeSpot = driving.transform.position;
+        lead = Vector3.Lerp(lead, driving.Forward * driving.speed * 0.45f, 1f - Mathf.Exp(-3f * dt));
+        G.cam.lead = lead;
+        if (!G.Blocked) TickBuffs(dt);
+        if (!G.Blocked && !G.hud.BuildMode && GameInput.InteractDown) driving.Exit();
+    }
+
     public void Teleport(Vector3 p)
     {
+        if (driving != null && ((World.AreaAt(p) != null && World.AreaAt(p).cave) || (World.AreaAt(p) == null && Mathf.Abs(p.x) > World.HalfW + 80f))) driving.Exit(); // caves, the arena: the truck stays parked outside
+        if (driving != null) { driving.MoveTo(p); transform.position = driving.Seat; safeSpot = p; vel = Vector3.zero; lead = Vector3.zero; if (G.cam != null) { G.cam.lead = Vector3.zero; G.cam.Snap(); } return; } // the truck comes along
         cc.enabled = false;
         transform.position = p + Vector3.up * 0.05f;
         cc.enabled = true;

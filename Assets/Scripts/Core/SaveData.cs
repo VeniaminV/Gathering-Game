@@ -64,6 +64,7 @@ public class SaveData
     public int nextRaid = -1;     // raid type picked at dusk
     public List<KV> depleted = new List<KV>(); // mined-out deposits: key -> night it ran out
     public List<KV> caches = new List<KV>();   // explore-site caches: id -> night they were emptied
+    public bool carFixed; public float carFuel, carX, carZ, carYaw; // v0.37: your truck
     public int stashBonus, stashVer;                         // v0.36: extra Stash room (old saves get room for what they already had)
     public List<AreaSave> areaResets = new List<AreaSave>(); // v0.35: places you cleared, and when they come back
     public List<BagSave> bags = new List<BagSave>();         // v0.35: loot bags you dropped when knocked out

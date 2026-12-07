@@ -2656,6 +2656,52 @@ public static partial class Program
                 typeof(Raids).GetMethod("EndRaid", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(G.raids, null);
                 G.S.quest = qWas; G.S.nights = nWas; G.S.time = tWas; G.S.Set(G.S.stats, "raids", raidsWas); G.S.repRaid = repWas;
             }
+            // v0.37: the truck - fix it, fill it, drive it, ram things, travel with it, get out
+            {
+                var v = Vehicle.I;
+                Check(v != null && (v.transform.position - Vehicle.HomeSpot).magnitude < 0.5f, "a broken-down truck waits just north of camp");
+                bool fixedWas = G.S.carFixed; G.S.carFixed = false; G.S.carFuel = 0;
+                G.S.items[(int)Item.SpareParts] = 0; G.S.items[(int)Item.CopperWire] = 0;
+                Check(v.Prompt.StartsWith("Fix the truck"), $"it needs fixing first ({v.Prompt})");
+                v.Interact(G.player);
+                Check(!G.S.carFixed, "without the parts it stays broken");
+                G.S.items[(int)Item.SpareParts] = 4; G.S.items[(int)Item.CopperWire] = 2; DevTools.AddRes(100);
+                int coal0 = G.Total(Res.Coal);
+                v.Interact(G.player);
+                Check(G.S.carFixed && G.S.items[(int)Item.SpareParts] == 0 && G.S.items[(int)Item.CopperWire] == 0, "4 spare parts, 2 copper wire and some scrap fix it");
+                G.S.carFuel = 0; v.Refuel();
+                Check(G.S.carFuel >= Vehicle.TankSize - 0.01f && G.Total(Res.Coal) == coal0 - 4, $"4 coal fill the tank ({G.S.carFuel:0})");
+                G.player.Teleport(v.transform.position + v.transform.right * 2.5f); Frames(2);
+                v.Interact(G.player); Frames(2);
+                Check(v.Driving && G.player.driving == v && !Priv<Models.Rig>(G.player, "rig").root.gameObject.activeSelf, "get in: you're in the driver's seat");
+                v.MoveTo(new Vector3(0, 0, 40)); Frames(1); // out on the open road
+                var start = v.transform.position; float fuel0 = G.S.carFuel;
+                float yaw0 = v.transform.eulerAngles.y;
+                Check(Mathf.Abs(Mathf.DeltaAngle(yaw0, 0)) < 1f, "it's parked facing up the road");
+                v.steer = new Vector2(0, 1); Frames(120); // straight up the road
+                float went = (v.transform.position - start).magnitude;
+                Check(went > 8f && v.speed > 6f, $"push forward and it drives off ({went:0.0} m in 2 s, {v.speed:0.0} m/s)");
+                Check((G.player.transform.position - v.transform.position).magnitude < 0.5f, "you ride along");
+                Check(G.S.carFuel < fuel0, "driving uses fuel");
+                // ram a wolf
+                var wolfR = Enemy.Spawn(EnemyKind.Wolf, v.transform.position + v.Forward * 6f, 0, false); Frames(1);
+                float wHp = wolfR.hp;
+                for (int k = 0; k < 90 && Enemy.All.Contains(wolfR) && wolfR.hp >= wHp; k++) { v.steer = new Vector2(v.Forward.x, v.Forward.z); Frames(1); }
+                Check(!Enemy.All.Contains(wolfR) || wolfR.hp < wHp, "running into a wolf hurts it");
+                float yawA = v.transform.eulerAngles.y;
+                v.steer = new Vector2(Mathf.Sin((yaw0 + 90) * Mathf.Deg2Rad), Mathf.Cos((yaw0 + 90) * Mathf.Deg2Rad)); Frames(60);
+                Check(Mathf.Abs(Mathf.DeltaAngle(v.transform.eulerAngles.y, yaw0 + 90)) < 30f, $"steer toward where you push ({v.transform.eulerAngles.y:0} vs {yaw0 + 90:0})");
+                v.steer = Vector2.zero; Frames(60);
+                // map travel brings the truck
+                var dest = World.BaseCenter + new Vector3(-8, 0, 30);
+                G.player.Teleport(dest); Frames(2);
+                Check(v.Driving && (v.transform.position - dest).magnitude < 3f, "travel by map while driving and the truck comes too");
+                v.steer = null; v.Exit(); Frames(2);
+                Check(!v.Driving && G.player.driving == null && (G.player.transform.position - v.transform.position).magnitude > 1.5f && Priv<Models.Rig>(G.player, "rig").root.gameObject.activeSelf, "get out: you step out beside it");
+                Check(Mathf.Abs(G.S.carX - v.transform.position.x) < 0.01f && Mathf.Abs(G.S.carZ - v.transform.position.z) < 0.01f, "it stays parked where you left it (saved)");
+                G.S.carFixed = fixedWas;
+                if (!fixedWas) { G.S.carX = G.S.carZ = 0; v.MoveTo(Vehicle.HomeSpot); G.S.carX = G.S.carZ = 0; }
+            }
             // the rail yard's train cars stand on the tracks; dungeon rooms have things on their walls
             var cars = G.world.Root.GetComponentsInChildren<Transform>(true).Where(t => t.name == "Train car").ToList();
             Check(cars.Count == 3 && cars.All(t => Mathf.Abs(t.localEulerAngles.y) < 0.1f), $"the train cars stand on the rail yard's tracks ({cars.Count})");

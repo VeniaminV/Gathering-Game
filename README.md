@@ -78,6 +78,13 @@ With a controller, menus get a gold outline: move it with the D-pad or left stic
   - **The backpack screen (Tab / I / the Bag button)** shows you in your armour (head, body, feet, with the weapon in your hand and your tools underneath) on the left, everything you carry in a grid in the middle, and what's selected on the right with what you can do with it (eat, equip, wear / take off, put on a quick slot, use for F). The old list view is the "List" tab.
   - **Quick slots:** 5 slots along the bottom (keys 1-5, or tap). Put weapons, food or meds there. New weapons go on the bar by themselves the first time. Take one off and it stays off.
   - **F eats the food you pick** ("Eat this with F", or tap the F slot with a food selected). Every food is its own stack. If your F food runs out, F eats something else and tells you. The phone Heal button shows what it will eat.
+- **Your truck (v0.37):**
+  - An old pickup waits on a gravel pad just north of camp, by the road. **Fix it** with 4 Spare Parts, 2 Copper Wire, 30 Scrap and 10 Wood. Spare Parts come from the Workshop, parked cars and the junkyard; Copper Wire comes from the Forge.
+  - **Fuel:** 1 Coal = a quarter of a tank, and a full tank goes about 4 km. Use the truck with Coal in your bag to fill it up. The gas station pump gives Coal.
+  - **Driving:** walk up and press E / Use to get in. Push WASD or the stick where you want to go and the truck turns that way, slowing into sharp turns. Pull back hard from a stop to reverse. Heal/F honks. E / Use again gets you out beside it.
+  - It stops at walls, buildings, trees and zones you haven't opened yet. Running into enemies hurts them (more the faster you go), but bosses barely budge.
+  - Map travel while driving brings the truck along. Going into a cave, a dungeon or the Crystal Storm leaves it parked outside. Getting knocked out throws you out of it.
+  - It stays where you park it, through saves. The prompt shows fuel and speed while you drive.
 - **Playtest round 3: icons, upgrades, raids, houses, world, minimap (v0.36):**
   - **Icons:** all 143 hand-painted icons from the Gemini sheets are in (`Assets/Resources/Icons`, cut by `docs/tools/crop_icons.py`). Resources, items, every weapon tier, armour, food, ammo, keycards, relics, decor and gold use them in the backpack, chest, quick slots, cost chips, crafting lists and the Build menu.
   - **Tooltips:** hover (PC) or press and hold (phone) anything in the backpack, a chest, a cost chip, a recipe or a decor piece to see its picture, name and what it's for.
