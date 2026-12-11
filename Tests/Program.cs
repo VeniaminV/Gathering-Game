@@ -675,7 +675,7 @@ public static partial class Program
         Check(pages.SequenceEqual(Enumerable.Range(0, Diary.Pages.Length)), $"each diary page is hidden exactly once ({string.Join(",", pages)})");
         var ranger = WalkIn.All.FirstOrDefault(w => w.id == "ranger");
         var note2 = UnityEngine.Object.FindObjectsByType<NotePickup>(FindObjectsSortMode.None);
-        Check(ranger != null && ranger.Contains(new Vector3(-20, 0, 108)), "ranger's log lies inside the ranger's cabin");
+        Check(ranger != null && ranger.Contains(World.RangerCabin + new Vector3(1.6f, 0, 0)), "ranger's log lies inside the ranger's cabin");
 
         Frames(5);
         G.S.loginClaimed = true; // skip the daily calendar popup so the game isn't paused

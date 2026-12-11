@@ -70,12 +70,31 @@ public partial class World
         for (int i = 0; i < 4; i++) Art.P(PrimitiveType.Cylinder, Root, new Vector3(cx + (i < 2 ? -6 : 6), 0.5f, shore + (i % 2 == 0 ? 23 : 33)), new Vector3(0.4f, 0.4f, 0.4f), Art.Hex("#3D3D3D")); // bollards
 
         var local = new List<Vector3> { new Vector3(cx, z0 + 4, 6f) };
+        // v0.40: the harbor's streets: the road from the way in up to the pier, Harbor Street between the two rows
+        // of houses, and dirt lanes from its ends to the lighthouse and the wreck. Nothing random lands on them.
+        CoastLanes.Clear();
+        Color sandRoad = Art.Hex("#A8916A");
+        void CLane(float ax0, float ax1, float az0, float az1, string name)
+        {
+            Art.P(PrimitiveType.Cube, Root, new Vector3((ax0 + ax1) / 2, 0.025f, (az0 + az1) / 2), new Vector3(ax1 - ax0, 0.02f, az1 - az0), sandRoad).name = name;
+            CoastLanes.Add(new Box { x0 = ax0, x1 = ax1, z0 = az0, z1 = az1 });
+        }
+        CLane(cx - 2f, cx + 2f, z0 + 1f, shore - 1f, "Harbor road");
+        CLane(x0 + 22f, x0 + 101f, z0 + 23.5f, z0 + 28.5f, "Harbor Street");
+        CLane(x0 + 98.5f, x0 + 101.5f, z0 + 28.5f, z0 + 47f, "Lighthouse lane");
+        CLane(x0 + 101.5f, x0 + 108.5f, z0 + 44f, z0 + 47f, "Lighthouse lane end");
+        CLane(x0 + 20.5f, x0 + 23.5f, z0 + 28.5f, z0 + 48.5f, "Wreck lane");
+        bool OnLane(Vector3 p, float r)
+        {
+            foreach (var b in CoastLanes) if (p.x > b.x0 - r - 0.4f && p.x < b.x1 + r + 0.4f && p.z > b.z0 - r - 0.4f && p.z < b.z1 + r + 0.4f) return true;
+            return false;
+        }
         bool Spot(float r, out Vector3 p)
         {
             for (int i = 0; i < 80; i++)
             {
                 p = new Vector3(R(x0 + 2 + r, x0 + W - 2 - r), 0, R(z0 + 2 + r, shore - 2 - r));
-                bool ok = true;
+                bool ok = !OnLane(p, r);
                 foreach (var q in local) if ((q.x - p.x) * (q.x - p.x) + (q.y - p.z) * (q.y - p.z) < (q.z + r + 0.8f) * (q.z + r + 0.8f)) { ok = false; break; }
                 if (!ok) continue;
                 local.Add(new Vector3(p.x, p.z, r));
@@ -135,7 +154,8 @@ public partial class World
             "We sealed our samples in the lab under the harbor and sank the boat to hide them.\n" +
             "If the inland crystal ever dies, the twin will wake. God help whoever is here then.");
 
-        // the harbor town: two rows of shut-up houses, boats pulled up on the sand, nets and crates
+        // the harbor town: two rows of shut-up houses facing each other across Harbor Street (v0.40: the south
+        // row used to face away, so the north row looked at its back yards), boats pulled up on the sand, nets and crates
         Color[] walls = { Art.Hex("#E6D3B3"), Art.Hex("#C8DDE6"), Art.Hex("#E6C8C8"), Art.Hex("#F2E8D5") };
         for (int i = 0; i < 6; i++)
         {
@@ -149,7 +169,7 @@ public partial class World
             var hk = new List<Transform>();
             for (int k = hm; k < Root.childCount; k++) if (Root.GetChild(k) != house) hk.Add(Root.GetChild(k));
             foreach (var k in hk) k.SetParent(house, true);
-            house.localEulerAngles = Vector3.zero;
+            house.localEulerAngles = new Vector3(0, i / 3 == 0 ? 180 : 0, 0); // door onto Harbor Street
             NewArt.Apply(house, i == 4 ? "NetShed" : "HarborHouse", NewArt.Fit.Longest);
         }
         var hatch = new Vector3(cx + 8, 0, z0 + 28);
@@ -198,6 +218,8 @@ public partial class World
         Stairs(Art.Node("Lab hatch", Root, hatch), labEntry, "Climb down the hatch", "dboss_lighthouse", "The hatch is rusted shut. Maybe there's a way to open it from below the lighthouse...");
         spots["lighthouse"] = cellar.position; spots["labhatch"] = hatch; spots["tide"] = TidePlatform;
     }
+
+    public static readonly List<Box> CoastLanes = new List<Box>();
 
     static StairsDoor Stairs(Transform at, Vector3 target, string label, string needFlag, string lockedText)
     {

@@ -33,7 +33,7 @@ public partial class World
 
     public const float SideDepth = 34f, CaveX = 400f, CaveW = 40f;
     readonly List<Vector3> wallGaps = new List<Vector3>(); // (side, z from, z to) openings in the edge walls
-    struct Box { public float x0, x1, z0, z1; }
+    public struct Box { public float x0, x1, z0, z1; }
     readonly List<Box> noScenery = new List<Box>(); // kept clear of edge scenery
 
     // the openings are claimed before anything else in the zones is placed, so they're always clear.
@@ -619,8 +619,27 @@ public partial class World
         for (int i = 0; i < Data.Expeditions.Count; i++) BuildExpedition(Data.Expeditions[i], i);
     }
 
+    public static readonly List<Box> ExpLanes = new List<Box>();
+    // each expedition map's trail (segments in local metres: x from the west wall, z from the south wall; the
+    // maps are 50 x 52, the truck waits at x 28.5, z 3): up the middle to the main place, across, back down the
+    // east side and along the south edge to the truck
+    public static (float ax, float az, float bx, float bz)[] ExpTrails(string id)
+    {
+        float cross = id == "farmhouse" ? 32f : id == "campground" ? 26f : id == "mall" ? 32f : id == "checkpoint" ? 34f : 28.5f;
+        var segs = new List<(float, float, float, float)>
+        {
+            (25f, 6f, 25f, cross),                            // up the middle
+            (id == "farmhouse" || id == "checkpoint" ? 12f : 25f, cross, 46f, cross), // across (west to the barn / the tower first)
+            (46f, cross, 46f, 7f),                            // back down the east side
+            (46f, 7f, 28f, 7f),                               // and along to the truck
+        };
+        if (id == "campground") { segs.Add((25f, 15f, 15f, 15f)); segs.Add((15f, 15f, 15f, 20f)); } // a spur to the fishing dock
+        return segs.ToArray();
+    }
+
     void BuildExpedition(ExpeditionDef d, int index)
     {
+        if (index == 0) ExpLanes.Clear();
         float W = 50, L = 52, x0 = ExpX + index * 80, z0 = d.zone * ZoneLen + 8;
         var a = new Area { id = "exp_" + d.id, name = d.name, zone = d.zone, cave = true, lit = true, x0 = x0, x1 = x0 + W, z0 = z0, z1 = z0 + L };
         float cx = x0 + W / 2;
@@ -701,6 +720,20 @@ public partial class World
         {
             Art.P(PrimitiveType.Cube, Root, p + Vector3.up * size.y / 2, size, c, true);
             Obstacles.Add(Art.Node("solid", Root, p), Vector3.zero, size.x / 2, size.z / 2);
+        }
+
+        // v0.40: a dirt trail that loops from the truck to the main place and back, kept clear of everything
+        // random (trees, rocks, crates, enemies start off it). Local spots: x from the west wall, z from the south wall.
+        var trail = ExpTrails(d.id);
+        Color tc = Color.Lerp(d.ground, Art.Hex("#8C7350"), 0.55f);
+        foreach (var (ax, az, bx, bz) in trail)
+        {
+            float lx0 = x0 + Mathf.Min(ax, bx) - 1.5f, lx1 = x0 + Mathf.Max(ax, bx) + 1.5f, lz0 = z0 + Mathf.Min(az, bz) - 1.5f, lz1 = z0 + Mathf.Max(az, bz) + 1.5f;
+            Art.P(PrimitiveType.Cube, Root, new Vector3((lx0 + lx1) / 2, 0.03f, (lz0 + lz1) / 2), new Vector3(lx1 - lx0, 0.02f, lz1 - lz0), tc).name = "Trail";
+            ExpLanes.Add(new Box { x0 = lx0, x1 = lx1, z0 = lz0, z1 = lz1 });
+            float len = Mathf.Max(Mathf.Abs(bx - ax), Mathf.Abs(bz - az));
+            for (float t = 0; t <= len + 0.01f; t += 2f)
+                Hold(new Vector3(x0 + Mathf.Lerp(ax, bx, len > 0 ? t / len : 0), 0, z0 + Mathf.Lerp(az, bz, len > 0 ? t / len : 0)), 1.4f);
         }
 
         switch (d.id)

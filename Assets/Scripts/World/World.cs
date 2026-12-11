@@ -12,7 +12,7 @@ public partial class World : MonoBehaviour
     public const float BaseHalfX = 17.5f, BaseHalfZ = 17.5f; // v0.31: the camp is a rectangle (it was a circle of BaseRadius)
     public static readonly Vector3 CraterCenter = new Vector3(0, 0, 192);
     public static readonly Vector3 HeartCenter = new Vector3(0, 0, 332);
-    public static readonly Vector3 RangerCabin = new Vector3(-21.6f, 0, 108);
+    public static readonly Vector3 RangerCabin = new Vector3(-13f, 0, 108); // v0.40: closer to the road, its own short path
     public static float WorldEnd => ZoneCount * ZoneLen;
 
     public Transform Root { get; private set; }
@@ -161,6 +161,7 @@ public partial class World : MonoBehaviour
     // boss clearings, truck pads, the spur to a site. Fixed buildings are placed by hand, not here.
     readonly List<Box> keepOut = new List<Box>();
     void KeepOut(float x0, float x1, float z0, float z1) => keepOut.Add(new Box { x0 = x0, x1 = x1, z0 = z0, z1 = z1 });
+    public bool IsKeptOut(Vector3 p, float r) => KeptOut(p, r); // (tests)
     bool KeptOut(Vector3 p, float r)
     {
         foreach (var b in keepOut) if (p.x > b.x0 - r && p.x < b.x1 + r && p.z > b.z0 - r && p.z < b.z1 + r) return true;
@@ -182,12 +183,126 @@ public partial class World : MonoBehaviour
         Vector3[] keep =
         {
             new Vector3(-18, 0, 50), new Vector3(18, 0, 49), new Vector3(18, 0, 100), new Vector3(-14, 0, 122),
-            new Vector3(-20, 0, 108), new Vector3(-20, 0, 160), new Vector3(20, 0, 178), new Vector3(5, 0, 184),
-            new Vector3(-24, 0, 40), new Vector3(22, 0, 152)
+            RangerCabin + new Vector3(1.6f, 0, 0), new Vector3(-20, 0, 160), new Vector3(20, 0, 178), new Vector3(5, 0, 184),
+            new Vector3(-24, 0, 40), StashSpot
         };
         foreach (var k in keep) Mark(k, 2.5f);
         Mark(CraterCenter, 9f);
         Mark(RangerCabin, 4.2f);
+        ReserveLayout();
+    }
+
+    // v0.40: the hand-laid places of the zones past the Suburb -----------------------------------------
+    // Buildings, sites, towers, dens and pads have fixed lots; trees, rocks and clutter still go to random
+    // spots, but never into the roads, lanes, front yards, pads, boss clearings or the ways into side areas.
+    public static readonly Vector3 StashSpot = new Vector3(25, 0, 174);
+    public static readonly float[] RoadHalf = { 3f, 2f, 4f, 2f, 1.5f };
+    public static readonly Vector3[] TowerSpots = { Vector3.zero, new Vector3(9.5f, 0, 78), new Vector3(11f, 0, 145.5f), new Vector3(9.5f, 0, 216), new Vector3(-8.5f, 0, 286) };
+    public static Vector3 TowerPad(int z) => TowerSpots[z] + new Vector3(-Mathf.Sign(TowerSpots[z].x) * 3.7f, 0, 0);
+    public static readonly Dictionary<int, Vector3[]> DenSpots = new Dictionary<int, Vector3[]>
+    {
+        { 1, new[] { new Vector3(22, 0, 130), new Vector3(-19, 0, 84) } },
+        { 2, new[] { new Vector3(-26.5f, 0, 188), new Vector3(24, 0, 191) } },
+        { 3, new[] { new Vector3(-19, 0, 224), new Vector3(-19, 0, 266) } },
+        { 4, new[] { new Vector3(22, 0, 287), new Vector3(-19, 0, 318) } },
+    };
+    // truck pads in front of the caves (the Old Mine's is in OffRoad)
+    public static readonly Vector3 MetroPad = new Vector3(-23.5f, 0, 176), CrystalMinePad = new Vector3(23.5f, 0, 312);
+    public static readonly Vector3 MinePad = new Vector3(-(HalfW - 2.2f) + 6.3f, 0, 25f);
+    // city blocks: (centre, size) - a front row on the avenue, a back street on the west with a second row on it
+    public static readonly (Vector3 c, Vector3 size)[] CityBlocks =
+    {
+        (new Vector3(-13f, 0, 166f), new Vector3(6, 11, 8)), (new Vector3(-13.5f, 0, 184.5f), new Vector3(6, 13, 6)), (new Vector3(-13.5f, 0, 200f), new Vector3(6, 9, 7)),
+        (new Vector3(-27f, 0, 150f), new Vector3(6, 12, 8)), (new Vector3(-27f, 0, 164f), new Vector3(6, 14, 8)), (new Vector3(-27f, 0, 203.5f), new Vector3(6, 10, 6)),
+        (new Vector3(13f, 0, 174f), new Vector3(6, 10, 7)), (new Vector3(13f, 0, 186.5f), new Vector3(5, 8, 6)), (new Vector3(13.5f, 0, 200f), new Vector3(6, 12, 7)),
+    };
+    public const float BackStreetX = -20f;
+    // lanes (x0, x1, z0, z1): the dirt or asphalt strips that join the places to the road
+    public static readonly List<Box> Lanes = new List<Box>();
+
+    void Lane(float x0, float x1, float z0, float z1, Color c, string name = "Lane")
+    {
+        Art.P(PrimitiveType.Cube, Root, new Vector3((x0 + x1) / 2, 0.013f, (z0 + z1) / 2), new Vector3(x1 - x0, 0.02f, z1 - z0), c).name = name;
+        MapRoad((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, c);
+        KeepOut(x0, x1, z0, z1);
+        Lanes.Add(new Box { x0 = x0, x1 = x1, z0 = z0, z1 = z1 });
+    }
+
+    void ReserveLayout()
+    {
+        Lanes.Clear();
+        // road shoulders in every zone past the Suburb (and the city's sidewalks + front yards)
+        for (int z = 1; z < ZoneCount; z++)
+        {
+            float half = z == 2 ? 9f : RoadHalf[z] + 2f;
+            KeepOut(-half, half, z * ZoneLen, (z + 1) * ZoneLen);
+        }
+        // the edges where side areas open: walk in anywhere along them
+        foreach (var (id, side, z0, z1) in new[] { ("orchard", 1, 6f, 52f), ("deepwoods", -1, 76f, 132f), ("railyard", 1, 146f, 202f), ("glacier", -1, 216f, 274f) })
+            KeepOut(side > 0 ? HalfW - 3.5f : -HalfW, side > 0 ? HalfW : -HalfW + 3.5f, z0, z1);
+        // the gate bosses fight you in the open, just south of their gate
+        foreach (float gz in new[] { 140f, 210f, 280f }) KeepOut(-9f, 9f, gz - 13f, gz - 1f);
+        // towers: the tower, and a pad on its road side (where you arrive and park)
+        for (int z = 1; z < ZoneCount; z++)
+        {
+            Mark(TowerSpots[z], 2.6f);
+            var pad = TowerPad(z);
+            KeepOut(pad.x - 1.8f, pad.x + 1.8f, pad.z - 3.5f, pad.z + 3.5f);
+        }
+        // dens: a clean circle round the hoard
+        foreach (var kv in DenSpots) foreach (var d in kv.Value) { Mark(d, 4.5f); KeepOut(d.x - 3.5f, d.x + 3.5f, d.z - 3.5f, d.z + 3.5f); }
+        // sites
+        foreach (var kv in SiteFixed) Mark(kv.Value.c, kv.Value.room);
+        // walk-ins and their front yards (the yard runs from the door to the road)
+        void Yard(Vector3 c, float halfAlong, float depth)
+        {
+            Mark(c, Mathf.Max(halfAlong, depth / 2) + 0.6f);
+            float front = Mathf.Abs(c.x) - depth / 2;
+            if (c.x > 0) KeepOut(RoadHalf[ZoneAt(c.z)], front, c.z - halfAlong, c.z + halfAlong);
+            else KeepOut(-front, -RoadHalf[ZoneAt(c.z)], c.z - halfAlong, c.z + halfAlong);
+        }
+        plots["hunter"] = new Vector3(12f, 0, 90f); Yard(plots["hunter"], 2.8f, 4.6f);
+        Yard(RangerCabin, 2.8f, 4.6f);
+        plots["store"] = new Vector3(-12.2f, 0, 150f); Yard(plots["store"], 4.2f, 6.4f);
+        plots["pharmacy"] = new Vector3(12.3f, 0, 156f); Yard(plots["pharmacy"], 4.2f, 6.4f);
+        plots["hut"] = new Vector3(10.5f, 0, 230f); Yard(plots["hut"], 3.5f, 5f);
+        foreach (var b in CityBlocks) Mark(b.c, Mathf.Max(b.size.x, b.size.z) / 2 + 0.4f);
+        foreach (var p in new[] { MetroPad, CrystalMinePad }) { Mark(p, 2.6f); KeepOut(p.x - 3f, p.x + 3f, p.z - 2.2f, p.z + 2.2f); }
+        BuildLanes();
+    }
+
+    // the lanes, streets and pads themselves (drawn once the ground is down)
+    void BuildLanes()
+    {
+        Color dirt = Art.Hex("#A68B5B"), gravel = Art.Hex("#8E8A80"), asphalt = Art.Hex("#55565A"), snow = Art.Hex("#C9D3DA"), violet = Art.Hex("#6A5A78");
+        Color[] zc = { dirt, dirt, gravel, snow, violet };
+        for (int z = 1; z < ZoneCount; z++)
+        {
+            var pad = TowerPad(z);
+            Lane(pad.x - 1.7f, pad.x + 1.7f, pad.z - 3.4f, pad.z + 3.4f, zc[z] * 0.92f, "Tower pad");
+        }
+        // Forest: the cabins' paths, the quarry's track
+        Lane(RoadHalf[1], 9.6f, 89.2f, 90.8f, dirt, "Hunter's path");
+        Lane(-10.8f, -RoadHalf[1], 107.2f, 108.8f, dirt, "Ranger's path");
+        var q = SiteFixed[1];
+        Lane(RoadHalf[1], q.c.x - q.room + 0.4f, q.c.z - 1.6f, q.c.z + 1.6f, dirt, "Quarry track");
+        // City: cross streets, the back street, the way to the junkyard
+        Lane(BackStreetX - 2f, BackStreetX + 2f, 144f, 207f, asphalt, "Back street");
+        Lane(BackStreetX + 2f, -5.5f, 156f, 160f, asphalt, "Cross street");
+        Lane(MetroPad.x - 3f, -5.5f, 174f, 178f, asphalt, "Metro street");
+        Lane(5.5f, HalfW - 3.5f, 164f, 168f, asphalt, "Rail yard street");
+        var j = SiteFixed[2];
+        Lane(5.5f, j.c.x - j.room + 0.4f, 148f, 151f, gravel, "Junkyard lane");
+        Lane(MetroPad.x - 3f, MetroPad.x + 3f, MetroPad.z - 2.2f, MetroPad.z + 2.2f, gravel, "Parking");
+        // Frozen: the hut's path, the plane's track
+        Lane(RoadHalf[3], 7.4f, 227.4f, 229f, snow * 0.9f, "Hut path"); // the hut's door is 1.8 m off its middle
+        var pl = SiteFixed[3];
+        Lane(RoadHalf[3], pl.c.x - pl.room + 0.4f, pl.c.z - 1.6f, pl.c.z + 1.6f, snow * 0.9f, "Plane track");
+        // Hollow: the grotto's path, the road to the Crystal Mine and its pad
+        var g = SiteFixed[4];
+        Lane(RoadHalf[4], g.c.x - g.room + 0.4f, g.c.z - 1.6f, g.c.z + 1.6f, violet, "Grotto path");
+        Lane(RoadHalf[4], CrystalMinePad.x - 3f, CrystalMinePad.z - 1.6f, CrystalMinePad.z + 1.6f, violet, "Mine road");
+        Lane(CrystalMinePad.x - 3f, CrystalMinePad.x + 3f, CrystalMinePad.z - 2.2f, CrystalMinePad.z + 2.2f, violet * 0.9f, "Parking");
     }
 
     // ground --------------------------------------------------------------
@@ -739,6 +854,10 @@ public partial class World : MonoBehaviour
     public static readonly Dictionary<int, (Vector3 c, float room)> SiteFixed = new Dictionary<int, (Vector3, float)>
     {
         { 0, (new Vector3(22.8f, 0, 38f), 5f) },
+        { 1, (new Vector3(18f, 0, 114f), 5f) },
+        { 2, (new Vector3(22.5f, 0, 153.5f), 4.8f) },
+        { 3, (new Vector3(16f, 0, 270f), 5f) },
+        { 4, (new Vector3(15.5f, 0, 300f), 5f) },
     };
 
     // v0.38: now and then a place off the main road, always on its own dirt lane (playtest: "some houses or
@@ -827,7 +946,6 @@ public partial class World : MonoBehaviour
 
     void BuildForest()
     {
-        Plot("hunter", 1, 4.2f, 84);
         for (int i = 0; i < 26; i++) Node(1, Res.Wood, 10, 0.6f, t => Models.PineTree(t));
         for (int i = 0; i < 10; i++) Node(1, Res.Stone, 7, 0.9f, t => Models.Rock(t));
         for (int i = 0; i < 4; i++) Node(1, Res.Scrap, 5, 0.9f, t => Models.ScrapPile(t));
@@ -839,16 +957,14 @@ public partial class World : MonoBehaviour
 
         // ranger's cabin: log #2 is on the floor inside
         Houses.LogCabin(Root, RangerCabin, -90, "ranger", "Ranger's cabin", true);
-        Crate(new Vector3(22, 0, 120));
+        Crate(new Vector3(25.5f, 0, 123));
         Crate(new Vector3(-10, 0, 90));
     }
 
     void BuildCity()
     {
-        Plot("store", 2, 5.4f, 146);
-        Plot("pharmacy", 2, 5.4f, 146);
-        Scatter(2, 9, 4.5f, p => Models.Building(Root, p, new Vector3(R(5, 8), R(6, 14), R(5, 8)), rng.Next(0, 4) * 90, true), 146);
-        HoldSiteLot(2);
+        // v0.40: blocks along the streets, each with street frontage (see CityBlocks)
+        foreach (var b in CityBlocks) Models.Building(Root, b.c, b.size, b.c.x < 0 ? 90 : -90, true);
         Scatter(2, 8, 2f, p => Models.Car(Root, p, R(0, 360), new[] { Art.Hex("#7A7A7A"), Art.Hex("#A05A3A"), Art.Hex("#3A5A7A") }[rng.Next(0, 3)]), 146);
         Scatter(2, 10, 1.2f, p => Models.Rubble(Root, p, rng), 146);
         for (int i = 0; i < 16; i++) Node(2, Res.Scrap, 6, 0.9f, t => Models.ScrapPile(t));
@@ -863,6 +979,7 @@ public partial class World : MonoBehaviour
         for (int i = 0; i < 14; i++)
         {
             float a = i * (360f / 14) * Mathf.Deg2Rad;
+            if (Mathf.Abs(Mathf.Sin(a) * 8.5f) < 6.2f) { R(0, 1); R(0, 1); R(0, 1); R(0, 1); continue; } // v0.40: the avenue runs through the crater: no rocks on it
             Art.P(PrimitiveType.Cube, crater, new Vector3(Mathf.Sin(a) * 8.5f, 0.5f, Mathf.Cos(a) * 8.5f), new Vector3(R(1.5f, 2.5f), R(0.6f, 1.4f), 1.2f),
                 new Vector3(R(-15, 15), -i * (360f / 14), R(-20, 20)), Art.Hex("#5A5060"), true);
         }
@@ -876,9 +993,9 @@ public partial class World : MonoBehaviour
             Vector3 p = CraterCenter + new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * 5f;
             CrystalNode(p, 2);
         }
-        Crate(new Vector3(-24, 0, 150));
-        Crate(new Vector3(25, 0, 165));
-        Crate(new Vector3(-6, 0, 200));
+        Crate(new Vector3(-27, 0, 157));
+        Crate(new Vector3(26.5f, 0, 161));
+        Crate(new Vector3(-17.2f, 0, 192.5f));
     }
 
     void CrystalNode(Vector3 p, int zone)
@@ -894,17 +1011,17 @@ public partial class World : MonoBehaviour
     {
         const int Z = 3;
         // research station in the middle
-        Models.Dome(Root, new Vector3(9, 0, 252), 7f);
-        Models.Dome(Root, new Vector3(16, 0, 244), 5f);
-        Models.Dish(Root, new Vector3(20, 0, 256));
-        Models.Container(Root, new Vector3(4, 0, 244), 90, Art.Hex("#C0504D"));
+        // v0.40: the station sits east of the road behind the hut; the containers are off the road
+        Models.Dome(Root, new Vector3(11, 0, 255), 7f);
+        Models.Dome(Root, new Vector3(19, 0, 242), 5f);
+        Models.Dish(Root, new Vector3(21.5f, 0, 257));
+        Models.Container(Root, new Vector3(24.5f, 0, 232), 0, Art.Hex("#C0504D"));
         Models.Container(Root, new Vector3(-8, 0, 262), 10, Art.Hex("#4F81BD"));
         Models.Container(Root, new Vector3(-12, 0, 230), 70, Art.Hex("#E0B040"));
-        foreach (var p in new[] { new Vector3(9, 0, 252), new Vector3(16, 0, 244), new Vector3(20, 0, 256), new Vector3(4, 0, 244), new Vector3(-8, 0, 262), new Vector3(-12, 0, 230) })
+        foreach (var p in new[] { new Vector3(11, 0, 255), new Vector3(19, 0, 242), new Vector3(21.5f, 0, 257), new Vector3(24.5f, 0, 232), new Vector3(-8, 0, 262), new Vector3(-12, 0, 230) })
             Mark(p, 4f);
         Mark(new Vector3(-18, 0, 248), 2.5f);
         Mark(new Vector3(12, 0, 247), 2f);
-        Plot("hut", 3, 4.6f);
         DayNight.NightLights.Add(Art.PointLight(Models.LampPost(Root, new Vector3(5, 0, 249)), new Vector3(0, 2.6f, 0), Art.Hex("#BFE3FF"), 10, 2));
 
         for (int i = 0; i < 18; i++) Node(Z, Res.Wood, 10, 0.6f, t => Models.SnowPine(t));
@@ -939,7 +1056,7 @@ public partial class World : MonoBehaviour
         Mark(new Vector3(-17, 0, 302), 7f);
         Models.Car(Root, new Vector3(-9, 0, 296), 120, Color.white);
         Mark(new Vector3(-9, 0, 296), 2f);
-        Mark(new Vector3(9, 0, 312), 2f);
+        Mark(new Vector3(7, 0, 316.5f), 2f);
 
         Scatter(Z, 12, 1.5f, p => { var t = Art.Node("Spire", Root, p); t.localScale = Vector3.one * R(0.8f, 1.5f); Models.Spire(t, true, false); });
         for (int i = 0; i < 12; i++) if (TryPlace(Z, 0.8f, out var cp) && i % 3 != 2) CrystalNode(cp, Z); // keep the rng draws, fewer crystals
@@ -1177,6 +1294,7 @@ public partial class World : MonoBehaviour
         for (int z = 0; z < ZoneCount; z++)
         {
             int made = 0;
+            if (DenSpots.TryGetValue(z, out var fixedDens)) { foreach (var d in fixedDens) MakeDen(z, made++, d, packs[z]); continue; } // v0.40
             for (int tries = 0; tries < 2 && made < 2; tries++)
             {
                 // the most open spot left in the zone (off the road)
@@ -1234,12 +1352,7 @@ public partial class World : MonoBehaviour
     {
         for (int z = 1; z < ZoneCount; z++)
         {
-            if (!TryPlace(z, 2.6f, out var p, true, z * ZoneLen + 6f, 1f) && !TryPlace(z, 2.2f, out p, true, -1, 1f))
-            {
-                // crowded zone: take the most open spot there is
-                if (Clearing(z, out p) < 2.2f) { Debug.LogWarning("No room for tower " + z); continue; }
-                Mark(p, 2.2f);
-            }
+            var p = TowerSpots[z]; // v0.40: fixed, with a pad on its road side
             var t = Art.Node("Travel tower " + z, Root, p);
             t.rotation = Quaternion.Euler(0, p.x > 0 ? -90 : 90, 0); // face the road
             var ruin = Models.RadioMast(t, false);
@@ -1492,7 +1605,7 @@ public partial class World : MonoBehaviour
     {
         Note("note1", "Crumpled evacuation flyer", new Vector3(18, 0, 49),
             "EVACUATION NOTICE\nAll residents report to the stadium immediately.\nDo NOT touch the purple stones. Repeat: do NOT touch the stones.\n\n(scribbled on the back)\nMom - we went north with the Hendersons. Wait for us. - J");
-        Note("note2", "Ranger's log", new Vector3(-20, 0, 108),
+        Note("note2", "Ranger's log", RangerCabin + new Vector3(1.6f, 0, 0),
             "Day 12. The crystals up in the hills are growing. I measured one yesterday - it's 4 cm bigger.\nThe deer won't go near them anymore. The wolves do. Their eyes glow now.\nSomething hums at night. I'm heading to the city to find the research team.");
         Note("note3", "Research log #3", new Vector3(5, 0, 184),
             "It isn't a mineral.\nThe crystal reacts to heat, to sound... to us. It is ALIVE, and it is spreading out from the crater.\nThe meteor wasn't the disaster. What it carried is.\nIf anyone finds this: don't let it reach the forest.");
@@ -1505,10 +1618,10 @@ public partial class World : MonoBehaviour
             "Bring 3 Cooked Meat", () => G.S.items[(int)Item.CookedMeat] >= 3, () => G.S.items[(int)Item.CookedMeat] -= 3);
         Note("note4", "Research log #7", new Vector3(12, 0, 247),
             "The fragments in the city are only roots.\nThe core - we call it the Heart - burrowed north into the old hospital grounds. Everything the crystal touches, it listens through.\nIt feeds on warmth. That's why it froze this station solid.\nA lantern made of tuned crystal can quiet it long enough to get close.");
-        Note("note5", "Research log #9 (final)", new Vector3(9, 0, 312),
+        Note("note5", "Research log #9 (final)", new Vector3(7, 0, 316.5f),
             "If the Heart breaks, the network goes dark. The crystals will stop growing.\nThe mutated animals might even recover. People too, maybe.\nI'm out of time. Whoever finds this - finish it.\n- Ilse");
         QuestPickup("locket", "Mara's locket", new Vector3(-24, 0, 40));
-        QuestPickup("stash", "Raider stash", new Vector3(22, 0, 152));
+        QuestPickup("stash", "Raider stash", StashSpot);
     }
 
     void Note(string id, string title, Vector3 pos, string body)
