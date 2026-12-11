@@ -1,5 +1,21 @@
 # 3D models
 
+## v0.39: low-poly redo
+148 world objects were rebuilt as flat-coloured, chunky low-poly models (the clean look of the blocky houses, oak trees
+and old furniture) and replace their CellCog versions under the same names, so the game code didn't change. They're
+built in Blender from code: `docs/tools/lowpoly/` (see its README). Most are 100-1,500 triangles (CellCog: 3k-15k),
+the folder went from 343 MB to ~140 MB, and they all share one palette texture (`Textures/Palette.png`) and one material.
+
+**Low-poly now:** Anvil, ApartmentRuin, Backyard, Barrel, Barricade, BaseballBat, Bed, Bench, BerryBush, Bookshelf, Boxcar, BunkBeds, BusStop, CampCabin, Campfire, CaravanWagon, CargoPlane, CashCounter, CaveEntrance, Checkpoint, CityBuilding, Coal, CompoundBow, Container, CookingPot, CopperOre, Crate, Crater, CrystalLampPost, CrystalNode, CrystalRock, CrystalSpire, CrystalSword, CrystalTree, Dagger, Desk, Dock, DogBed, Doghouse, DrinksCooler, ElectricFence, ExpeditionTable, FallenLog, Farmhouse, Fence, FiberBush, FighterAxe, FishingBoat, FlagPole, Flowers, Footlocker, Forge, Fridge, GasPump, GasStation, GatePosts, Generator, GoldOre, GrassTuft, GrottoArch, GunsmithStall, HarborHouse, HeartPillar, Hospital, HunterCabin, HuntingBow, Hydrant, IceHole, IcyRock, IronAxe, IronOre, IronPickaxe, JunkStack, KitchenCabinet, Lab, LampPost, Lighthouse, Locker, Longbow, LootCrate, Machete, Mailbox, MedFridge, MedShelf, MetalBat, MetroEntrance, MineEntrance, MossBoulder, Mushrooms, NailBat, NetShed, Nightstand, PantryShelf, PickupTruck, PicnicTable, Pier, Pistol, Planter, Quarry, RadarDome, RadioMast, RadioStation, RangerCabin, Reeds, RockCluster, Rubble, RuinedHouse, RustyCar, SatDish, Scarecrow, ScrapAxe, ScrapPickaxe, ScrapPile, ShipWreck, ShopShelf, Signpost, SnowPile, Snowman, SolarPanel, SpikeTrap, StairsDown, Stash, StoneAxe, StoneNode, StonePickaxe, StormRift, StreetLamp, Stump, SupplyDrop, Sword, TanningRack, TargetBoard, Tent, Toolbox, TrafficLight, TravelTower, TrophyShelf, Turret, VaultDoor, VeggieGarden, VineStreetlight, Wall, WarSpear, Wardrobe, Well, WolfDen, WoodPile, WoodenBow
+
+**Still CellCog:** the characters, creatures, bosses and robots; PineTree, SnowyPine; the six zone hills and Cliff;
+Workshop, WorkshopRuined, WorkshopUpgraded; Pharmacy, ResearchHut, CornerStore (not used); CrystalBlade, CrystalLantern,
+CrystalRifle, FarmPlot, FishingRod, MinersLamp, TwinDaggers (not used). Still blocks on purpose: see `Blocky` in NewArt.cs.
+
+Previews of every model: `docs/model-previews/<Name>_preview.png` (low-poly renders for the redone ones).
+
+## Earlier: CellCog
+
 All 218 CellCog models are in `Assets/Resources/Models/<Name>.fbx` (image-to-3D from the Gemini reference sheets, trimmed in Blender, one mesh each, texture embedded; front facing +Z in Unity, the same way the blocky versions face). `World/NewArt.cs` swaps a model in wherever the code asks for its name; anything not asked for yet keeps its blocks. 1 m = 1 unit, base at the origin.
 
 - Characters and creatures: 18k triangles, 1K texture (Player, PlayerGirl and bosses: 2K).

@@ -2856,6 +2856,9 @@ public static partial class Program
             var wolf = Enemy.Spawn(EnemyKind.Wolf, World.BaseCenter + new Vector3(30, 0, 30), 0, false); Frames(1);
             var model = wolf.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "model Wolf");
             Check(model != null && model.GetComponentsInChildren<Renderer>().All(r => r.sharedMaterial != null && r.sharedMaterial.mainTexture == wolfTex), "the model is painted with its own texture (they came out white before)");
+            var palTex = new Texture2D(4, 4); Resources.Fake["Models/Textures/Palette"] = palTex; // v0.39: low-poly models share the palette
+            var batMat = NewArt.Paint("BaseballBat", null);
+            Check(batMat != null && batMat.mainTexture == palTex && batMat != NewArt.Paint("Wolf", null), "a low-poly model with no texture of its own is painted with the shared palette");
             var blocks = Priv<Models.Rig>(wolf, "rig").root.GetComponentsInChildren<Renderer>(true).Where(r => model == null || !r.transform.IsChildOf(model)).ToList();
             Check(model != null && blocks.Count > 3 && blocks.All(r => !r.enabled), $"a wolf gets its 3D model and the blocks are hidden ({blocks.Count} blocks)");
             if (model != null)
@@ -2917,21 +2920,22 @@ public static partial class Program
             Check(bm != null && mbb.size.z > mbb.size.y && Mathf.Abs(mbb.size.z - bb.size.z) < 0.05f, $"a held bat lies along the arm like the blocky one ({mbb.size} vs {bb.size})");
             G.S.batTier = bt;
             UnityEngine.Object.Destroy(hand.gameObject);
-            // a turned model (the wardrobe is 26.75 degrees off square) is straightened before it's sized, so it isn't skewed
-            var fakeW = FakeModel("Wardrobe", new Vector3(1, 2, 0.6f), Vector3.zero);
+            // a turned model (the research hut is 9 degrees off square) is straightened before it's sized, so it isn't skewed
+            // (v0.39: the low-poly models are built square, so only CellCog ones like this are still in the table)
+            var fakeW = FakeModel("ResearchHut", new Vector3(1, 2, 0.6f), Vector3.zero);
             var wn = Art.Node("test wardrobe", G.world.Root, World.BaseCenter + new Vector3(44, 0, 44));
             Art.P(PrimitiveType.Cube, wn, new Vector3(0, 1, 0), new Vector3(1.2f, 2f, 0.6f), new Color(.5f, .5f, .5f));
-            var wm = NewArt.Apply(wn, "Wardrobe", NewArt.Fit.Stretch);
+            var wm = NewArt.Apply(wn, "ResearchHut", NewArt.Fit.Stretch);
             var mesh = wm == null ? null : wm.Find("mesh");
-            Check(mesh != null && Mathf.Abs(Mathf.DeltaAngle(mesh.localEulerAngles.y, 26.75f)) < 0.1f, $"a turned model is turned square first ({(mesh != null ? mesh.localEulerAngles.y : -1):0.00} deg)");
+            Check(mesh != null && Mathf.Abs(Mathf.DeltaAngle(mesh.localEulerAngles.y, 9f)) < 0.1f, $"a turned model is turned square first ({(mesh != null ? mesh.localEulerAngles.y : -1):0.00} deg)");
             UnityEngine.Object.Destroy(wn.gameObject); UnityEngine.Object.Destroy(fakeW);
             // v0.31 playtest fixes
             {
-                var fb = FakeModel("Bed", new Vector3(1.4f, 0.9f, 1.05f), new Vector3(0, 0.45f, 0)); // long along x, like the real one
+                var fb = FakeModel("Bed", new Vector3(1.1f, 0.9f, 2.1f), new Vector3(0, 0.45f, 0)); // v0.39: the low-poly bed is built along z, headboard at +z
                 var bn = Art.Node("test bed", G.world.Root, World.BaseCenter + new Vector3(44, 0, 40));
                 Houses.Bed(bn, new Color(0.3f, 0.4f, 0.8f));
                 var bedM = bn.Find("model Bed")?.Find("mesh");
-                Check(bedM != null && Mathf.Abs(Mathf.DeltaAngle(bedM.localEulerAngles.y, -90f)) < 0.5f, "the bed model is turned so its headboard is where the blocky bed's is");
+                Check(bedM != null && Mathf.Abs(Mathf.DeltaAngle(bedM.localEulerAngles.y, 0f)) < 0.5f, "the bed model needs no turn: its headboard is where the blocky bed's is (v0.39)");
                 UnityEngine.Object.Destroy(bn.gameObject); UnityEngine.Object.Destroy(fb);
                 var fs = FakeModel("ShopShelf", new Vector3(1.55f, 1.6f, 0.7f), new Vector3(0, 0.8f, 0));
                 var sn = Art.Node("test shelf", G.world.Root, World.BaseCenter + new Vector3(44, 0, 36));

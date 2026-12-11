@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// v0.25: the CellCog 3D models (Assets/Resources/Models/<key>.fbx). A model replaces the blocky version of the same
+// v0.25: the 3D models (Assets/Resources/Models/<key>.fbx). v0.39: most world objects are now flat-coloured low-poly
+// models built in Blender from code (docs/tools/lowpoly), painted with a palette texture (Textures/<key>.png);
+// characters, creatures, pines, hills and the workshop are still the CellCog ones. A model replaces the blocky version of the same
 // thing: it's sized and placed like the blocks were, and the blocks are hidden. Their colliders stay, so gameplay
 // doesn't change. Anything without a model yet keeps its blocks. Settings > "3D models" switches back to blocks.
 public static partial class NewArt
@@ -14,7 +16,6 @@ public static partial class NewArt
     // if a model faces the wrong way in game, turn it here (degrees around up)
     static readonly Dictionary<string, float> Yaw = new Dictionary<string, float>
     {
-        ["Bed"] = -90f, // v0.31: the bed model lies along x with the headboard at +x; the blocky bed's headboard is at +z
     };
     // v0.31 playtest: these keep their blocks (the model didn't work out: power poles came with loose cut wires and no
     // line between them, the oak/apple trees were blobby)
@@ -54,11 +55,16 @@ public static partial class NewArt
     // v0.29: the colour. Each model file carries its texture, but under a name with no file type ("Image_0"), so Unity
     // couldn't load it and every model came out white. The textures now sit next to the models as
     // Models/Textures/<key>.jpg, and every copy of a model is painted with its own one here.
+    // v0.39: the low-poly models have no texture of their own: they're coloured through one shared palette
+    // (Textures/Palette.png), so they all share one material and Unity can batch them together.
     static readonly Dictionary<string, Material> paint = new Dictionary<string, Material>();
+    static readonly Dictionary<Texture2D, Material> byTex = new Dictionary<Texture2D, Material>();
     public static Material Paint(string key, Material like)
     {
         if (paint.TryGetValue(key, out var mat)) return mat;
         var tex = Resources.Load<Texture2D>("Models/Textures/" + key);
+        if (tex == null && Get(key) != null && !key.Contains("_")) tex = Resources.Load<Texture2D>("Models/Textures/Palette");
+        if (tex != null && byTex.TryGetValue(tex, out var shared)) { paint[key] = shared; return shared; }
         if (tex != null)
         {
             var sh = Shader.Find("SurvivalCraft/Model"); // matte, two-sided (Resources/Shaders/Model.shader)
@@ -69,6 +75,7 @@ public static partial class NewArt
             if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0.12f); // matte, like the rest of the game
             if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
             mat.enableInstancing = true;
+            byTex[tex] = mat;
         }
         paint[key] = mat;
         return mat;
@@ -267,8 +274,9 @@ public static partial class NewArt
     {
         ["HouseRuined"] = new Shape { h = 4.0f, w = 4.16f, d = 3.2f, cx = 0.12f, cz = -0.2f, eave = 2.0f },
         ["HouseRebuilt"] = new Shape { h = 4.0f, w = 3.7f, d = 2.7f, cx = 0f, cz = -0.15f, eave = 1.95f, chimney = new Vector3(1.09f, 4.0f, -0.67f) },
-        ["RangerCabin"] = new Shape { h = 4.5f, w = 4.2f, d = 3.95f, cx = 0f, cz = -0.12f, eave = 2.1f },
-        ["HunterCabin"] = new Shape { h = 4.5f, w = 4.45f, d = 4.6f, cx = 0f, cz = -0.09f, eave = 2.3f },
+        // v0.39: the low-poly cabins
+        ["RangerCabin"] = new Shape { h = 3.65f, w = 4.2f, d = 3.95f, cx = 0f, cz = -0.161f, eave = 2.1f, chimney = new Vector3(-1.30f, 3.57f, -1.06f) },
+        ["HunterCabin"] = new Shape { h = 4.05f, w = 4.45f, d = 4.6f, cx = 0f, cz = -0.075f, eave = 2.3f, chimney = new Vector3(1.40f, 3.95f, -1.28f) },
         // v0.31: the porch counts as part of the house (it spilled ~3 m onto the path): back wall to just short of the porch's front
         ["HouseUpgraded"] = new Shape { h = 4.5f, w = 4.2f, d = 4.07f, cx = 0.1f, cz = 0.035f, eave = 2.0f, chimney = new Vector3(1.85f, 4.5f, -1.38f) },
     };
