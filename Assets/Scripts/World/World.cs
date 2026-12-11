@@ -107,7 +107,7 @@ public partial class World : MonoBehaviour
         }
 
         // the camp was laid out again in v0.11: anything you'd placed where a building or path now sits comes back to you in full
-        if (G.S.layout < 1)
+        if (G.S.layout < 2)
         {
             var refund = new int[Data.ResCount];
             foreach (var d in G.S.decor.ToArray())
@@ -118,8 +118,8 @@ public partial class World : MonoBehaviour
                 G.S.decor.Remove(d);
             }
             for (int i = 0; i < refund.Length; i++) if (refund[i] > 0) G.AddStored((Res)i, refund[i]);
-            if (System.Array.Exists(refund, v => v > 0)) G.Toast("Camp got reorganised! Some of your decor was packed up: " + Data.CostText(refund));
-            G.S.layout = 1;
+            if (System.Array.Exists(refund, v => v > 0)) G.Toast("Camp and Maple Street got reorganised! Some of your decor was packed up: " + Data.CostText(refund));
+            G.S.layout = 2;
         }
         foreach (var d in G.S.decor) SpawnDecor(d, false);
         for (int i = 1; i <= G.S.robots; i++) SpawnRobot("robot" + i);
@@ -148,6 +148,7 @@ public partial class World : MonoBehaviour
             p = new Vector3(R(-HalfW + 2 + margin, HalfW - 2 - margin), 0, R(zMin, (zone + 1) * ZoneLen - 4 - margin));
             if (InBase(p, r + 3)) continue;
             if (avoidRoad && Mathf.Abs(p.x) < 4f + r) continue;
+            if (KeptOut(p, r)) continue;
             if (!Free(p, r)) continue;
             Mark(p, r);
             return true;
@@ -156,11 +157,31 @@ public partial class World : MonoBehaviour
         return false;
     }
 
+    // v0.38: places that random clutter (trees, rocks, cars, stashes) must stay out of: streets, front yards,
+    // boss clearings, truck pads, the spur to a site. Fixed buildings are placed by hand, not here.
+    readonly List<Box> keepOut = new List<Box>();
+    void KeepOut(float x0, float x1, float z0, float z1) => keepOut.Add(new Box { x0 = x0, x1 = x1, z0 = z0, z1 = z1 });
+    bool KeptOut(Vector3 p, float r)
+    {
+        foreach (var b in keepOut) if (p.x > b.x0 - r && p.x < b.x1 + r && p.z > b.z0 - r && p.z < b.z1 + r) return true;
+        return false;
+    }
+    float KeepOutDist(float x, float z)
+    {
+        float best = float.MaxValue;
+        foreach (var b in keepOut)
+        {
+            float dx = Mathf.Max(Mathf.Max(b.x0 - x, 0), x - b.x1), dz = Mathf.Max(Mathf.Max(b.z0 - z, 0), z - b.z1);
+            best = Mathf.Min(best, Mathf.Sqrt(dx * dx + dz * dz));
+        }
+        return best;
+    }
+
     void Reserve()
     {
         Vector3[] keep =
         {
-            new Vector3(-18, 0, 50), new Vector3(14, 0, 42), new Vector3(12, 0, 46), new Vector3(18, 0, 100), new Vector3(-14, 0, 122),
+            new Vector3(-18, 0, 50), new Vector3(18, 0, 49), new Vector3(18, 0, 100), new Vector3(-14, 0, 122),
             new Vector3(-20, 0, 108), new Vector3(-20, 0, 160), new Vector3(20, 0, 178), new Vector3(5, 0, 184),
             new Vector3(-24, 0, 40), new Vector3(22, 0, 152)
         };
@@ -647,12 +668,33 @@ public partial class World : MonoBehaviour
     {
         Color[] walls = { Art.Hex("#E6D3B3"), Art.Hex("#C8DDE6"), Art.Hex("#E6C8C8"), Art.Hex("#D8E6C8") };
         Color[] roofs = { Art.Hex("#8E4B3A"), Art.Hex("#4A5A7A"), Art.Hex("#6A4A3A") };
-        int h = 0;
-        // Maple Street: walk-in houses you can search (one diary page in each of the first six)
-        Scatter(0, 7, 5f, p => { var wi = Houses.SuburbHouse(Root, p, FaceRoad(p), rng.Next(0, 4), h, walls[h % 4], roofs[h % 3]); HouseFront(wi, h); h++; }, 30, 1.5f);
-        mapleHouses = h;
-        HoldSiteLot(0);
-        Models.Car(Root, new Vector3(12, 0, 46), 35, Art.Hex("#4F7CAC"));
+        // Maple Street (v0.38): one row of houses each side of the main road, all facing it, none behind another.
+        // Even numbers on the west side, odd on the east; every other house has a driveway with a pickup.
+        // (one diary page in each of the first six)
+        foreach (var lot in MapleLots)
+        {
+            var p = new Vector3(lot.x, 0, lot.z);
+            bool onRoad = lot.rot == OnRoad;
+            var wi = Houses.SuburbHouse(Root, p, onRoad ? FaceRoad(p) : lot.rot, lot.variant, lot.index, walls[lot.index % 4], roofs[lot.index % 3]);
+            Mark(p, 4.6f);
+            if (onRoad) HouseFront(wi, lot.index, lot.drive);
+        }
+        OffRoad();
+        mapleHouses = MapleLots.Length;
+        // the street, its front yards and the Alpha Wolf's clearing: no trees, rocks or wrecks
+        KeepOut(-MapleX - 3.6f, MapleX + 3.6f, BaseCenter.z + BaseHalfZ, ZoneLen);
+        // the Old Gas Station sits on its own spur east of the truck pad
+        var gs = SiteFixed[0];
+        Mark(gs.c, gs.room);
+        KeepOut(Vehicle.HomeSpot.x, gs.c.x - 3f, gs.c.z - 1.8f, gs.c.z + 1.8f);
+        Art.P(PrimitiveType.Cube, Root, new Vector3((Vehicle.HomeSpot.x + 2.3f + gs.c.x - gs.room + 0.4f) / 2, 0.011f, gs.c.z), new Vector3(gs.c.x - gs.room + 0.4f - Vehicle.HomeSpot.x - 2.3f, 0.02f, 3.2f), Art.Hex("#8E8A80")).name = "Gas station spur";
+        MapRoad((Vehicle.HomeSpot.x + gs.c.x) / 2, gs.c.z, gs.c.x - Vehicle.HomeSpot.x, 3.2f, Art.Hex("#8E8A80"));
+        // a truck pad outside the Old Mine
+        var mine = new Vector3(-(HalfW - 2.2f) + 6.3f, 0, 25f);
+        Mark(mine, 2.6f);
+        KeepOut(mine.x - 3f, mine.x + 3f, mine.z - 2.2f, mine.z + 2.2f);
+        Art.P(PrimitiveType.Cube, Root, mine + new Vector3(0, 0.012f, 0), new Vector3(6f, 0.02f, 4.4f), Art.Hex("#8E8A80")).name = "Parking";
+        MapRoad(mine.x, mine.z, 6f, 4.4f, Art.Hex("#8E8A80"));
         Scatter(0, 4, 2f, p => Models.Car(Root, p, R(0, 360), new[] { Art.Hex("#C0504D"), Art.Hex("#E0B040"), Art.Hex("#8AAA60") }[rng.Next(0, 3)]), 30);
 
         // a few nodes close to camp for the first minutes
@@ -680,7 +722,61 @@ public partial class World : MonoBehaviour
 
     // v0.36 playtest ("roads/paths to houses, parking"): a stone path from the front door to the road, and every
     // other house a gravel driveway (with a car on it when there's room)
-    void HouseFront(WalkIn w, int index)
+    // v0.38: Maple Street lots (x, z, look, house number, driveway)
+    public const float MapleX = 12.6f; // deep enough front yards that a pickup fits on the driveway off the sidewalk
+    // (rot: OnRoad = facing the main road; anything else is a house off the road on its own lane)
+    public const float OnRoad = 999f;
+    public static readonly (float x, float z, int variant, int index, bool drive, float rot)[] MapleLots =
+    {
+        (-MapleX, 40f, 0, 0, true, OnRoad), (-MapleX, 50f, 3, 2, true, OnRoad), (-MapleX, 60f, 1, 4, false, OnRoad),
+        (MapleX, 44f, 1, 1, true, OnRoad), (MapleX, 54f, 2, 3, true, OnRoad), (MapleX, 64f, 3, 5, false, OnRoad), // no parked cars by the gate: the Alpha Wolf needs room
+        (-24.5f, 62.2f, 2, 6, false, 0f), // at the end of the back lane, facing south
+    };
+    // v0.38: the back lane west of Maple Street: off the road just north of camp, then north behind the houses
+    // (the Old Mine's truck pad at its south end, a house and an old shed along it)
+    public const float LaneZ = 33.9f, LaneX = -22f;
+    // v0.38: explore sites with a fixed lot (centre, room); the rest still take the most open spot in their zone
+    public static readonly Dictionary<int, (Vector3 c, float room)> SiteFixed = new Dictionary<int, (Vector3, float)>
+    {
+        { 0, (new Vector3(22.8f, 0, 38f), 5f) },
+    };
+
+    // v0.38: now and then a place off the main road, always on its own dirt lane (playtest: "some houses or
+    // structures off the main road too")
+    void OffRoad()
+    {
+        Color dirt = Art.Hex("#A68B5B");
+        void Lane(float x0, float x1, float z0, float z1)
+        {
+            Art.P(PrimitiveType.Cube, Root, new Vector3((x0 + x1) / 2, 0.012f, (z0 + z1) / 2), new Vector3(x1 - x0, 0.02f, z1 - z0), dirt).name = "Dirt lane";
+            MapRoad((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, dirt);
+            KeepOut(x0, x1, z0, z1);
+        }
+        Lane(LaneX - 1.5f, -4.5f, LaneZ - 1.5f, LaneZ + 1.5f);       // off the road, along the camp's north side
+        Lane(LaneX - 1.5f, LaneX + 1.5f, 27.2f, 58.4f);               // the back lane, from the mine pad to the house
+        Lane(LaneX - 3f, LaneX + 3f, 54.4f, 58.6f);                    // a turning spot in front of the house
+        // an old shed facing the lane, with a crate nobody emptied
+        var sp = new Vector3(LaneX - 5.6f, 0, 46f);
+        var shed = Art.Node("Old shed", Root, sp);
+        shed.localEulerAngles = new Vector3(0, 90, 0); // door faces the lane (east)
+        var body = Art.P(PrimitiveType.Cube, shed, new Vector3(0, 1.3f, 0), new Vector3(4.4f, 2.6f, 3.6f), Art.Hex("#8A6A4A"), true);
+        Art.P(PrimitiveType.Cube, shed, new Vector3(0, 2.75f, 0), new Vector3(4.8f, 0.3f, 4f), new Vector3(0, 0, 6), Art.Hex("#6A4A3A"));
+        Art.P(PrimitiveType.Cube, shed, new Vector3(0.6f, 1f, -1.81f), new Vector3(1.1f, 2f, 0.04f), Art.Hex("#4A3A2A"));
+        if (NewArt.Box(shed, "RuinedHouse", Vector3.zero, new Vector3(4.6f, 3.2f, 3.8f), 0, NewArt.Fit.Stretch) != null)
+            foreach (var r in shed.GetComponentsInChildren<Renderer>()) if (!r.transform.IsChildOf(shed.Find("box RuinedHouse"))) r.enabled = false;
+        Obstacles.Add(shed, new Vector3(0, 0, 0), 2.2f, 1.8f);
+        Mark(sp, 3.2f);
+        KeepOut(sp.x + 1.8f, LaneX - 1.5f, sp.z - 2f, sp.z + 2f); // its yard
+        var ct = Art.Node("Shed crate", Root, sp + new Vector3(2.6f, 0, -1.4f));
+        Models.Crate(ct, Art.Hex("#8A6A3A"));
+        var cache = ct.gameObject.AddComponent<Cache>();
+        cache.id = "shed_lane"; cache.label = "old crate"; cache.main = Res.Wood; cache.range = 2.2f;
+        cache.lid = ct.GetChild(2);
+        // the house at the lane's end: its yard
+        KeepOut(LaneX - 7f, LaneX + 1.5f, 54.4f, 59f);
+    }
+
+    void HouseFront(WalkIn w, int index, bool drive)
     {
         if (w == null || w.shell == null) return;
         var s = w.shell;
@@ -699,7 +795,7 @@ public partial class World : MonoBehaviour
         for (float d = 0.6f; d < len; d += 1.4f) Mark(door + dir * d, 0.7f);
         var pm = door + toRoad / 2;
         MapRoad(pm.x, pm.z, Mathf.Abs(toRoad.x) + 0.6f, Mathf.Abs(toRoad.z) + 0.6f, Art.Hex("#A9A59C"));
-        if (index % 2 != 0) return;
+        if (!drive) return;
         var side = s.root.TransformPoint(new Vector3(-2.3f * mx, 0, -s.D / 2 - 0.1f));
         var sTo = new Vector3(Mathf.Sign(side.x) * 3.1f, 0, side.z) - side; sTo.y = 0;
         float sl = sTo.magnitude;
@@ -711,7 +807,7 @@ public partial class World : MonoBehaviour
         for (float d = 0.8f; d < sl; d += 1.6f) Mark(side + sTo.normalized * d, 1.3f);
         if (sl < 5f) return;
         // an intact pickup on the driveway: search it for parts (v0.36 playtest: "a car I can search for parts")
-        var cp = side + sTo.normalized * 2.4f;
+        var cp = side + sTo.normalized * 2.5f;
         Models.Car(Root, cp, yaw, new[] { Art.Hex("#3E6E8E"), Art.Hex("#B5533C"), Art.Hex("#8AAA60") }[(index / 2) % 3], "PickupTruck");
         var car = Root.GetChild(Root.childCount - 1);
         var trunk = Art.Node("Car trunk", car, new Vector3(0, 0, -2.3f));
@@ -863,9 +959,14 @@ public partial class World : MonoBehaviour
         foreach (var lot in siteLots) placed.Remove(lot);
         for (int z = 0; z < SiteIds.Length; z++)
         {
-            float clear = Clearing(z, out var c);
-            if (clear < 3.2f) { Debug.LogWarning($"No room for site {SiteIds[z]} (best {clear:0.0}m)"); continue; }
-            Mark(c, Mathf.Min(clear, 6.5f) - 0.5f);
+            float clear; Vector3 c;
+            if (SiteFixed.TryGetValue(z, out var fx)) { c = fx.c; clear = fx.room; }
+            else
+            {
+                clear = Clearing(z, out c);
+                if (clear < 3.2f) { Debug.LogWarning($"No room for site {SiteIds[z]} (best {clear:0.0}m)"); continue; }
+                Mark(c, Mathf.Min(clear, 6.5f) - 0.5f);
+            }
             // compact layout for a ~4m clearing: props at the back, sign in front, two caches in the middle, deposits on the sides
             Res rich = z == 1 ? Res.Stone : z == 4 ? Res.Crystal : z == 3 ? Res.Stone : Res.Scrap;
             var site = Art.Node("Site " + SiteNames[z], Root, c);
@@ -1162,6 +1263,7 @@ public partial class World : MonoBehaviour
                 var p = new Vector3(x, 0, z);
                 if (Mathf.Abs(x) < 9f || InBase(p, 8f)) continue;
                 float clear = Mathf.Min(HalfW - Mathf.Abs(x), Mathf.Min(z - zone * ZoneLen, (zone + 1) * ZoneLen - z)) - 1f;
+                clear = Mathf.Min(clear, KeepOutDist(x, z) - 0.5f);
                 foreach (var q in placed)
                 {
                     float d = Mathf.Sqrt((q.x - x) * (q.x - x) + (q.y - z) * (q.y - z)) - q.z - 0.8f;
@@ -1388,7 +1490,7 @@ public partial class World : MonoBehaviour
     // notes ---------------------------------------------------------------
     void BuildNotes()
     {
-        Note("note1", "Crumpled evacuation flyer", new Vector3(14, 0, 42),
+        Note("note1", "Crumpled evacuation flyer", new Vector3(18, 0, 49),
             "EVACUATION NOTICE\nAll residents report to the stadium immediately.\nDo NOT touch the purple stones. Repeat: do NOT touch the stones.\n\n(scribbled on the back)\nMom - we went north with the Hendersons. Wait for us. - J");
         Note("note2", "Ranger's log", new Vector3(-20, 0, 108),
             "Day 12. The crystals up in the hills are growing. I measured one yesterday - it's 4 cm bigger.\nThe deer won't go near them anymore. The wolves do. Their eyes glow now.\nSomething hums at night. I'm heading to the city to find the research team.");

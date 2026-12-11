@@ -15,5 +15,6 @@
     <Compile Include="Program.cs" />
     <Compile Include="Sweep.cs" />
     <Compile Include="Chaos.cs" />
+    <Compile Include="Layout.cs" />
   </ItemGroup>
 </Project>

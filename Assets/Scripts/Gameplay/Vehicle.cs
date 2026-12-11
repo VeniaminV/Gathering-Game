@@ -31,6 +31,8 @@ public class Vehicle : Interactable
         var S = GameManager.I.S;
         var start = S.carX != 0 || S.carZ != 0 ? new Vector3(S.carX, 0, S.carZ) : HomeSpot;
         if (World.AreaAt(start) != null && World.AreaAt(start).cave) start = HomeSpot; // never parked inside a cave
+        // v0.38: the Suburb was laid out again; a truck left where a house or shed stands now goes back to its pad
+        if (start != HomeSpot && (World.InsideBuilding(start, 1.2f) || (Obstacles.Resolve(start, 1.1f) - start).sqrMagnitude > 0.01f)) { start = HomeSpot; S.carX = S.carZ = 0; }
         var t = Art.Node("Truck", root, start);
         var v = t.gameObject.AddComponent<Vehicle>();
         v.yaw = S.carX != 0 || S.carZ != 0 ? S.carYaw : 0f; // parked facing up the road, out of camp

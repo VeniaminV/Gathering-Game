@@ -76,6 +76,7 @@ public static partial class Program
         if (args.Contains("profile")) return Profile();
         if (args.Contains("loadspots")) return LoadSpots();
         if (args.Contains("modelcount")) return ModelCount();
+        if (args.Contains("layout")) return Layout();
         if (args.Contains("chaos")) { var nums = args.Where(a => int.TryParse(a, out _)).Select(int.Parse).ToArray(); return Chaos(nums.Length > 0 ? nums[0] : 1, nums.Length > 1 ? nums[1] : 1500); }
         // v0.36: every thing you can carry, craft or build has a painted icon
         {
@@ -647,6 +648,7 @@ public static partial class Program
         Console.WriteLine($"world: {ExploreSite.All.Count} sites ({string.Join(", ", ExploreSite.All.Select(x => x.id + " " + x.room.ToString("0.0")))}), {TravelTower.All.Count} towers, {GameObject.Everything.Count} objects, {WalkIn.All.Count} walk-ins ({string.Join(" ", WalkIn.All.Select(w => w.id))}), {Obstacles.Count} wall boxes, {Fader.All.Count} faders, {ResourceNode.All.Count} nodes");
 
         // layout checks
+        LayoutChecks(); // v0.38: the rules for the hand-laid zones (Tests/Layout.cs)
         var pages = new List<int>();
         foreach (var w in WalkIn.All)
         {
