@@ -40,6 +40,22 @@ public static partial class Program
         foreach (var t in new[] { EventType.Layout, EventType.MouseDown, EventType.Layout, EventType.MouseUp, EventType.Layout, EventType.Repaint }) GuiEvent(owner, t, m);
     }
     // where a label was drawn (needs a repaint)
+    // every label that reads exactly text, in drawing order
+    static List<Rect> GuiFindAll(object owner, string text)
+    {
+        GUI.Rec = new List<string>();
+        GuiEvent(owner, EventType.Layout, new Vector2(-9, -9)); GuiEvent(owner, EventType.Repaint, new Vector2(-9, -9));
+        var rec = GUI.Rec; GUI.Rec = null;
+        var all = new List<Rect>();
+        foreach (var e in rec)
+        {
+            if (!e.Contains("\"s\":\"" + text + "\"")) continue;
+            var m = System.Text.RegularExpressions.Regex.Match(e, @"""r"":\[([^\]]+)\]");
+            var v = m.Groups[1].Value.Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            all.Add(new Rect(v[0], v[1], v[2], v[3]));
+        }
+        return all;
+    }
     static Rect? GuiFind(object owner, string text)
     {
         GUI.Rec = new List<string>();
@@ -2584,7 +2600,14 @@ public static partial class Program
                 for (int i = 0; i < Data.ResCount; i++) G.S.carried[i] = 0;
                 G.S.carried[(int)Res.Wood] = 37;
                 G.hud.Open(HUD.Win.Inventory); Frames(2);
-                var lab = GuiFind(G.hud, "37");
+                // (v0.41: another count can read 37 too - 37 arrows after picking up a loot bag - so try each "37")
+                Rect? lab = null;
+                foreach (var cand in GuiFindAll(G.hud, "37"))
+                {
+                    var probe = new Vector2(cand.xMax - 20, cand.y - 18);
+                    GuiEvent(G.hud, EventType.Layout, probe); GuiEvent(G.hud, EventType.Repaint, probe);
+                    if (Priv<bool>(G.hud, "tipSet") && Priv<string>(G.hud, "tipTitle") == "Wood") { lab = cand; break; }
+                }
                 Check(lab.HasValue, "the backpack shows the 37 wood");
                 if (lab.HasValue)
                 {

@@ -274,7 +274,8 @@ public partial class World
         for (int i = -1; i <= 1; i += 2)
             for (int s = -1; s <= 1; s += 2)
                 Art.P(PrimitiveType.Cylinder, t, new Vector3(s * 1.05f, 0.35f, i * 1.9f), new Vector3(0.6f, 0.08f, 0.6f), new Vector3(0, 0, 90), Art.Hex("#2A2A2A"));
-        NewArt.Apply(t, "Boxcar", NewArt.Fit.Stretch, align: true);
+        // v0.41: scaled evenly (stretched to the blocks' box the low-poly boxcar was squashed to 65% of its height)
+        NewArt.Floor(t, NewArt.Apply(t, "Boxcar", NewArt.Fit.Longest, align: true));
     }
 
     // caves -----------------------------------------------------------------------------
@@ -794,7 +795,10 @@ public partial class World
                     int mc = Root.childCount;
                     Box(cab, new Vector3(5, 2.8f, 4), Art.Hex("#8A5A3A"));
                     Art.P(PrimitiveType.Cube, Root, cab + new Vector3(0, 3.3f, 0), new Vector3(5.4f, 1f, 4.6f), Art.Hex("#4A5A3A"));
-                    Swap(mc, "CampCabin", NewArt.Fit.Longest);
+                    var cg = Swap(mc, "CampCabin", NewArt.Fit.Longest);
+                    // v0.41: the model's door is on +z: the north cabin turns round to face the trail between them
+                    var cm = cg.Find("model CampCabin");
+                    if (c == 1 && cm != null) { var turn = Quaternion.Euler(0, 180, 0); cm.position = cab + turn * (cm.position - cab); cm.rotation = turn * cm.rotation; }
                 }
                 for (int t = 0; t < 4; t++) if (Spot(1.6f, out var tp)) { var tn = Art.Node("Tent", Root, tp); tn.localEulerAngles = new Vector3(0, R(0, 360), 0); Models.Tent(tn); }
                 for (int t = 0; t < 2; t++) if (Spot(1.4f, out var pt)) Models.PicnicTable(Root, pt, R(0, 180));

@@ -161,8 +161,10 @@ public static partial class Program
         float street = World.CoastLanes.Count > 1 ? (World.CoastLanes[1].z0 + World.CoastLanes[1].z1) / 2 : 0;
         foreach (Transform h in W.Root) if (h.name.StartsWith("Harbor house"))
         {
-            var front = -h.forward;
+            var front = h.forward; // the HarborHouse / NetShed models' door is on +z (v0.41: the blocks' too)
             Check(Mathf.Sign(street - h.position.z) == Mathf.Sign(front.z) && Mathf.Abs(front.z) > 0.9f, $"layout: {h.name}'s door faces Harbor Street");
+            var doorBlock = h.GetComponentsInChildren<Renderer>(true).FirstOrDefault(r => Mathf.Abs(r.transform.localScale.x - 1f) < 0.01f && Mathf.Abs(r.transform.localScale.y - 2f) < 0.01f && r.transform.localScale.z < 0.1f);
+            Check(doorBlock != null && Vector3.Dot(doorBlock.transform.position - h.position, front) > 2f, $"layout: {h.name}'s block door is on the same side as the model's");
         }
 
         // nothing parked or growing on the main road, its sidewalks or the Maple Street front yards

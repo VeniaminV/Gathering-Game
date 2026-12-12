@@ -494,8 +494,10 @@ public static class Models
         // coal pile + bucket
         for (int i = 0; i < 6; i++) Art.P(Cube, v, new Vector3(0.4f + (i % 3) * 0.22f, 0.1f + (i / 3) * 0.12f, 0.9f + (i % 2) * 0.1f), Vector3.one * 0.2f, new Vector3(i * 30, i * 50, 0), Art.Hex("#222226"));
         Art.P(Cyl, v, new Vector3(1.4f, 0.22f, 0.8f), new Vector3(0.3f, 0.22f, 0.3f), Art.Hex("#6B6F75"));
-        Art.PointLight(v, new Vector3(-0.6f, 0.7f, -0.9f), new Color(1f, 0.55f, 0.25f), 5f, 1.4f);
-        return NewArt.Wrap(v, "Forge");
+        var forge = NewArt.Wrap(v, "Forge");
+        // the glow from the fire: the blocks' firebox opens on -z, the model's on +z (v0.41)
+        Art.PointLight(v, new Vector3(-0.6f, 0.7f, NewArt.Has("Forge") ? 0.9f : -0.9f), new Color(1f, 0.55f, 0.25f), 5f, 1.4f);
+        return forge;
     }
 
     public static Transform ScrapPile(Transform p)
@@ -1291,7 +1293,10 @@ public static class Models
         Art.P(Cube, t, new Vector3(0, 1.9f, -size * 0.5f), new Vector3(1.5f, 0.15f, 0.5f), Snow);
         Art.P(Cube, t, new Vector3(size * 0.25f, size * 0.32f, -size * 0.4f), new Vector3(0.8f, 0.4f, 0.05f), new Vector3(0, -30, 0), Art.Hex("#BFE3FF"), false, 0.8f);
         Art.P(Sphere, t, new Vector3(0, size * 0.47f, 0), new Vector3(size * 0.8f, size * 0.12f, size * 0.8f), Snow);
-        NewArt.Apply(t, "RadarDome");
+        // v0.41: the model is a whole building standing on the ground; fit it to the half of the sphere above ground
+        // (fitted to the whole sphere it stood on the sphere's bottom, 2.5-3.5 m underground)
+        var box = NewArt.Box(t, "RadarDome", Vector3.zero, new Vector3(size * 0.92f, size * 0.74f, size * 0.92f), 0, NewArt.Fit.Height);
+        if (box != null) foreach (var r in t.GetComponentsInChildren<Renderer>()) if (!r.transform.IsChildOf(box)) r.enabled = false;
         var fa = t.gameObject.AddComponent<Fader>();
         fa.Add(t);
     }
@@ -1354,7 +1359,7 @@ public static class Models
         for (int i = 0; i < 4; i++)
             Art.P(Cube, t, new Vector3(-4.5f + i * 3f, 2f + i * 1.3f, -3.4f), new Vector3(0.5f, 3f + i, 0.5f), new Vector3(10 * i, 30, 15), Crystal, false, 0.7f);
         Art.PointLight(t, new Vector3(0, 3, -5), Crystal, 10, 1.5f);
-        NewArt.Apply(t, "Hospital", NewArt.Fit.Stretch);
+        NewArt.Apply(t, "Hospital", NewArt.Fit.Longest); // v0.41: evenly (stretched it was half again too tall for its width)
         var fa = t.gameObject.AddComponent<Fader>();
         fa.Add(t);
     }
@@ -1426,7 +1431,10 @@ public static class Models
         Art.P(Cube, t, new Vector3(0, 2.5f, 0), new Vector3(0.12f, 1.2f, 0.12f), Art.Hex("#8C99A6"));
         Art.P(Sphere, t, new Vector3(0, 3.15f, 0), Vector3.one * 0.3f, Crystal, false, 1.5f);
         Art.PointLight(t, new Vector3(0, 1.5f, 2.8f), Crystal, 6, 1.2f);
-        return NewArt.Wrap(t, "Lab");
+        // v0.41: fit the model to a box on the ground (fitted to the half-buried sphere it stood 2.2 m underground)
+        var box = NewArt.Box(t, "Lab", Vector3.zero, new Vector3(4.4f, 4f, 4.4f), 0, NewArt.Fit.Height);
+        if (box != null) foreach (var r in t.GetComponentsInChildren<Renderer>()) if (!r.transform.IsChildOf(box)) r.enabled = false;
+        return t;
     }
 
     // defenses ----------------------------------------------------------------
@@ -1885,7 +1893,11 @@ public static class Models
         Art.P(Cube, t, new Vector3(0.95f, 0.18f, len / 2 + 0.55f), new Vector3(0.18f, 0.26f, 0.18f), Art.Hex("#FFE7A0"), false, 1.2f);
         Art.P(Cube, t, new Vector3(0.95f, 0.33f, len / 2 + 0.55f), new Vector3(0.22f, 0.04f, 0.22f), Art.Hex("#3D3D3D"));
         Art.P(Cyl, t, new Vector3(-0.85f, 0.1f, len / 2 + 0.6f), new Vector3(0.18f, 0.1f, 0.18f), Art.Hex("#B5332E")); // mug
-        return NewArt.Wrap(t, "Tent");
+        // v0.41: fit the model to a box on the ground (the end diamonds reach 1.6 m underground, and the model stood
+        // on their bottom: only the top half metre of the tent showed)
+        var box = NewArt.Box(t, "Tent", Vector3.zero, new Vector3(2.9f, 1.9f, 3.1f), 0, NewArt.Fit.Height);
+        if (box != null) foreach (var r in t.GetComponentsInChildren<Renderer>()) if (!r.transform.IsChildOf(box)) r.enabled = false;
+        return t;
     }
 
     // street props -----------------------------------------------------------

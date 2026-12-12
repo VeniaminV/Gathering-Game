@@ -16,7 +16,11 @@ public static partial class NewArt
     // if a model faces the wrong way in game, turn it here (degrees around up)
     static readonly Dictionary<string, float> Yaw = new Dictionary<string, float>
     {
+        // v0.41: the low-poly models have their front (door, firebox, counter) on +z; these blocks had theirs on -z,
+        // so the model showed its back to the path / camera
+        ["Farmhouse"] = 180f, ["Hospital"] = 180f, ["Lighthouse"] = 180f, ["GasStation"] = 180f, ["Container"] = 180f, ["RadioStation"] = 180f,
     };
+    public static float YawOf(string key) => Yaw.TryGetValue(key, out var y) ? y : 0f; // (tests)
     // v0.31 playtest: these keep their blocks (the model didn't work out: power poles came with loose cut wires and no
     // line between them, the oak/apple trees were blobby)
     static readonly HashSet<string> Blocky = new HashSet<string> { "PowerPole", "OakTree", "AppleTree", "DeadTree", "Shed", "Workbench", "WorkbenchLv2", "WorkbenchLv3",
@@ -162,14 +166,24 @@ public static partial class NewArt
                 mb = LocalBounds(root, parts);
             }
         }
+        // v0.41: some low-poly models are built partly sunk into the ground (foundations, the bottoms of rocks and
+        // scrap piles, dock pilings). Stand those on their own ground line (the model's origin), not on their lowest
+        // point, or they hover with the buried part showing. (The CellCog models all have their base at the origin.)
+        bool grounded = !forward && !align && pup == null;
+        float Ground(Bounds b)
+        {
+            if (!grounded) return b.min.y;
+            float g = root.InverseTransformPoint(m.position).y;
+            return g > b.min.y + 0.01f && g < b.max.y - 0.01f ? g : b.min.y;
+        }
         if (fit == Fit.Stretch)
         {
-            StretchLog?.Add((key, ob.size, mb.size));
+            StretchLog?.Add((key, ob.size, new Vector3(mb.size.x, mb.max.y - Ground(mb), mb.size.z)));
             // logs, containers, buildings that come in many sizes: match the blocks' box on every axis
             var hold = Art.Node("model " + key, m.parent, m.localPosition);
             m.SetParent(hold, true);
             m.name = "mesh";
-            var ss = new Vector3(ob.size.x / Mathf.Max(mb.size.x, 1e-4f), ob.size.y / Mathf.Max(mb.size.y, 1e-4f), ob.size.z / Mathf.Max(mb.size.z, 1e-4f));
+            var ss = new Vector3(ob.size.x / Mathf.Max(mb.size.x, 1e-4f), ob.size.y / Mathf.Max(mb.max.y - Ground(mb), 1e-4f), ob.size.z / Mathf.Max(mb.size.z, 1e-4f));
             int n = Tile.Contains(key) ? Mathf.Clamp(Mathf.RoundToInt(ss.x / ((ss.y + ss.z) / 2f)), 1, 4) : 1;
             if (n > 1)
             {
@@ -186,10 +200,10 @@ public static partial class NewArt
             }
             hold.localScale = Vector3.Scale(ss, Vector3.one * scale);
             mb = LocalBounds(root, parts);
-            hold.position += root.TransformVector(new Vector3(ob.center.x - mb.center.x, ob.min.y - mb.min.y, ob.center.z - mb.center.z));
+            hold.position += root.TransformVector(new Vector3(ob.center.x - mb.center.x, ob.min.y - Ground(mb), ob.center.z - mb.center.z));
             return hold;
         }
-        float s = fit == Fit.Height ? ob.size.y / mb.size.y : ob.size[Longest(ob.size)] / mb.size[Longest(mb.size)];
+        float s = fit == Fit.Height ? ob.size.y / Mathf.Max(mb.max.y - Ground(mb), 1e-4f) : ob.size[Longest(ob.size)] / mb.size[Longest(mb.size)];
         if (fit == Fit.Height)
         {
             // don't let a wide model spill far past the blocks' footprint
@@ -200,10 +214,18 @@ public static partial class NewArt
         if (vary && Spot(at, 5) < 0.5f) m.localScale = Vector3.Scale(m.localScale, new Vector3(-1, 1, 1)); // mirror image (the shader draws both sides)
         mb = LocalBounds(root, parts);
         // stand it where the blocks stood: same middle, same bottom
-        var shift = new Vector3(ob.center.x - mb.center.x, ob.min.y - mb.min.y, ob.center.z - mb.center.z);
+        var shift = new Vector3(ob.center.x - mb.center.x, ob.min.y - Ground(mb), ob.center.z - mb.center.z);
         if (align) shift.y = ob.center.y - mb.center.y;
         m.position += root.TransformVector(shift);
         return m;
+    }
+
+    // v0.41: stand a model (Apply's result) with its lowest point at height y in root's space
+    public static void Floor(Transform root, Transform m, float y = 0f)
+    {
+        if (root == null || m == null) return;
+        var bb = LocalBounds(root, new List<Renderer>(m.GetComponentsInChildren<Renderer>()));
+        m.position += root.TransformVector(new Vector3(0, y - bb.min.y, 0));
     }
 
     // a model in a box (center = middle of its base, local to parent), for things with no blocks of their own

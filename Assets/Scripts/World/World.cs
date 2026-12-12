@@ -103,7 +103,10 @@ public partial class World : MonoBehaviour
         foreach (var bag in G.S.bags.ToArray())
         {
             if (bag.res == null || bag.res.Length != Data.ResCount) { G.S.bags.Remove(bag); continue; }
-            SpawnLootBag(new Vector3(bag.x, 0, bag.z), bag.res, bag.arrows, bag.bullets, bag);
+            var bp = new Vector3(bag.x, 0, bag.z);
+            // v0.41: the zones were laid out again: a bag dropped where a wall or block stands now is pushed out of it
+            if (AreaAt(bp) == null && !InsideBuilding(bp, 0f)) { var q = Obstacles.Resolve(Obstacles.Resolve(bp, 0.7f), 0.7f); if ((q - bp).sqrMagnitude > 0.0001f) { bag.x = q.x; bag.z = q.z; bp = q; } }
+            SpawnLootBag(bp, bag.res, bag.arrows, bag.bullets, bag);
         }
 
         // the camp was laid out again in v0.11: anything you'd placed where a building or path now sits comes back to you in full
@@ -880,7 +883,7 @@ public partial class World : MonoBehaviour
         shed.localEulerAngles = new Vector3(0, 90, 0); // door faces the lane (east)
         var body = Art.P(PrimitiveType.Cube, shed, new Vector3(0, 1.3f, 0), new Vector3(4.4f, 2.6f, 3.6f), Art.Hex("#8A6A4A"), true);
         Art.P(PrimitiveType.Cube, shed, new Vector3(0, 2.75f, 0), new Vector3(4.8f, 0.3f, 4f), new Vector3(0, 0, 6), Art.Hex("#6A4A3A"));
-        Art.P(PrimitiveType.Cube, shed, new Vector3(0.6f, 1f, -1.81f), new Vector3(1.1f, 2f, 0.04f), Art.Hex("#4A3A2A"));
+        Art.P(PrimitiveType.Cube, shed, new Vector3(0.6f, 1f, 1.81f), new Vector3(1.1f, 2f, 0.04f), Art.Hex("#4A3A2A")); // door on +z, like the model
         if (NewArt.Box(shed, "RuinedHouse", Vector3.zero, new Vector3(4.6f, 3.2f, 3.8f), 0, NewArt.Fit.Stretch) != null)
             foreach (var r in shed.GetComponentsInChildren<Renderer>()) if (!r.transform.IsChildOf(shed.Find("box RuinedHouse"))) r.enabled = false;
         Obstacles.Add(shed, new Vector3(0, 0, 0), 2.2f, 1.8f);
@@ -1453,6 +1456,7 @@ public partial class World : MonoBehaviour
                 Art.P(PrimitiveType.Cylinder, site, new Vector3(-1.85f, 0.9f, 2.4f), new Vector3(1.4f, 0.04f, 1.4f), new Vector3(0, 0, 90), Art.Hex("#3A4048"));
                 Art.P(PrimitiveType.Cube, site, new Vector3(0.2f, 0.3f, 1.2f), new Vector3(2.4f, 0.12f, 0.9f), new Vector3(0, 20, -6), Art.Hex("#A8B2BC"), true);
                 Art.P(PrimitiveType.Cube, site, new Vector3(1.5f, 1.8f, 2.4f), new Vector3(0.12f, 1.3f, 1f), Art.Hex("#C0392B"));
+                Art.P(PrimitiveType.Cylinder, site, new Vector3(0, 0.012f, 2f), new Vector3(4.4f, 0.01f, 2.6f), Art.Hex("#4A4440")); // v0.41: scorched ground, so the model lands on the ground (it hovered 0.15 m)
                 break;
             default: // crystal grotto: an arch of crystal
                 for (int i = 0; i < 7; i++)
@@ -1460,6 +1464,7 @@ public partial class World : MonoBehaviour
                     float a = Mathf.Lerp(-80, 80, i / 6f) * Mathf.Deg2Rad;
                     Art.P(PrimitiveType.Cube, site, new Vector3(Mathf.Sin(a) * 1.9f, 0.5f + Mathf.Cos(a) * 1.7f, 2.4f), new Vector3(0.5f, 1f, 0.5f), new Vector3(0, 0, -a * Mathf.Rad2Deg), Models.Crystal, true, 1f);
                 }
+                Art.P(PrimitiveType.Cylinder, site, new Vector3(0, 0.012f, 2.4f), new Vector3(4.6f, 0.01f, 1.4f), Art.Hex("#4A3F55")); // v0.41: crystal floor under the arch, so the model stands on the ground (it hovered 0.5 m)
                 break;
         }
         // wide, low places fit by their longest side (a quarry or a plane fitted to the blocks' height would be a toy)

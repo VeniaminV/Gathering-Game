@@ -271,6 +271,25 @@ public static partial class Program
             Check(ok, $"quit and reload in {name}: you're back on solid ground, not stuck, no errors");
             errs = errors.Count;
         }
+        // v0.41: an old save from before the world was laid out again: you, your truck and a loot bag were where city
+        // blocks stand now. You wake up beside the block, the truck is back on its pad, the bag is pushed out
+        {
+            var d = JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(G.S));
+            var b1 = World.CityBlocks[0].c; var b2 = World.CityBlocks[6].c; var b3 = World.CityBlocks[3].c;
+            d.px = b1.x; d.pz = b1.z;
+            d.carFixed = true; d.carX = b2.x; d.carZ = b2.z;
+            var res = new int[Data.ResCount]; res[0] = 7;
+            d.bags.Add(new BagSave { x = b3.x, z = b3.z, res = res });
+            G.LoadOther(d);
+            Frames(6);
+            G = GameManager.I;
+            Frames(30);
+            var p = G.player.transform.position;
+            Check((Obstacles.Resolve(p, 0.3f) - p).magnitude < 0.25f && (p - b1).magnitude < 8f, $"an old save inside what's a city block now: you wake up beside it, not stuck in it ({p})");
+            Check(Vehicle.I != null && (Vehicle.I.transform.position - Vehicle.HomeSpot).magnitude < 0.5f, $"a truck saved where a block stands now goes back to its pad ({Vehicle.I?.transform.position})");
+            var bag = G.world.Root.GetComponentsInChildren<LootBag>(true).FirstOrDefault(l => (l.transform.position - b3).magnitude < 9f);
+            Check(bag != null && (Obstacles.Resolve(bag.transform.position, 0.5f) - bag.transform.position).magnitude < 0.1f, $"a loot bag saved where a block stands now is pushed out where you can reach it ({bag?.transform.position})");
+        }
         Console.WriteLine($"\n{passes} passed, {fails} failed ({spots.Count} places, {bad} bad)");
         return fails == 0 ? 0 : 1;
     }
@@ -280,6 +299,7 @@ public static partial class Program
     {
         // SIZES=file with "name<TAB>x<TAB>y<TAB>z" (Blender sizes): fakes get the real model sizes, and stretched models are listed
         var sizes = new Dictionary<string, Vector3>();
+        var sunk = new Dictionary<string, float>(); // v0.41: models built partly below their origin (5th column: lowest point)
         var sp = Environment.GetEnvironmentVariable("SIZES");
         if (sp != null)
         {
@@ -287,6 +307,7 @@ public static partial class Program
             {
                 var c = line.Split('\t'); var ci = System.Globalization.CultureInfo.InvariantCulture;
                 sizes[c[0]] = new Vector3(float.Parse(c[1], ci), float.Parse(c[3], ci), float.Parse(c[2], ci));
+                if (c.Length > 4 && float.Parse(c[4], ci) < -0.05f) sunk[c[0]] = float.Parse(c[4], ci);
             }
             NewArt.StretchLog = new List<(string, Vector3, Vector3)>();
         }
@@ -294,7 +315,7 @@ public static partial class Program
         {
             var root = new GameObject("fake"); var part = GameObject.CreatePrimitive(PrimitiveType.Cube); part.transform.SetParent(root.transform, false); root.SetActive(false);
             var key = System.IO.Path.GetFileNameWithoutExtension(f);
-            if (sizes.TryGetValue(key, out var sz)) { part.transform.localScale = sz; part.transform.localPosition = new Vector3(0, sz.y / 2, 0); }
+            if (sizes.TryGetValue(key, out var sz)) { part.transform.localScale = sz; part.transform.localPosition = new Vector3(0, sz.y / 2 + (sunk.TryGetValue(key, out var lo) ? lo : 0f), 0); }
             Resources.Fake["Models/" + key] = root;
         }
         var gmGo = new GameObject("Game");
@@ -304,6 +325,34 @@ public static partial class Program
         Frames(10);
         foreach (var kv in NewArt.Placed.OrderByDescending(k => k.Value)) Console.WriteLine($"  {kv.Value,5}  {kv.Key}");
         Console.WriteLine($"  total {NewArt.Placed.Values.Sum()}, dens {Den.All.Count}");
+        // models built sunk into the ground should stand on their origin: where it ends up, against the ground (y 0)
+        foreach (var kv in (Environment.GetEnvironmentVariable("ALLGROUND") != null ? sizes.Keys.ToDictionary(k => k, k => sunk.TryGetValue(k, out var v) ? v : 0f) : sunk))
+        {
+            var piv = new List<float>();
+            void Walk(Transform t) { foreach (Transform ch in t) { if ((ch.name == "model " + kv.Key && ch.Find("mesh") == null) || (ch.name == "mesh" && ch.parent.name == "model " + kv.Key)) piv.Add(ch.position.y - (ch.GetComponentInParent<Placed>() != null ? 0 : 0)); Walk(ch); } }
+            Walk(GameManager.I.world.Root);
+            if (piv.Count == 0) continue;
+            if (Environment.GetEnvironmentVariable("WHERE") == kv.Key)
+            {
+                void W2(Transform t) { foreach (Transform ch in t) { if (ch.name == "model " + kv.Key) { var path = ""; for (var q = ch; q != null; q = q.parent) path = q.name + "/" + path; Console.WriteLine($"    {path} pos {ch.position} root y {ch.parent.position.y}"); } W2(ch); } }
+                W2(GameManager.I.world.Root);
+            }
+            piv.Sort();
+            Console.WriteLine($"  ground {kv.Key,-16} x{piv.Count,-3} built {kv.Value:0.00} below its origin; origin stands at y {piv[piv.Count / 2]:0.00} (median), {piv[0]:0.00}..{piv[piv.Count - 1]:0.00}");
+        }
+        // v0.41: buildings face their way in (the low-poly models' front is +z; a few blocks had theirs on -z)
+        Vector3 Front(Transform m) { var mesh = m.Find("mesh"); return ((mesh != null ? mesh : m).rotation * Vector3.forward); }
+        IEnumerable<Transform> Models(string key) { var l = new List<Transform>(); void W3(Transform t) { foreach (Transform ch in t) { if (ch.name == "model " + key) l.Add(ch); W3(ch); } } W3(GameManager.I.world.Root); return l; }
+        int faceFails = 0;
+        void Faces(string what, Transform m, Vector3 want) { if (m == null) return; var f = Front(m); bool ok = Vector3.Dot(f, want.normalized) > 0.9f; if (!ok) faceFails++; Console.WriteLine($"  facing {(ok ? "ok  " : "FAIL")} {what}: front {f} (should be {want})"); }
+        foreach (var k in new[] { "Farmhouse", "Hospital", "Lighthouse", "RadioStation" }) foreach (var m in Models(k)) Faces(k, m, Vector3.back);
+        foreach (var m in Models("GasStation")) Faces("GasStation", m, m.parent.rotation * Vector3.back);
+        foreach (var m in Models("Container")) Faces("Container", m, m.parent.rotation * Vector3.back);
+        foreach (var m in Models("CampCabin")) { var exp = World.Areas.First(a => a.id == "exp_campground"); float mid = exp.z0 + 26f; Faces("CampCabin", m, new Vector3(0, 0, Mathf.Sign(mid - m.parent.position.z - (m.position.z - m.parent.position.z)))); }
+        foreach (Transform h in GameManager.I.world.Root) if (h.name.StartsWith("Harbor house")) { var m = h.Find("model HarborHouse") ?? h.Find("model NetShed"); Faces(h.name, m, h.forward); }
+        foreach (var m in Models("RuinedHouse")) if (m.parent.name == "Old shed") Faces("Old shed", m, Vector3.right);
+        foreach (var k in new[] { "Forge", "GunsmithStall" }) foreach (var m in Models(k)) Faces(k, m, Vector3.right);
+        Console.WriteLine($"  facing: {faceFails} wrong");
         if (NewArt.StretchLog != null)
             foreach (var g in NewArt.StretchLog.GroupBy(e => e.key))
             {

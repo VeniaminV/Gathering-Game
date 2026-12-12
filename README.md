@@ -107,6 +107,13 @@ With a controller, menus get a gold outline: move it with the D-pad or left stic
   - **Coast:** the two rows of harbor houses face each other across Harbor Street; a road runs from the way in to the pier, and lanes lead to the lighthouse cellar and the wreck.
   - **Expedition maps:** a dirt trail loops from the truck up the middle to the main place, across, and back down the east side.
   - Old saves: a player saved where a wall now stands steps out of it on load.
+- **Deep check (v0.41):** models measured from the files (Blender) and run through the game's fitting with stand-ins of their real size (`SIZES=<tsv> dotnet run -- modelcount`, now also printing where each model's ground line and front end up):
+  - Low-poly models built partly sunk into the ground (foundations, rock and scrap-pile bottoms, pilings: 20 of them) stood on their lowest point and hovered up to 0.7 m. `NewArt.Apply` now stands them on their own ground line (the origin).
+  - The camp Lab (2.2 m), the radar domes (2.5-3.5 m) and every tent (1.6 m) stood underground: their block shapes reach below the ground (a half-buried sphere, the tent's end diamonds), and the model was stood on their bottom. They're now fitted to a box on the ground.
+  - The crystal grotto arch (0.5 m) and the cargo plane (0.15 m) hovered: they got a ground patch. The beach boats sat half a metre in the sand.
+  - The pier sections were squashed to half height and doubled in width; the boxcars and the hospital are now scaled evenly instead of stretched.
+  - The low-poly models' front is +z; the expedition barn and radio station, the hospital, the lighthouse, the gas station and the containers had blocks facing -z, so the model showed its back to the path; one campground cabin and (since v0.40) all the harbor houses faced away from their street. Turned round (`Yaw` in NewArt.cs); the forge's fire glow moved to the model's firebox.
+  - Old saves: a loot bag dropped where a wall or block stands now is pushed out to where you can reach it.
 - **Low-poly models (v0.39):** 148 world objects (vehicles, stalls, furniture, camp stations, cabins, places, rocks, ores, plants, held tools) are flat-coloured low-poly models built in Blender from code (`docs/tools/lowpoly`), in the clean chunky style of the houses and trees. They share one palette texture, so they draw fast and the models folder went from 343 MB to about 140 MB. Characters, creatures, pines, hills and the workshop are still the CellCog models (see `docs/MODELS.md`).
   - **Searchable cars:** the pickups on the driveways can be searched for scrap and spare parts.
   - **Minimap:** each zone and side area in its own shade, and the roads, paths, driveways and forecourt on top.

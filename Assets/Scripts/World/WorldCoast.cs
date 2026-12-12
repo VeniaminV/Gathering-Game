@@ -57,7 +57,7 @@ public partial class World
             for (int i = pierMark; i < Root.childCount; i++) if (Root.GetChild(i) != pier) kids.Add(Root.GetChild(i));
             foreach (var k in kids) k.SetParent(pier, true);
             var deck = NewArt.Shown(pier);
-            for (int i = 0; i < 5; i++) NewArt.Box(pier, "Pier", new Vector3(cx, -0.45f, shore + 0.2f + i * 4.48f + 2.24f), new Vector3(3.8f, 0.7f, 4.5f), 0, NewArt.Fit.Stretch);
+            for (int i = 0; i < 5; i++) NewArt.Box(pier, "Pier", new Vector3(cx, -1.05f, shore + 0.2f + i * 4.48f + 2.24f), new Vector3(3.8f, 1.4f, 4.5f), 0, NewArt.Fit.Stretch); // v0.41: full height (the low-poly section's deck sits 1.3 m up its posts; it was squashed to half)
             NewArt.Hide(deck);
         }
         // dunes behind the beach, outside the walls
@@ -164,12 +164,12 @@ public partial class World
             int hm = Root.childCount;
             Box(hp, new Vector3(7, 3.2f, 5.5f), walls[i % 4]);
             Art.P(PrimitiveType.Cube, Root, hp + new Vector3(0, 3.7f, 0), new Vector3(7.4f, 1f, 6f), i % 2 == 0 ? Art.Hex("#4A5A7A") : Art.Hex("#8E4B3A"));
-            Art.P(PrimitiveType.Cube, Root, hp + new Vector3(0, 1f, -2.78f), new Vector3(1f, 2f, 0.06f), Models.DarkWood);
+            Art.P(PrimitiveType.Cube, Root, hp + new Vector3(0, 1f, 2.78f), new Vector3(1f, 2f, 0.06f), Models.DarkWood); // v0.41: door on +z, the models' front
             var house = Art.Node("Harbor house " + i, Root, hp);
             var hk = new List<Transform>();
             for (int k = hm; k < Root.childCount; k++) if (Root.GetChild(k) != house) hk.Add(Root.GetChild(k));
             foreach (var k in hk) k.SetParent(house, true);
-            house.localEulerAngles = new Vector3(0, i / 3 == 0 ? 180 : 0, 0); // door onto Harbor Street
+            house.localEulerAngles = new Vector3(0, i / 3 == 0 ? 0 : 180, 0); // door (+z, as on the models) onto Harbor Street
             NewArt.Apply(house, i == 4 ? "NetShed" : "HarborHouse", NewArt.Fit.Longest);
         }
         var hatch = new Vector3(cx + 8, 0, z0 + 28);
@@ -183,7 +183,8 @@ public partial class World
                 boat.localEulerAngles = new Vector3(0, R(0, 360), R(-8, 8));
                 Art.P(PrimitiveType.Cube, boat, new Vector3(0, 0.35f, 0), new Vector3(1.3f, 0.7f, 3.4f), new[] { Art.Hex("#C0504D"), Art.Hex("#4F81BD"), Art.Hex("#F2E8D5") }[b % 3], true);
                 Art.P(PrimitiveType.Cube, boat, new Vector3(0, 0.72f, 0), new Vector3(1.1f, 0.05f, 3.1f), Models.Wood);
-                NewArt.Apply(boat, "FishingBoat", NewArt.Fit.Longest, align: true);
+                var bmod = NewArt.Apply(boat, "FishingBoat", NewArt.Fit.Longest, align: true);
+                NewArt.Floor(boat, bmod, -0.12f); // v0.41: centred on the blocks' height (as hand-held things are) the hull sat half a metre in the sand
             }
         for (int n = 0; n < 5; n++) if (Spot(0.8f, out var np)) { Models.Crate(Art.Node("crate", Root, np), Art.Hex("#B08050"), true); Art.P(PrimitiveType.Cube, Root, np + new Vector3(0.7f, 0.05f, 0.3f), new Vector3(1f, 0.05f, 0.8f), Art.Hex("#6B8E7A")); }
         var fish = Art.Node("Pier fishing", Root, new Vector3(cx + 1.2f, 0.2f, shore + 8));
