@@ -831,6 +831,10 @@ public class Enemy : MonoBehaviour
         if (den != null) den.killed++;
         if (!hunt) AreaReset.Killed(this); // v0.35: stays dead until the place resets
         All.Remove(this);
+        // v0.43: a kill reads as a kill - a bigger burst, a low thump and a little shake when it's near you
+        Fx.Burst(transform.position + Vector3.up * 0.7f * scale, IsMutant ? Models.Crystal : new Color(0.75f, 0.68f, 0.58f), boss ? 30 : 14, boss ? 6f : 4.5f);
+        Sfx.Play(Sfx.Hit, boss ? 0.8f : 0.6f, boss ? 0.55f : 0.72f);
+        if (G.player != null && (G.player.transform.position - transform.position).sqrMagnitude < 196f) G.cam.Shake(boss ? 0.45f : 0.18f);
         if (tele != null) Destroy(tele.gameObject);
         if (hunt && G.arena != null && G.arena.Running)
         {

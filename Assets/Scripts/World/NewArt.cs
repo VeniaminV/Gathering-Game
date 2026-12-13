@@ -217,6 +217,7 @@ public static partial class NewArt
         var shift = new Vector3(ob.center.x - mb.center.x, ob.min.y - Ground(mb), ob.center.z - mb.center.z);
         if (align) shift.y = ob.center.y - mb.center.y;
         m.position += root.TransformVector(shift);
+        if (pup != null) pup.limbs = Limbs.Attach(m, pup.transform, root); // v0.44: models with a skeleton get arms and legs
         return m;
     }
 
@@ -373,9 +374,11 @@ public static partial class NewArt
         bool any = false; var b = new Bounds();
         foreach (var r in rs)
         {
+            // v0.44: the characters are skinned now (no MeshFilter): their mesh, as it stands in the bind pose
             var mf = r.GetComponent<MeshFilter>();
-            if (mf == null || mf.sharedMesh == null) continue;
-            var mbnd = mf.sharedMesh.bounds;
+            var mesh = mf != null ? mf.sharedMesh : r is SkinnedMeshRenderer sk ? sk.sharedMesh : null;
+            if (mesh == null) continue;
+            var mbnd = mesh.bounds;
             for (int k = 0; k < 8; k++)
             {
                 var c = mbnd.center + Vector3.Scale(mbnd.extents, new Vector3((k & 1) == 0 ? -1 : 1, (k & 2) == 0 ? -1 : 1, (k & 4) == 0 ? -1 : 1));

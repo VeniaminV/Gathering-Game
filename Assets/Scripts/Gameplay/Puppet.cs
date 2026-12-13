@@ -13,6 +13,7 @@ public class Puppet : MonoBehaviour
     public float size = 1.2f;  // standing height, in the root's own units
     public bool quad, fly;     // four legs rock front to back; bats hover instead of stepping
     public float loco = 1f;    // how much walk motion to add (the player already leans its root)
+    public Limbs limbs;        // v0.44: arms and legs, when the model has bones
 
     static readonly Color Red = new Color(1f, 0.32f, 0.22f);
     Vector3 fPos; Quaternion fRot = Quaternion.identity; bool init;
@@ -215,6 +216,7 @@ public class Puppet : MonoBehaviour
             foreach (var r in rends) if (r != null) r.SetPropertyBlock(null);
             tinted = false;
         }
+        if (limbs != null) limbs.Pose(dt);
     }
 }
 

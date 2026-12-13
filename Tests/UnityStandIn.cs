@@ -45,6 +45,8 @@ namespace UnityEngine
             c.name = g.name;
             var mf = g.GetComponent<MeshFilter>(); var cmf = c.GetComponent<MeshFilter>();
             if (mf != null && cmf != null) cmf.sharedMesh = mf.sharedMesh;
+            var sk = g.GetComponent<SkinnedMeshRenderer>();
+            if (sk != null) { var csk = c.AddComponent<SkinnedMeshRenderer>(); csk.sharedMesh = sk.sharedMesh; csk.localBounds = sk.localBounds; }
             if (parent != null) c.transform.SetParent(parent, false);
             c.transform.localPosition = g.transform.localPosition; c.transform.localRotation = g.transform.localRotation; c.transform.localScale = g.transform.localScale;
             foreach (Transform ch in g.transform) CloneGo(ch.gameObject, c.transform);
@@ -318,7 +320,9 @@ namespace UnityEngine
         public static float GetFloat(string k, float d) => store.TryGetValue(k, out var v) && v is float f ? f : d; public static void SetFloat(string k, float v) { store[k] = v; } public static void Save() { }
         public static string GetString(string k, string d) => store.TryGetValue(k, out var v) && v is string s2 ? s2 : d; public static void SetString(string k, string v) { store[k] = v; }
     }
-    public class AudioClip : Object { public static AudioClip Create(string n, int len, int ch, int freq, bool stream) => new AudioClip(); public bool SetData(float[] d, int off) => true; }
+    public class AudioClip : Object { public static AudioClip Create(string n, int len, int ch, int freq, bool stream) => new AudioClip { length = (float)len / freq }; public bool SetData(float[] d, int off) => true; public float length; }
+    public class Animator : Behaviour { }
+    public class SkinnedMeshRenderer : Renderer { public Bounds localBounds; public bool updateWhenOffscreen; public Mesh sharedMesh; }
     public class AudioSource : Behaviour
     {
         public bool playOnAwake, loop, isPlaying; public float spatialBlend, pitch, volume; public AudioClip clip;
@@ -501,6 +505,7 @@ namespace UnityEngine
         public static Quaternion identity => new Quaternion(0, 0, 0, 1);
         static Quaternion Axis(Vector3 a, float deg) { float h = deg * Mathf.Deg2Rad / 2, s = (float)Math.Sin(h); a = a.normalized; return new Quaternion(a.x * s, a.y * s, a.z * s, (float)Math.Cos(h)); }
         public static Quaternion AngleAxis(float deg, Vector3 axis) => Axis(axis, deg);
+        public static float Angle(Quaternion a, Quaternion b) { float d = Math.Min(1f, Math.Abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w)); return (float)(Math.Acos(d) * 2.0 * 180.0 / Math.PI); }
         // Unity order: z, then x, then y
         public static Quaternion Euler(float x, float y, float z) => Axis(Vector3.up, y) * Axis(Vector3.right, x) * Axis(Vector3.forward, z);
         public static Quaternion Euler(Vector3 v) => Euler(v.x, v.y, v.z);
@@ -608,6 +613,7 @@ namespace UnityEngine
         public Vector3 size => extents * 2; public Vector3 min => center - extents; public Vector3 max => center + extents;
         public void Encapsulate(Vector3 p) { var mn = Vector3.Min(min, p); var mx = Vector3.Max(max, p); center = (mn + mx) / 2; extents = (mx - mn) / 2; }
         public void Encapsulate(Bounds b) { Encapsulate(b.min); Encapsulate(b.max); }
+        public void Expand(float amount) { extents += Vector3.one * (amount / 2); }
         public bool Contains(Vector3 p) { var a = min; var b = max; return p.x >= a.x && p.x <= b.x && p.y >= a.y && p.y <= b.y && p.z >= a.z && p.z <= b.z; }
         public bool IntersectRay(Ray r, out float dist)
         {

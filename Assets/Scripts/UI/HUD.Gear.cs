@@ -6,7 +6,7 @@ public partial class HUD
     void DrawGear()
     {
         bool any = false;
-        foreach (var g in Data.Gear) if (G.Has(g.item)) any = true;
+        foreach (var g in Data.Gear) if (G.S.items[(int)g.item] > 0) any = true;
         Header("Armor");
         if (!any) { Line1("Craft armor: cloth at the Workbench, leather at the Tanning Rack, iron at the Forge, crystal at the Lab.", small, Muted); return; }
         Line1($"Takes <b>{Mathf.RoundToInt(G.ArmorReduction * 100)}%</b> off every hit" + (G.GearSpeed > 0 ? $"  ·  <b>+{Mathf.RoundToInt(G.GearSpeed * 100)}%</b> walking speed" : ""), small, Cream);
@@ -20,7 +20,7 @@ public partial class HUD
             float bx = r.xMax - 12;
             foreach (var g in Data.Gear)
             {
-                if (g.slot != slot || !G.Has(g.item) || (wearing && g.item == on.item)) continue;
+                if (g.slot != slot || G.S.items[(int)g.item] <= 0 || (wearing && g.item == on.item)) continue; // v0.43: only pieces you actually have
                 bx -= 118;
                 if (Button(new Rect(bx, r.y + 8, 112, 32), "Wear " + Data.GearTiers[g.tier], Blue)) G.Equip(g.item);
             }

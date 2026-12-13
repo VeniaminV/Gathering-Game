@@ -119,6 +119,13 @@ With a controller, menus get a gold outline: move it with the D-pad or left stic
   - **One tool / armour piece per chain everywhere:** loot from chests, the caravan and searches now follows the same rule as crafting and loading (`G.Gain`, `G.KeepBest`); before, a lower tier picked up next to a better one vanished on the next load.
   - Consistent American spelling in the game's text.
   - New checks: every map pin lands you somewhere walkable (`sweep`), the truck can drive from the road to every truck and tower pad (`layout`), every asset the game asks for has a file (printed after `sim`, `chaos` and `modelcount`).
+- **Game feel and character animation (v0.43):**
+  - **Gathering:** trees, rocks and bushes lean away from each hit and spring back, a chip of what you hit hops into your backpack, and the "+1 Wood" pops add up into one counting "+4 Wood". The count on the backpack card pops when it goes up; a full backpack shakes its row red with a dull bonk every swing.
+  - **Running a node dry:** trees topple over away from you (dust and leaves where the crown lands, a small thud), rocks and deposits crumble into the ground, bushes puff and pop. They stop blocking you straight away; only the picture plays out.
+  - **Fights:** the camera nudges the way your melee hit lands; kills get a bigger burst, a low thump and a little shake when they're near you.
+  - **Camera shake** is a smooth wobble that fades out (it jumped to a new random spot every frame before).
+  - **Sound:** each sound gets its own source (8), so a new sound's pitch no longer bends the ones still playing. Cosmetic randomness (particles, pops, pitch) has its own random numbers, so it can't change gameplay rolls.
+  - **Arms and legs:** the 24 humanoid characters (you, the survivors, traders, raiders, mutants and the bosses Brick, the Crystal Brute and the Drowned Sentinel) now have a skeleton (`docs/tools/rig`). `Limbs.cs` puts the game's existing swings on it: legs step with knees that bend, arms swing opposite the legs with bent elbows, the chest twists with a swing, the hips turn with the steps, feet stay level, the head steadies, sitting bends the knees. Held weapons and tools sit in the model's hand and point along the forearm. The models' own props (Brick's wrench, the brute's club, Marisol's lantern, the sentinel's anchor, the archer's bow) move with the hand.
 - **Low-poly models (v0.39):** 148 world objects (vehicles, stalls, furniture, camp stations, cabins, places, rocks, ores, plants, held tools) are flat-coloured low-poly models built in Blender from code (`docs/tools/lowpoly`), in the clean chunky style of the houses and trees. They share one palette texture, so they draw fast and the models folder went from 343 MB to about 140 MB. Characters, creatures, pines, hills and the workshop are still the CellCog models (see `docs/MODELS.md`).
   - **Searchable cars:** the pickups on the driveways can be searched for scrap and spare parts.
   - **Minimap:** each zone and side area in its own shade, and the roads, paths, driveways and forecourt on top.
@@ -302,6 +309,7 @@ These run as **test versions** right now so the whole game is playable. Going li
 | `World/Buildings.cs` | roof/tree fading, walk-in detection, searchable furniture + loot tables, wall avoidance for enemies, the diary |
 | `World/Ambient.cs` | chimney smoke, butterflies |
 | `Gameplay/Player.cs`, `Enemy.cs`, `Survivor.cs` | player, enemies + bosses + projectiles, survivors/workers/robots |
+| `Gameplay/Puppet.cs`, `Limbs.cs`, `Gait.cs` | whole-body acting (wind-ups, flinches, walk bob) and the skeleton's arms and legs (v0.43) |
 | `Gameplay/QuestManager.cs`, `SideQuests.cs`, `Cutscene.cs` | main story, side quests, cutscenes |
 | `Gameplay/DevTools.cs`, `UI/HUD.Dev.cs` | developer menu: story jumps, loot, god mode, raids by type, teleport |
 | `UI/HUD.Build.cs`, `World/Placed.cs` | build mode (preview, place, demolish, repair) and placed things with health |

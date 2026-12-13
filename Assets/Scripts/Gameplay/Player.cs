@@ -283,20 +283,23 @@ public class Player : MonoBehaviour
         if (!focusNode.berries && !G.AddCarried(focusNode.res, 1))
         {
             G.hud.ToastOnce("Backpack full! Drop it off at the Stash in camp.");
+            G.hud.BagBonk(); // v0.43: the backpack row shakes red and you hear it, every time
             return;
         }
         Color chip = focusNode.berries ? new Color(0.9f, 0.2f, 0.3f) : Data.ResColors[(int)focusNode.res];
         Fx.Burst(focusNode.transform.position + Vector3.up * 0.9f, chip, 4, 2.5f);
         if (focusNode.amount == 1) Fx.Burst(focusNode.transform.position + Vector3.up * 0.8f, chip, 12, 4f);
         Sfx.Play(focusNode.berries || focusNode.res == Res.Fiber ? Sfx.Pick : focusNode.res == Res.Wood ? Sfx.Chop : Sfx.Mine, 0.5f);
+        // v0.43: a chip hops into your backpack, and repeated "+1 Wood" pops add up into one "+3 Wood"
+        Fx.Fly(focusNode.transform.position + Vector3.up * 0.9f, transform, chip);
         if (focusNode.berries)
         {
             G.S.items[(int)Item.Berries]++;
-            G.hud.Popup(transform.position, "+1 Berries", new Color(1f, 0.4f, 0.45f));
+            G.hud.PopupAdd(transform.position, "Berries", new Color(1f, 0.4f, 0.45f));
         }
-        else G.hud.Popup(transform.position, "+1 " + Data.ResNames[(int)focusNode.res], Data.ResColors[(int)focusNode.res]);
+        else G.hud.PopupAdd(transform.position, Data.ResNames[(int)focusNode.res], Data.ResColors[(int)focusNode.res]);
         if (focusNode.res == Res.Wood && !focusNode.berries && focusNode.zone == 1) G.GivePart(Item.YewStave, 0.02f, transform.position);
-        focusNode.Hit();
+        focusNode.Hit(transform.position);
     }
 
     void Attack()
@@ -332,6 +335,7 @@ public class Player : MonoBehaviour
             if (d.magnitude <= w.range * 0.6f + e.radius && !Obstacles.Blocked(transform.position, e.transform.position)) { e.Damage(w.dmg * DamageMult * (edge ? 1.1f : 1f), true, w.crystal || edge); hitAny = true; }
         }
         if (!hitAny) Sfx.Play(Sfx.Swing, 0.35f);
+        else G.cam.Kick(aimDir, 0.09f); // v0.43: you feel the blow land
     }
 
     // special ammo: the bow takes normal / fire / poison arrows, the pistol normal / crystal bullets (X or tap the ammo count)

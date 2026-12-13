@@ -5,8 +5,13 @@ using UnityEngine;
 // swap any of these for real clips later (just assign an AudioClip).
 public static class Sfx
 {
-    public static AudioClip Chop, Mine, Pick, Swing, Hit, Hurt, Shoot, Craft, Build, Coin, Click, Quest, Heal, Rummage, Creak, Bark, Thunder, Dig, Horn, Step, Splash, Howl, Zap, Crunch, Whoosh, Bird, Cricket, Wave, Wind;
+    public static AudioClip Chop, Mine, Pick, Swing, Hit, Hurt, Shoot, Craft, Build, Coin, Click, Quest, Heal, Rummage, Creak, Bark, Thunder, Dig, Horn, Step, Splash, Howl, Zap, Crunch, Whoosh, Bird, Cricket, Wave, Wind, Bonk;
     static AudioSource src;
+    // v0.43: one source per sound playing at once. With a single shared source, the random pitch each new sound set
+    // also bent every sound still ringing (a hurt grunt changed the chop that was playing).
+    static AudioSource[] pool;
+    static float[] busyUntil; // kept by hand: isPlaying doesn't reliably count PlayOneShot sounds
+    static int next;
     const int Rate = 44100;
 
     public static bool Muted
@@ -20,6 +25,10 @@ public static class Sfx
         src = host.AddComponent<AudioSource>();
         src.playOnAwake = false;
         src.spatialBlend = 0f;
+        pool = new AudioSource[8];
+        busyUntil = new float[pool.Length];
+        pool[0] = src;
+        for (int i = 1; i < pool.Length; i++) { pool[i] = host.AddComponent<AudioSource>(); pool[i].playOnAwake = false; pool[i].spatialBlend = 0f; }
         if (Chop != null) return;
         var rng = new System.Random(7);
         Func<float> noise = () => (float)rng.NextDouble() * 2f - 1f;
@@ -73,6 +82,8 @@ public static class Sfx
         Wave = Make("wave", 2.4f, (t, d) => { wv = wv * 0.9f + noise() * 0.1f; return wv * 1.6f * Mathf.Sin(t / d * Mathf.PI) * (0.6f + 0.4f * Mathf.Sin(t * 3f)); });
         float wn = 0;
         Wind = Make("wind", 3f, (t, d) => { wn = wn * 0.97f + noise() * 0.03f; return wn * 3.5f * Mathf.Sin(t / d * Mathf.PI); });
+        // v0.43: a dull "bonk" when your backpack can't take any more (no noise, so the other sounds stay the same)
+        Bonk = Make("bonk", 0.2f, (t, d) => (Mathf.Sin(t * 2 * Mathf.PI * (190f - t * 320f)) * 0.6f + Square(t, 96f) * 0.1f) * Mathf.Exp(-t * 16f));
         Horn = Make("horn", 0.9f, (t, d) => (Mathf.Sin(t * 2 * Mathf.PI * 147f) * 0.5f + Mathf.Sin(t * 2 * Mathf.PI * 220f) * 0.3f + Square(t, 147f) * 0.08f) * Mathf.Min(1f, t * 8f) * Mathf.Clamp01((d - t) * 3f));
     }
 
@@ -109,10 +120,34 @@ public static class Sfx
         });
     }
 
-    public static void Play(AudioClip c, float vol = 0.6f)
+    // for the tests: how many sources are still busy with a sound
+    public static int Busy { get { if (busyUntil == null) return 0; int n = 0; foreach (var b in busyUntil) if (b > Time.unscaledTime) n++; return n; } }
+    public static void Play(AudioClip c, float vol = 0.6f) => Play(c, vol, 1f + Cosmetic.Range(-0.07f, 0.07f));
+    public static void Play(AudioClip c, float vol, float pitch)
     {
         if (src == null || c == null || Muted) return;
-        src.pitch = 1f + UnityEngine.Random.Range(-0.07f, 0.07f);
-        src.PlayOneShot(c, vol * Settings.SfxVol);
+        var s = src;
+        if (pool != null)
+        {
+            // a free source if there is one, else the one that frees up soonest
+            float now = Time.unscaledTime;
+            int pick = -1;
+            for (int i = 0; i < pool.Length; i++)
+            {
+                int k = (next + i) % pool.Length;
+                if (pool[k] == null) continue;
+                if (busyUntil[k] <= now) { pick = k; break; }
+                if (pick < 0 || busyUntil[k] < busyUntil[pick]) pick = k;
+            }
+            if (pick >= 0)
+            {
+                s = pool[pick];
+                busyUntil[pick] = now + c.length / Mathf.Max(0.1f, pitch);
+                next = (pick + 1) % pool.Length;
+            }
+            else s = src;
+        }
+        s.pitch = pitch;
+        s.PlayOneShot(c, vol * Settings.SfxVol);
     }
 }

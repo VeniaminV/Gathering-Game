@@ -99,6 +99,8 @@ public static partial class Program
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
         dumpDir = args.SkipWhile(a => a != "--dump").Skip(1).FirstOrDefault();
         if (args.Contains("sim")) return Sim();
+        if (args.Contains("feeldbg")) return FeelDbg();
+        if (args.Contains("limbs")) return LimbDbg();
         if (args.Contains("sweep")) { args0 = args; return SweepWorld(); }
         if (args.Contains("profile")) return Profile();
         if (args.Contains("loadspots")) return LoadSpots();
@@ -668,6 +670,158 @@ public static partial class Program
         }
     }
 
+    // v0.44: characters whose model has a skeleton get arms and legs that follow the game's swings
+    static void LimbChecks(GameManager G)
+    {
+        GameObject FakeRigged(string key, int seed)
+        {
+            // bones where a chibi's joints are, each turned some random way (like a real export's bone axes)
+            var rnd = new System.Random(seed);
+            Quaternion R() => Quaternion.Euler((float)rnd.NextDouble() * 360f, (float)rnd.NextDouble() * 360f, (float)rnd.NextDouble() * 360f);
+            var root = new GameObject("fake " + key);
+            // a skinned mesh like the real exports (no MeshFilter: NewArt has to size it from the skinned mesh)
+            var body = new GameObject(key);
+            body.transform.SetParent(root.transform, false); body.transform.localPosition = new Vector3(0, 0.6f, 0); body.transform.localScale = new Vector3(0.7f, 1.2f, 0.5f);
+            var skin = body.AddComponent<SkinnedMeshRenderer>(); skin.sharedMesh = new Mesh(); skin.localBounds = skin.sharedMesh.bounds;
+            var arm = Art.Node("Armature", root.transform, Vector3.zero); arm.localRotation = R();
+            Transform Bn(string n, Transform par, Vector3 at) { var b = new GameObject(n).transform; b.SetParent(par, false); b.position = at; b.rotation = R(); return b; }
+            var hips = Bn("Hips", arm, new Vector3(0, 0.32f, 0)); var spine = Bn("Spine", hips, new Vector3(0, 0.48f, 0));
+            var chest = Bn("Chest", spine, new Vector3(0, 0.6f, 0)); Bn("Head", chest, new Vector3(0, 0.7f, 0));
+            foreach (var sd in new[] { ("L", -1f), ("R", 1f) })
+            {
+                var ua = Bn("UpperArm." + sd.Item1, chest, new Vector3(0.15f * sd.Item2, 0.6f, 0));
+                var la = Bn("LowerArm." + sd.Item1, ua, new Vector3(0.26f * sd.Item2, 0.47f, 0));
+                var ha = Bn("Hand." + sd.Item1, la, new Vector3(0.33f * sd.Item2, 0.38f, 0));
+                Bn("Grip." + sd.Item1, ha, new Vector3(0.37f * sd.Item2, 0.33f, 0));
+                var ul = Bn("UpperLeg." + sd.Item1, hips, new Vector3(0.1f * sd.Item2, 0.32f, 0));
+                var ll = Bn("LowerLeg." + sd.Item1, ul, new Vector3(0.1f * sd.Item2, 0.16f, 0));
+                Bn("Foot." + sd.Item1, ll, new Vector3(0.1f * sd.Item2, 0.06f, 0));
+            }
+            root.SetActive(false);
+            Resources.Fake["Models/" + key] = root;
+            return root;
+        }
+        void ClearCache() { var c = typeof(NewArt).GetField("cache", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null); c.GetType().GetMethod("Clear").Invoke(c, null); }
+        Transform Bone(Transform under, string n) => under.GetComponentsInChildren<Transform>(true).FirstOrDefault(x => x.name == n);
+        FakeRigged("Player", 1); FakeRigged("PlayerGirl", 2); ClearCache();
+        int body0 = G.S.body, weapon0 = G.S.weapon;
+        var results = new List<Vector3[]>();
+        for (int girl = 0; girl < 2; girl++)
+        {
+            G.S.body = girl; G.player.BuildModel(); Frames(2);
+            var prig = Priv<Models.Rig>(G.player, "rig");
+            var ppup = Puppet.Of(prig);
+            var limbs = ppup != null ? ppup.limbs : null;
+            Check(limbs != null, $"a model with a skeleton gets arms and legs ({(girl == 1 ? "girl" : "boy")})");
+            if (limbs == null) continue;
+            G.player.enabled = false; // hold the player's own animation still while we pose the block rig by hand
+            Vector3 Dir(string a, string b) => limbs.transform.InverseTransformDirection(Bone(prig.root, b).position - Bone(prig.root, a).position).normalized;
+            void PoseIt(Vector3 aL, Vector3 aR, Vector3 lL, Vector3 lR)
+            {
+                prig.armL.localEulerAngles = aL; prig.armR.localEulerAngles = aR; prig.legL.localEulerAngles = lL; prig.legR.localEulerAngles = lR;
+                for (int i = 0; i < 40; i++) limbs.Pose(0.05f);
+            }
+            var rec = new List<Vector3>();
+            PoseIt(Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero);
+            var mdl = prig.root.GetComponentsInChildren<Transform>(true).First(t => t.name == "model " + (girl == 1 ? "PlayerGirl" : "Player"));
+            var blocksP = prig.root.GetComponentsInChildren<Renderer>(true).Where(r => !r.transform.IsChildOf(mdl) && r.GetComponent<MeshFilter>() != null && r.transform.IsChildOf(prig.root) && !r.transform.IsChildOf(prig.hand)).ToList();
+            var skinB = NewArt.LocalBounds(prig.root, mdl.GetComponentsInChildren<Renderer>(true).ToList());
+            Check(skinB.size.y > 1.2f && skinB.size.y < 2.2f && skinB.min.y > -0.05f && skinB.min.y < 0.2f, $"the skinned model is sized and stood on the ground like the blocks ({skinB.size.y:0.00} tall, from {skinB.min.y:0.00})");
+            Check(mdl.GetComponentsInChildren<SkinnedMeshRenderer>(true).All(k => k.localBounds.size.y > 1.5f * 1.2f), "and its box is widened so a raised arm isn't cut off");
+            var restR = Dir("UpperArm.R", "LowerArm.R");
+            Check(restR.y < -0.8f, $"standing still the arms hang down, closer in than the model's A pose ({restR})");
+            rec.Add(restR);
+            PoseIt(Vector3.zero, new Vector3(-90, 0, 0), Vector3.zero, Vector3.zero);
+            var up = Dir("UpperArm.R", "LowerArm.R");
+            Check(up.z > 0.8f, $"when the game raises the right arm in front, the model's arm comes up in front ({up})");
+            Check(limbs.Elbow(1) > 20f && Dir("LowerArm.R", "Hand.R").y > up.y + 0.1f, $"and the elbow bends ({limbs.Elbow(1):0} degrees)");
+            Check((prig.hand.position - Bone(prig.root, "Grip.R").position).magnitude < 1e-3f, "what you hold sits in the model's hand");
+            rec.Add(up); rec.Add(Dir("LowerArm.R", "Hand.R"));
+            PoseIt(Vector3.zero, new Vector3(-165, 0, 0), Vector3.zero, Vector3.zero);
+            Check(limbs.Twist < -10f, $"winding up a swing over your head turns the chest ({limbs.Twist:0})");
+            var over = Dir("UpperArm.R", "LowerArm.R");
+            Check(over.y > 0.5f, $"and the arm goes up over the head ({over})");
+            rec.Add(over);
+            PoseIt(new Vector3(0, 0, -140), Vector3.zero, Vector3.zero, Vector3.zero);
+            var wave = Dir("UpperArm.L", "LowerArm.L");
+            Check(wave.y > 0.3f && wave.x < -0.1f, $"a wave (the arm up and out to the side) works too ({wave})");
+            PoseIt(Vector3.zero, Vector3.zero, new Vector3(-30, 0, 0), new Vector3(30, 0, 0));
+            var lf = Dir("UpperLeg.L", "LowerLeg.L"); var lb = Dir("UpperLeg.R", "LowerLeg.R");
+            Check(lf.z > 0.3f && lb.z < -0.3f, $"legs step forward and back ({lf.z:0.00}, {lb.z:0.00})");
+            var footR = Dir("LowerLeg.R", "Foot.R");
+            rec.Add(lf); rec.Add(lb);
+            // a leg swinging forward lifts its foot: the knee bends
+            float maxKnee = 0f;
+            for (int i = 0; i < 12; i++) { prig.legL.localEulerAngles = new Vector3(30 - i * 5, 0, 0); limbs.Pose(1f / 60f); maxKnee = Mathf.Max(maxKnee, limbs.Knee(0)); }
+            Check(maxKnee > 8f, $"a leg swinging forward bends its knee ({maxKnee:0} degrees)");
+            PoseIt(Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero);
+            Check(Dir("UpperArm.R", "LowerArm.R") == restR || (Dir("UpperArm.R", "LowerArm.R") - restR).magnitude < 0.02f, "and it all settles back");
+            results.Add(rec.ToArray());
+            // walking for real: the player's own walk swings the model's legs and arms
+            G.player.enabled = true;
+            G.player.Teleport(World.BaseCenter + new Vector3(-6, 0, -4)); Frames(2);
+            G.hud.win = HUD.Win.None;
+            var walkFrom = G.player.transform.position;
+            float minZ = 1, maxZ = -1, kneeMax = 0;
+            Input.held.Add(KeyCode.W);
+            for (int i = 0; i < 90; i++) { Frames(1); float zz = Dir("UpperLeg.L", "LowerLeg.L").z; minZ = Mathf.Min(minZ, zz); maxZ = Mathf.Max(maxZ, zz); kneeMax = Mathf.Max(kneeMax, Mathf.Max(limbs.Knee(0), limbs.Knee(1))); }
+            Input.held.Remove(KeyCode.W);
+            Check(maxZ - minZ > 0.3f && kneeMax > 8f, $"walking swings the model's legs ({minZ:0.00}..{maxZ:0.00}) and bends its knees ({kneeMax:0}; walked {(G.player.transform.position - walkFrom).magnitude:0.0} m, blocked {G.Blocked})");
+            Frames(30);
+        }
+        // the bones' own axes don't matter: two exports with the bones turned different ways pose the same
+        if (results.Count == 2)
+        {
+            float worst = 0; for (int i = 0; i < results[0].Length; i++) worst = Mathf.Max(worst, (results[0][i] - results[1][i]).magnitude);
+            Check(worst < 0.01f, $"poses come out the same whichever way the bones' axes point ({worst:0.0000})");
+        }
+        G.S.body = body0; G.S.weapon = weapon0;
+        // enemies too: a raider's bat goes in the model's hand, and its swing moves the model's arm
+        FakeRigged("Raider", 3); ClearCache();
+        var rd = Enemy.Spawn(EnemyKind.Raider, World.BaseCenter + new Vector3(32, 0, 26), 0, false); Frames(2);
+        var rrig = Priv<Models.Rig>(rd, "rig");
+        var rl = Puppet.Of(rrig)?.limbs;
+        Check(rl != null && (rrig.hand.position - Bone(rrig.root, "Grip.R").position).magnitude < 1e-3f, "a raider's weapon is in its model's hand");
+        var rw = Puppet.Of(Priv<Models.Rig>(Enemy.All.First(e => e.kind == EnemyKind.Wolf), "rig"));
+        Check(rw == null || rw.limbs == null, "one-piece models (no skeleton) carry on as before");
+        UnityEngine.Object.Destroy(rd.gameObject);
+        Resources.Fake.Remove("Models/Player"); Resources.Fake.Remove("Models/PlayerGirl"); Resources.Fake.Remove("Models/Raider"); ClearCache();
+        G.player.BuildModel(); Frames(2);
+    }
+
+    static int LimbDbg()
+    {
+        var gmGo = new GameObject("Game");
+        GameObject.RunLifecycle = true;
+        gmGo.AddComponent<GameManager>();
+        var G = GameManager.I;
+        G.SetFlag("intro"); G.SetFlag("customized");
+        typeof(GameManager).GetField("newGame", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(G, false);
+        Frames(3);
+        Settings.NewModels = true;
+        Enemy.Spawn(EnemyKind.Wolf, World.BaseCenter + new Vector3(30, 0, 30), 0, false); Frames(1);
+        LimbChecks(G);
+        Console.WriteLine($"{passes} passed, {fails} failed");
+        return fails;
+    }
+
+    static int FeelDbg()
+    {
+        var gmGo = new GameObject("Game");
+        GameObject.RunLifecycle = true;
+        gmGo.AddComponent<GameManager>();
+        var G = GameManager.I;
+        G.SetFlag("intro"); G.SetFlag("customized");
+        typeof(GameManager).GetField("newGame", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(G, false);
+        Frames(3);
+        var t2 = ResourceNode.All.First(n => n.res == Res.Wood && !n.berries && n.Active && n.amount > 1);
+        Console.WriteLine($"node {t2.name} active {t2.gameObject.activeInHierarchy} enabled {t2.enabled} vis {t2.Vis?.name} visParent {t2.Vis?.parent?.name}");
+        var r0 = t2.Vis.localRotation;
+        t2.Hit(t2.transform.position + new Vector3(-3f, 0, 0));
+        for (int i = 0; i < 6; i++) { Frames(1); Console.WriteLine($"  f{i} angle {Quaternion.Angle(t2.Vis.localRotation, r0):0.00} up {t2.Vis.up}"); }
+        return 0;
+    }
+
     static int Sim()
     {
         var gmGo = new GameObject("Game");
@@ -983,12 +1137,14 @@ public static partial class Program
             G.S.items[(int)Item.Bow] = 1; G.S.weapon = (int)Item.Bow;
             var pp = G.player.transform.position;
             var foe = Enemy.Spawn(EnemyKind.Boar, pp + Quaternion.Euler(0, 8, 0) * new Vector3(0, 0, 9), 1, false);
+            foe.enabled = false; // v0.43: hold it still (it used to wander off the line now and then, and the check flaked)
             GameInput.touchAim = new Vector2(0, 1);
             Frames(2);
+            pp = G.player.transform.position;
             var line = G.world.Root.Find("AimLine");
             Check(line != null && line.gameObject.activeSelf, "aim line shows while you aim");
             var dir = G.player.AssistedAim(Data.Weapon(Item.Bow), out var locked);
-            Check(locked == foe && Vector3.Angle(dir, foe.transform.position - pp) < 1f, "aim assist snaps the shot to the enemy next to the line");
+            Check(locked == foe && Vector3.Angle(dir, foe.transform.position - pp) < 1f, $"aim assist snaps the shot to the enemy next to the line (locked {(locked == null ? "nothing" : locked.kind.ToString())})");
             GameInput.touchAim = Vector2.zero; Frames(2);
             Check(!line.gameObject.activeSelf, "and hides when you stop aiming");
             UnityEngine.Object.Destroy(foe.gameObject);
@@ -1206,6 +1362,58 @@ public static partial class Program
             while (tree.Active) tree.Hit();
             Frames(60 * 125);
             Check(tree.Active, "trees still grow back on their own");
+            Check(tree.Showing && !tree.Falling && tree.Vis.up.y > 0.95f, "and it's standing up again when it does");
+
+            // v0.43: game feel - a swing makes it lean away, running it dry plays a little show
+            {
+                var t2 = ResourceNode.All.First(n => n.res == Res.Wood && !n.berries && n.Active && n != tree && n.amount > 1);
+                var r0 = t2.Vis.localRotation;
+                var from = t2.transform.position + new Vector3(-3f, 0, 0);
+                t2.Hit(from); Frames(4);
+                Check(Quaternion.Angle(t2.Vis.localRotation, r0) > 1.5f, "a hit makes a tree lean");
+                Frames(90);
+                Check(Quaternion.Angle(t2.Vis.localRotation, r0) < 0.5f, "and it springs back upright");
+                while (t2.Active) t2.Hit(from);
+                Check(t2.Showing && t2.Falling, "a felled tree is still there for a moment, falling over");
+                Check(t2.GetComponentsInChildren<Collider>(true).All(c => !c.enabled), "but it stops blocking you straight away");
+                Frames(40);
+                var up = t2.Vis.up;
+                Check(up.x > 0.85f, $"it falls away from where you hit it from ({up.x:0.00}, {up.y:0.00}, {up.z:0.00})");
+                Frames(40);
+                Check(!t2.Showing && !t2.Falling, "after about a second it's gone");
+                var rk = ResourceNode.All.First(n => n.res == Res.Stone && n.Active);
+                while (rk.Active) rk.Hit(rk.transform.position + Vector3.forward);
+                Check(rk.Showing && rk.Falling, "a mined-out rock crumbles rather than vanishing");
+                Frames(35);
+                Check(!rk.Showing && !rk.Falling, "and then it's gone too");
+                var bush = ResourceNode.All.FirstOrDefault(n => n.berries && n.Active);
+                if (bush != null) { while (bush.Active) bush.Hit(G.player.transform.position); Frames(25); Check(!bush.Showing, "picked-clean bushes pop and go"); }
+
+                // pops add up, the backpack bonks, sounds get their own source, the camera settles
+                G.hud.PopupAdd(G.player.transform.position, "Wood", Color.white);
+                G.hud.PopupAdd(G.player.transform.position, "Wood", Color.white);
+                G.hud.PopupAdd(G.player.transform.position, "Wood", Color.white);
+                Check(G.hud.HasPopup("+3 Wood") && !G.hud.HasPopup("+1 Wood"), "three quick +1 Wood pops add up to one +3 Wood");
+                Frames(80);
+                G.hud.PopupAdd(G.player.transform.position, "Wood", Color.white);
+                Check(G.hud.HasPopup("+1 Wood"), "after a pause it starts counting again");
+                G.hud.BagBonk();
+                Check(G.hud.Bonking > 0.9f, "a full backpack shakes its row");
+                Frames(40);
+                Check(G.hud.Bonking == 0f, "and stops shaking");
+                Frames(60);
+                bool wasMuted = Sfx.Muted; Sfx.Muted = false;
+                int busy0 = Sfx.Busy;
+                Sfx.Play(Sfx.Chop, 0.5f, 1f); Sfx.Play(Sfx.Hurt, 0.5f, 1.3f);
+                Check(Sfx.Busy - busy0 == 2, $"two sounds at once use two more sources ({busy0} -> {Sfx.Busy})");
+                Sfx.Muted = wasMuted;
+                G.cam.Shake(0.6f); Frames(2);
+                Check(!Settings.Shake || G.cam.Shaking > 0.3f, "camera shake starts");
+                G.cam.Kick(Vector3.right, 0.1f); Frames(3);
+                Check(!Settings.Shake || G.cam.Kicked > 0.01f, "a melee kick nudges the camera");
+                Frames(60);
+                Check(G.cam.Shaking == 0f && G.cam.Kicked < 0.002f, "and both settle back to nothing");
+            }
 
             // explore sites
             Check(ExploreSite.All.Count == 5, $"one explore site per zone ({ExploreSite.All.Count})");
@@ -1800,8 +2008,12 @@ public static partial class Program
             Frames(2);
             var gearVis = G.player.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Gear");
             Check(gearVis != null && gearVis.childCount >= 2 && G.player.GetComponentsInChildren<Transform>(true).Count(t => t.name == "GearBoot") == 2, "you can see the armor on your character");
+            // (since v0.36 the circlet replaced the Wool Cap, so take it off and put it back on; v0.43: asking for the Wool Cap
+            // keeps the circlet on, the piece you actually have)
+            G.Unequip(0); Frames(2);
+            Check(G.S.gear[0] == 0 && G.player.GetComponentsInChildren<Transform>(true).Count(t => t.name == "Gear") == 1, "take a piece off from the Bag (old visuals cleaned up)");
             G.Equip(Item.WoolCap); Frames(2);
-            Check(G.S.gear[0] == (int)Item.WoolCap && G.player.GetComponentsInChildren<Transform>(true).Count(t => t.name == "Gear") == 1, "swap pieces from the Bag (old visuals cleaned up)");
+            Check(G.S.gear[0] == (int)Item.CrystalCirclet && G.player.GetComponentsInChildren<Transform>(true).Count(t => t.name == "Gear") == 1, "and put it back on");
             // backpacks
             G.S.backpackCap = 140; G.S.items[(int)Item.Leather] = 10; G.S.items[(int)Item.Cloth] = 10;
             Make("Leather Backpack (+30)");
@@ -2661,9 +2873,15 @@ public static partial class Program
                 var fixM = typeof(SaveSystem).GetMethod("Fix", BindingFlags.Static | BindingFlags.NonPublic); fixM.Invoke(null, new object[] { rt });
                 Check(new[] { Item.StoneAxe, Item.MetalAxe, Item.IronAxe }.All(x => rt.items[(int)x] == G.S.items[(int)x]), "and loading the save doesn't change your axes");
                 G.S.items[(int)Item.IronAxe] = 0; G.S.items[(int)Item.MetalAxe] = 1;
+                G.S.items[(int)Item.WoolCap] = 0; G.S.items[(int)Item.CrystalCirclet] = 0;
                 G.S.items[(int)Item.LeatherCap] = 1; G.S.gear[0] = (int)Item.LeatherCap;
                 G.S.items[(int)Item.IronHelmet] = 1; G.UpgradeChain(Item.IronHelmet);
                 Check(G.S.items[(int)Item.LeatherCap] == 0 && G.S.gear[0] == (int)Item.IronHelmet, "upgrading the cap you wear puts the Iron Helmet on");
+                // v0.43: random play found you could put on the Leather Cap the helmet stands in for; the next load swapped it back
+                G.Equip(Item.LeatherCap);
+                Check(G.S.gear[0] == (int)Item.IronHelmet, "asking to wear a lower tier you no longer have keeps the Iron Helmet on");
+                var rt2 = JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(G.S)); fixM.Invoke(null, new object[] { rt2 });
+                Check(rt2.gear[0] == G.S.gear[0], "and loading the save doesn't change what you wear");
                 var old = new SaveData { items = new int[Data.ItemCount], gear = new int[3] };
                 old.items[(int)Item.StonePickaxe] = 1; old.items[(int)Item.MetalPickaxe] = 1; old.items[(int)Item.WoolCap] = 1; old.items[(int)Item.LeatherCap] = 1; old.gear[0] = (int)Item.WoolCap;
                 typeof(SaveSystem).GetMethod("Fix", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { old });
@@ -3009,6 +3227,7 @@ public static partial class Program
                 var fade = mats.Count > 0 ? Art.FadeMat(mats.First()) : null;
                 Check(fade != null && fade.shader.name == "SurvivalCraft/ModelFade" && fade.mainTexture == wolfTex, "and fade with its see-through twin, keeping the texture");
             }
+            LimbChecks(G); // v0.44 (Tests/Program.cs, below)
             Settings.NewModels = false;
             var wolf2 = Enemy.Spawn(EnemyKind.Wolf, World.BaseCenter + new Vector3(30, 0, 30), 0, false); Frames(1);
             Check(wolf2.GetComponentsInChildren<Transform>(true).All(t => !t.name.StartsWith("model")) && Priv<Models.Rig>(wolf2, "rig").root.GetComponentsInChildren<Renderer>(true).All(r => r.enabled), "with 3D models off in Settings you get the blocks");

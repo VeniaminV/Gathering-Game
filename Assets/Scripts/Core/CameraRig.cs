@@ -10,7 +10,9 @@ public class CameraRig : MonoBehaviour
     public bool cinematic; // story scenes: a little closer and slowly circling the focus point
     float orbit, cine;
     public Camera Cam { get; private set; }
-    float shake;
+    float shake, shakeT;
+    // v0.43: a short nudge in a direction (a melee hit lands, a slam), springing back
+    Vector3 kick, kickVel;
 
     void Awake() { Cam = GetComponent<Camera>(); }
 
@@ -33,6 +35,14 @@ public class CameraRig : MonoBehaviour
     }
 
     public void Shake(float s) { if (Settings.Shake) shake = Mathf.Max(shake, s); }
+    public float Shaking => shake;
+    public float Kicked => kick.magnitude + kickVel.magnitude * 0.01f;
+    public void Kick(Vector3 dir, float amount)
+    {
+        if (!Settings.Shake) return;
+        dir.y = 0;
+        if (dir.sqrMagnitude > 1e-4f) kickVel += dir.normalized * amount * 9f;
+    }
 
     void LateUpdate()
     {
@@ -41,10 +51,19 @@ public class CameraRig : MonoBehaviour
         float speed = focus.HasValue ? 2f : 7f;
         transform.position = Vector3.Lerp(transform.position, Want, 1f - Mathf.Exp(-speed * Time.deltaTime));
         transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(-View), 1f - Mathf.Exp(-6f * Time.deltaTime));
+        // v0.43: smooth noise that fades with the square of what's left (it used to jump to a new random spot every
+        // frame, which looked jittery and got stronger at high frame rates)
         if (shake > 0)
         {
-            transform.position += Random.insideUnitSphere * shake * 0.5f;
-            shake -= Time.deltaTime;
+            shakeT += Time.deltaTime * 22f;
+            float k = shake * 0.5f * (0.6f + 0.6f * shake); // about what the old shake moved at 0.15-0.8
+            transform.position += new Vector3(Mathf.PerlinNoise(shakeT, 0.3f) - 0.5f, (Mathf.PerlinNoise(0.7f, shakeT) - 0.5f) * 0.6f, Mathf.PerlinNoise(shakeT, 5.1f) - 0.5f) * 2f * k;
+            shake = Mathf.Max(0f, shake - Time.deltaTime * 1.2f);
         }
+        // the kick: a stiff spring back to rest
+        float dt = Mathf.Min(Time.deltaTime, 0.05f);
+        kickVel += (-kick * 220f - kickVel * 24f) * dt;
+        kick += kickVel * dt;
+        if (kick.sqrMagnitude > 1e-6f) transform.position += kick;
     }
 }

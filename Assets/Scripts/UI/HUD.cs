@@ -34,7 +34,7 @@ public partial class HUD : MonoBehaviour
         Dim = new Color(0.36f, 0.31f, 0.26f), GoldBtn = new Color(0.85f, 0.6f, 0.15f);
 
     class Toaster { public string text; public float t; }
-    class PopupText { public Vector3 pos; public string text; public Color c; public float t; }
+    class PopupText { public Vector3 pos; public string text, key; public Color c; public float t; public int n; }
     readonly List<Toaster> toasts = new List<Toaster>();
     readonly List<PopupText> popups = new List<PopupText>();
     readonly List<Rect> uiRects = new List<Rect>();
@@ -70,8 +70,33 @@ public partial class HUD : MonoBehaviour
 
     public void Popup(Vector3 pos, string text, Color c)
     {
-        popups.Add(new PopupText { pos = pos + Vector3.up * 2f + UnityEngine.Random.insideUnitSphere * 0.3f, text = text, c = c, t = Time.time });
+        popups.Add(new PopupText { pos = pos + Vector3.up * 2f + Cosmetic.InsideUnitSphere * 0.3f, text = text, c = c, t = Time.time });
     }
+
+    // v0.43: "+1 Wood" again and again becomes one "+4 Wood" that bumps each time it grows
+    public void PopupAdd(Vector3 pos, string name, Color c)
+    {
+        foreach (var pt in popups)
+            if (pt.key == name && Time.time - pt.t < 0.9f)
+            {
+                pt.n++; pt.text = "+" + pt.n + " " + name; pt.t = Time.time; pt.pos = pos + Vector3.up * 2f; pt.c = c;
+                return;
+            }
+        popups.Add(new PopupText { pos = pos + Vector3.up * 2f + Cosmetic.InsideUnitSphere * 0.3f, text = "+1 " + name, key = name, n = 1, c = c, t = Time.time });
+    }
+
+    public bool HasPopup(string text) => popups.Exists(p => p.text == text);
+    public float Bonking => bonk;
+    // v0.43: the backpack row shakes and goes red with a bonk when there's no room
+    float bonk, lastBonk = -9f;
+    public void BagBonk()
+    {
+        bonk = 1f;
+        if (Time.unscaledTime - lastBonk > 0.35f) { Sfx.Play(Sfx.Bonk, 0.5f); lastBonk = Time.unscaledTime; }
+    }
+    // and each resource count pops a little when it goes up
+    int[] lastCarried;
+    float[] bump;
 
     public void Hurt() { hurt = 1f; }
 
@@ -101,6 +126,18 @@ public partial class HUD : MonoBehaviour
         playTime += Time.unscaledDeltaTime;
         UpdateFade();
         hurt = Mathf.Max(0, hurt - Time.deltaTime * 2.5f);
+        bonk = Mathf.Max(0, bonk - Time.unscaledDeltaTime * 2.2f);
+        if (G != null && G.S != null)
+        {
+            var cur = G.S.carried;
+            if (lastCarried == null || lastCarried.Length != cur.Length) { lastCarried = (int[])cur.Clone(); bump = new float[cur.Length]; }
+            for (int i = 0; i < cur.Length; i++)
+            {
+                if (cur[i] > lastCarried[i]) bump[i] = 1f;
+                lastCarried[i] = cur[i];
+                bump[i] = Mathf.Max(0, bump[i] - Time.unscaledDeltaTime * 4f);
+            }
+        }
         if (GameInput.Down(KeyCode.F1))
         {
             GameInput.simulateTouch = !GameInput.simulateTouch;
@@ -676,10 +713,12 @@ public partial class HUD : MonoBehaviour
         Txt(new Rect(card.x + 150, card.y + 10, 100, 18), $"<b>{Mathf.CeilToInt(p.health)}</b> / {p.maxHealth:0}", new GUIStyle(small) { alignment = TextAnchor.UpperRight });
         Bar(new Rect(card.x + 60, card.y + 29, 192, 12), hf, Color.Lerp(Bad, Good, hf));
         float bf = (float)G.CarriedCount / S.backpackCap;
-        Glyph("bag", new Vector2(card.x + 68, card.y + 55), 12, G.BagFull ? Bad : Accent);
-        Txt(new Rect(card.x + 78, card.y + 46, 120, 18), "Backpack", small, Muted);
-        Txt(new Rect(card.x + 150, card.y + 46, 100, 18), G.BagFull ? "<color=#ff8a7a><b>FULL</b></color>" : $"<b>{G.CarriedCount}</b> / {S.backpackCap}", new GUIStyle(small) { alignment = TextAnchor.UpperRight });
-        Bar(new Rect(card.x + 60, card.y + 65, 192, 8), bf, G.BagFull ? Bad : Accent);
+        float bkx = bonk > 0 ? Mathf.Sin(bonk * 38f) * 5f * bonk : 0f; // the shake when it bonks
+        Color bagC = G.BagFull ? Color.Lerp(Bad, Color.white, bonk * 0.6f) : Accent;
+        Glyph("bag", new Vector2(card.x + 68 + bkx, card.y + 55), 12 * (1f + bonk * 0.3f), G.BagFull ? Bad : Accent);
+        Txt(new Rect(card.x + 78 + bkx, card.y + 46, 120, 18), "Backpack", small, Muted);
+        Txt(new Rect(card.x + 150 + bkx, card.y + 46, 100, 18), G.BagFull ? "<color=#ff8a7a><b>FULL</b></color>" : $"<b>{G.CarriedCount}</b> / {S.backpackCap}", new GUIStyle(small) { alignment = TextAnchor.UpperRight });
+        Bar(new Rect(card.x + 60 + bkx, card.y + 65, 192, 8), bf, bagC);
         RR(new Rect(card.x + 14, card.y + 86, card.width - 28, 1), Line, 0);
         float y = card.y + 94;
         if (rows == 0) Txt(new Rect(card.x + 18, y + 4, 240, 20), "Nothing found yet - go explore!", small, Muted);
@@ -688,7 +727,10 @@ public partial class HUD : MonoBehaviour
             if (!S.discovered[i]) continue;
             ResIcon(new Vector2(card.x + 26, y + 11), 8, i);
             Txt(new Rect(card.x + 42, y + 2, 120, 20), Data.ResNames[i], body);
-            Txt(new Rect(card.x + 120, y + 2, 60, 20), $"<b>{S.carried[i]}</b>", new GUIStyle(body) { alignment = TextAnchor.UpperRight });
+            float bp = bump != null && i < bump.Length ? bump[i] : 0f;
+            var cs = new GUIStyle(body) { alignment = TextAnchor.UpperRight };
+            if (bp > 0) cs.fontSize = Mathf.RoundToInt(body.fontSize * (1f + bp * bp * 0.35f));
+            Txt(new Rect(card.x + 120, y + 2 - bp * bp * 3f, 60, 20), $"<b>{S.carried[i]}</b>", cs);
             bool stashFull = S.stored[i] >= G.StashCap;
             Txt(new Rect(card.x + 186, y + 4, 70, 20), $"camp {S.stored[i]}", small, stashFull ? new Color(1f, 0.6f, 0.5f) : Muted); // v0.36: red when the Stash can't take more
             y += 26;

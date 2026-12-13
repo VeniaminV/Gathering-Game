@@ -244,11 +244,11 @@ public partial class HUD
             if (wearing) y += 38;
             foreach (var g in Data.Gear)
             {
-                if (g.slot != sl || !G.Has(g.item) || (wearing && g.item == on) || y + 34 > r.yMax) continue;
+                if (g.slot != sl || G.S.items[(int)g.item] <= 0 || (wearing && g.item == on) || y + 34 > r.yMax) continue; // v0.43: the pieces you actually have (not the lower tiers a better one stands in for)
                 if (Button(new Rect(x, y, w, 30), "Wear " + Data.Name(g.item), Blue)) G.Equip(g.item);
                 y += 36;
             }
-            if (!System.Array.Exists(Data.Gear, g => g.slot == sl && G.Has(g.item))) Txt(new Rect(x, y, w, 60), "Craft some: cloth at the Workbench, leather at the Tanning Rack, iron at the Forge, crystal at the Lab.", new GUIStyle(tiny) { wordWrap = true }, Muted);
+            if (!System.Array.Exists(Data.Gear, g => g.slot == sl && G.S.items[(int)g.item] > 0)) Txt(new Rect(x, y, w, 60), "Craft some: cloth at the Workbench, leather at the Tanning Rack, iron at the Forge, crystal at the Lab.", new GUIStyle(tiny) { wordWrap = true }, Muted);
             return;
         }
         bool isRes = Chests.Parse(invSel, out var res, out var it);

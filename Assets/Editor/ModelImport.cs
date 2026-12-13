@@ -7,7 +7,17 @@ using UnityEngine;
 // Sharper mip maps (Kaiser), anisotropic filtering and high quality compression keep them crisp.
 class ModelImport : AssetPostprocessor
 {
-    public override uint GetVersion() => 1;
+    public override uint GetVersion() => 2;
+
+    // v0.44: the characters carry a skeleton now (docs/tools/rig). Keep every bone, the hand "Grip" ones too (they hold
+    // no mesh, and the default "Strip Bones" would drop them), and import no animation: Limbs.cs moves the bones in code.
+    void OnPreprocessModel()
+    {
+        if (!assetPath.Contains("Resources/Models/")) return;
+        var m = (ModelImporter)assetImporter;
+        m.optimizeBones = false;
+        m.importAnimation = false;
+    }
 
     void OnPreprocessTexture()
     {

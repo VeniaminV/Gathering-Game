@@ -6,7 +6,7 @@ using UnityEngine;
 public class GameManager : MonoBehaviour
 {
     public static GameManager I;
-    public const string Version = "0.42 (Dec 12 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
+    public const string Version = "0.43 (Dec 13 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
 
     public SaveData S;
     public Player player;
@@ -571,6 +571,10 @@ public class GameManager : MonoBehaviour
     public float GearSpeed { get { var g = Data.GearOf((Item)S.gear[2]); return g != null && Has(g.item) ? g.speed : 0f; } }
     public void Equip(Item it)
     {
+        // v0.43: a better piece of the same chain counts as having this one, but the one you actually have is the one you
+        // put on (wearing a Wool Cap you'd upgraded to a Leather Cap swapped back to leather on the next load)
+        var ch = Data.ChainOf(it, out int k);
+        if (ch != null) for (int j = ch.Length - 1; j > k; j--) if (S.items[(int)ch[j]] > 0) { it = ch[j]; break; }
         var g = Data.GearOf(it);
         if (g == null || !Has(it)) return;
         S.gear[g.slot] = (int)it;
