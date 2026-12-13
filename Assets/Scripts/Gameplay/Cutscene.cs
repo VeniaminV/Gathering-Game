@@ -48,7 +48,7 @@ public class Cutscene : MonoBehaviour
     {
         StartCoroutine(Run("EPILOGUE", "The Heart", new[]
         {
-            "The Heart cracks... then shatters into a thousand dull grey shards.",
+            "The Heart cracks... then shatters into a thousand dull gray shards.",
             "Across the land the humming stops. One by one, the crystals go dark.",
             "The wolves' eyes lose their glow. Up north, the ice begins to drip.",
             "It will take years to rebuild. But for the first time in three summers, it feels possible.",

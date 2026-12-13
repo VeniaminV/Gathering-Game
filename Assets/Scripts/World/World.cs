@@ -121,7 +121,7 @@ public partial class World : MonoBehaviour
                 G.S.decor.Remove(d);
             }
             for (int i = 0; i < refund.Length; i++) if (refund[i] > 0) G.AddStored((Res)i, refund[i]);
-            if (System.Array.Exists(refund, v => v > 0)) G.Toast("Camp and Maple Street got reorganised! Some of your decor was packed up: " + Data.CostText(refund));
+            if (System.Array.Exists(refund, v => v > 0)) G.Toast("Camp and Maple Street got reorganized! Some of your decor was packed up: " + Data.CostText(refund));
             G.S.layout = 2;
         }
         foreach (var d in G.S.decor) SpawnDecor(d, false);

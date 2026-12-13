@@ -157,6 +157,46 @@ public static partial class Program
             }
             Check(hit == null, $"layout: {what} ({b.x0:0}..{b.x1:0}, {b.z0:0}..{b.z1:0}) is walkable end to end ({hit})");
         }
+        // v0.42: the truck (radius 1.15) can drive from the road to every truck pad and tower pad in each zone
+        {
+            const float TR = 1.15f, cell = 0.5f;
+            var truckPads = new List<(string, Vector3)> { ("camp truck pad", Vehicle.HomeSpot), ("Old Mine pad", World.MinePad), ("gas station spur", World.SiteFixed[0].c - new Vector3(World.SiteFixed[0].room + 1.8f, 0, 0)),
+                ("Metro pad", World.MetroPad), ("Crystal Mine pad", World.CrystalMinePad), ("the back street", new Vector3(World.BackStreetX, 0, 190f)), ("the rail yard street", new Vector3(26f, 0, 166f)) };
+            for (int z = 1; z < World.ZoneCount; z++) truckPads.Add(($"zone {z} tower pad", World.TowerPad(z)));
+            var truck = W.Root.GetComponentInChildren<Vehicle>(true)?.transform;
+            for (int zone = 0; zone < World.ZoneCount; zone++)
+            {
+                float z0 = zone * World.ZoneLen + 0.5f, z1 = (zone + 1) * World.ZoneLen - 0.5f;
+                var near = boxes.Where(b => b.t.gameObject.activeInHierarchy && (truck == null || !b.t.IsChildOf(truck)) && b.c.z > z0 - 8 && b.c.z < z1 + 8 && !Owner(b.t).StartsWith("Gate")).ToList();
+                bool Free(int ix, int iz)
+                {
+                    var p = new Vector3(ix * cell, 0, iz * cell);
+                    if (Mathf.Abs(p.x) > World.HalfW - TR || p.z < z0 || p.z > z1) return false;
+                    foreach (var b in near) if (Hits(b, p, TR)) return false;
+                    return true;
+                }
+                var seen = new HashSet<(int, int)>(); var q = new Queue<(int, int)>();
+                var start = (0, (int)Mathf.Round((zone == 0 ? World.BaseCenter.z + World.BaseHalfZ + 3f : zone * World.ZoneLen + 4f) / cell));
+                if (Free(start.Item1, start.Item2)) { seen.Add(start); q.Enqueue(start); }
+                while (q.Count > 0)
+                {
+                    var (cx, cz) = q.Dequeue();
+                    foreach (var (dx, dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                    {
+                        var n = (cx + dx, cz + dz);
+                        if (seen.Contains(n) || !Free(n.Item1, n.Item2)) continue;
+                        seen.Add(n); q.Enqueue(n);
+                    }
+                }
+                foreach (var (name, at) in truckPads.Where(pp => World.ZoneAt(pp.Item2.z) == zone))
+                {
+                    bool ok = false;
+                    int r = 3;
+                    for (int dx = -r; dx <= r && !ok; dx++) for (int dz = -r; dz <= r && !ok; dz++) ok = seen.Contains(((int)Mathf.Round(at.x / cell) + dx, (int)Mathf.Round(at.z / cell) + dz));
+                    Check(ok, $"layout: the truck can drive from the road to the {name}");
+                }
+            }
+        }
         // the Coast: both rows of harbor houses open onto Harbor Street (none faces another's back yard)
         float street = World.CoastLanes.Count > 1 ? (World.CoastLanes[1].z0 + World.CoastLanes[1].z1) / 2 : 0;
         foreach (Transform h in W.Root) if (h.name.StartsWith("Harbor house"))

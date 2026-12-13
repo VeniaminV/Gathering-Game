@@ -59,7 +59,7 @@ public static class Chests
             n = Mathf.Min(n, Mathf.Max(0, G.S.backpackCap - G.CarriedCount));
             if (n > 0) G.AddCarried(r, n, false);
         }
-        else G.S.items[(int)it] += n;
+        else G.Gain(it, n);
         kv.v -= n;
         if (kv.v <= 0) c.items.RemoveAt(index);
         if (n > 0) Hotbar.Noticed();

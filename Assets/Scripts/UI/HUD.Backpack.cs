@@ -299,7 +299,7 @@ public partial class HUD
         if (Chests.Parse(key, out var r, out var it))
             return $"Level {G.Level(r)}. {G.S.stored[(int)r]} more at camp. Drop it off at the Stash to use it for building.";
         var gear = Data.GearOf(it);
-        if (gear != null) return $"{Data.GearTiers[gear.tier]} {Data.GearSlots[gear.slot].ToLower()} armour.";
+        if (gear != null) return $"{Data.GearTiers[gear.tier]} {Data.GearSlots[gear.slot].ToLower()} armor.";
         if (System.Array.IndexOf(Data.Weapons, it) > 0)
         {
             var w = Data.Weapon(it);
@@ -309,7 +309,7 @@ public partial class HUD
         if (it == Item.RawMeat) return "Cook it first. Animals love it as bait.";
         if (IsTool(it)) return "A tool: it works by itself when you need it.";
         if (IsAmmo(it)) return "Ammo. Tap your gun on the hotbar again to switch ammo.";
-        if (IsCard(it)) return "Opens a vault door of the same colour (used up).";
+        if (IsCard(it)) return "Opens a vault door of the same color (used up).";
         if (System.Array.IndexOf(Data.Parts, it) >= 0) return System.Array.IndexOf(Data.BatParts, it) >= 0 ? "An upgrade part for your bat. Use it at the Workbench." : "An upgrade part for your bow. Use it at the Gunsmith.";
         return "Used for crafting.";
     }

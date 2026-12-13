@@ -77,6 +77,7 @@ public static class DevTools
         foreach (var it in new[] { Item.StoneAxe, Item.StonePickaxe, Item.MetalAxe, Item.MetalPickaxe, Item.Bat, Item.Bow, Item.Pistol,
                                    Item.CrystalBlade, Item.CrystalRifle, Item.CrystalLantern })
             Give(it);
+        G.KeepBest(Item.MetalAxe); G.KeepBest(Item.MetalPickaxe); // v0.42: one per chain, as crafting and loading do
     }
 
     public static void Ammo(int n)

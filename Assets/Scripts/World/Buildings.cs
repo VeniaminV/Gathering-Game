@@ -411,7 +411,7 @@ public static class Loot
 
     static string Give(Item it, int n)
     {
-        if (Chests.Into != null) Chests.Put(Chests.Into, Chests.K(it), n); else G.S.items[(int)it] += n;
+        if (Chests.Into != null) Chests.Put(Chests.Into, Chests.K(it), n); else G.Gain(it, n);
         return n > 1 ? $"{n} {Data.Name(it)}" : Data.Name(it);
     }
 

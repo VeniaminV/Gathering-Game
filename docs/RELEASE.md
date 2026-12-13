@@ -11,6 +11,7 @@ What's left between this prototype and a store page. The code side (ads, IAP, St
 - [ ] **Age ratings**: the IARC questionnaire (Google Play, plus many other stores) and Apple's own questionnaire. Cartoon violence, in-app purchases, ads.
 - [ ] Replace the placeholder sounds/music with real ones if you want (the code takes any AudioClip: see `Core/Sfx.cs`, `Core/Music.cs`).
 - [ ] Remove or change the developer menu password (`Gameplay/DevTools.cs`).
+- [ ] **Make one test build on a real device early.** The game makes every material in code, and a build only keeps the shaders something uses. `Assets/Editor/BuildShaderKeep.cs` (v0.42) handles it: it makes small reference materials in `Assets/Resources/ShaderKeep` and sets Project Settings → Graphics → Fog Modes to keep Linear. Check that folder exists (open the project once) and that the build shows coloured blocks, glowing crystals, see-through walls near the player and night fog. If you switch to URP, add its Lit shader the same way.
 
 ## Google Play (Android)
 

@@ -6,7 +6,7 @@ using UnityEngine;
 public class GameManager : MonoBehaviour
 {
     public static GameManager I;
-    public const string Version = "0.41 (Dec 11 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
+    public const string Version = "0.42 (Dec 12 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
 
     public SaveData S;
     public Player player;
@@ -391,6 +391,24 @@ public class GameManager : MonoBehaviour
         var ch = Data.ChainOf(i, out int k);
         if (ch != null) for (int j = k + 1; j < ch.Length; j++) if (S.items[(int)ch[j]] > 0) return true;
         return false;
+    }
+
+    // v0.42: any tool or armour piece you get follows the same rule as crafting and loading a save: one per chain.
+    // A better one replaces what you had; a worse one than you already own isn't kept. (Loading a save already did
+    // this, so before, a Stone Axe taken from a chest next to a Metal Axe vanished on the next load.)
+    public void Gain(Item it, int n = 1)
+    {
+        if (it == Item.None || n <= 0) return;
+        S.items[(int)it] += n;
+        KeepBest(it);
+    }
+    public void KeepBest(Item it)
+    {
+        var ch = Data.ChainOf(it, out int k);
+        if (ch == null || S.items[(int)it] <= 0) return;
+        for (int j = k + 1; j < ch.Length; j++)
+            if (S.items[(int)ch[j]] > 0) { S.items[(int)it] = 0; return; } // you already have better
+        UpgradeChain(it);
     }
 
     // crafting the next tier replaces the one you had (and you keep wearing it if you were)

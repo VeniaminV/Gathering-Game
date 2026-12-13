@@ -88,7 +88,7 @@ public class Factions : MonoBehaviour
         if (S.coins < o.price) { G.Toast("Not enough gold"); return false; }
         if (S.tradeVisit != S.nights / 4) { S.tradeVisit = S.nights / 4; S.tradeMask = 0; }
         S.coins -= o.price;
-        S.items[(int)o.item] += o.count;
+        G.Gain(o.item, o.count);
         S.tradeMask |= 1 << index;
         S.AddStat("traded");
         G.Toast($"Bought {o.count} {o.name}");
@@ -167,7 +167,7 @@ public class Factions : MonoBehaviour
     public static readonly string[] DemandText =
     {
         "Vex, from Brick's old crew. Brick's gone, we're not. 25 Scrap and we leave your fences alone.",
-        "We're hungry. 3 Canned Food and 10 Bullets - call it neighbourly.",
+        "We're hungry. 3 Canned Food and 10 Bullets - call it neighborly.",
         "Last offer, settler. 20 gold buys a real truce. Fewer visits, no gangs at your door.",
     };
     public string DemandCost => new[] { "25 Scrap", "3 Canned Food + 10 Bullets", "20 gold" }[Mathf.Min(S.raidStep, 2)];

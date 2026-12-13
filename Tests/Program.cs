@@ -56,6 +56,17 @@ public static partial class Program
         }
         return all;
     }
+    // v0.42: every Resources path the game asked for has a file under Assets/Resources (any extension)
+    public static List<string> MissingAssets()
+    {
+        var files = new HashSet<string>(System.IO.Directory.GetFiles("../Assets/Resources", "*", System.IO.SearchOption.AllDirectories)
+            .Where(f => !f.EndsWith(".meta")).Select(f => System.IO.Path.ChangeExtension(System.IO.Path.GetRelativePath("../Assets/Resources", f), null).Replace('\\', '/')));
+        // expected misses: low-poly models have no texture of their own (they use Models/Textures/Palette), and a
+        // recoloured skin ("StoneNode_1") is a texture, not a model
+        bool Expected(string a) => (a.StartsWith("Models/Textures/") && files.Contains("Models/" + a.Substring(16)) && files.Contains("Models/Textures/Palette"))
+                                   || (a.StartsWith("Models/") && !a.StartsWith("Models/Textures/") && files.Contains("Models/Textures/" + a.Substring(7)));
+        return Resources.Asked.Where(a => !files.Contains(a) && !Expected(a)).OrderBy(a => a).ToList();
+    }
     static Rect? GuiFind(object owner, string text)
     {
         GUI.Rec = new List<string>();
@@ -647,6 +658,14 @@ public static partial class Program
         }
         // nothing starts stuck in a wall (you couldn't hit it)
         foreach (var e in Enemy.All) Check((Obstacles.Resolve(e.transform.position, e.radius * 0.8f) - e.transform.position).magnitude < 0.6f, $"{e.kind} at {e.transform.position} isn't stuck in a wall");
+        // v0.42: every map pin lands you (Travel / Walk there) somewhere you can stand and walk on from
+        foreach (var n in MapNodes.All)
+        {
+            var w = n.where?.Invoke();
+            if (!w.HasValue) continue;
+            var land = MapNodes.FreeSpot(w.Value);
+            Check(Sweep.Free(land) && Sweep.CanReach(land, 1.5f), $"map pin {n.id}: lands you somewhere you can walk from ({land})");
+        }
     }
 
     static int Sim()
@@ -2633,6 +2652,15 @@ public static partial class Program
                 G.S.items[(int)Item.MetalAxe] = 1; G.UpgradeChain(Item.MetalAxe);
                 Check(G.S.items[(int)Item.StoneAxe] == 0 && G.S.items[(int)Item.MetalAxe] == 1, "crafting a Metal Axe upgrades your Stone Axe (one axe in the bag)");
                 Check(G.Has(Item.StoneAxe) && G.AxeTier == 2, "a Metal Axe still counts as having a Stone Axe (quests, recipes)");
+                // v0.42: getting one from a chest, the caravan or a search follows the same rule as crafting and loading
+                G.Gain(Item.StoneAxe);
+                Check(G.S.items[(int)Item.StoneAxe] == 0 && G.S.items[(int)Item.MetalAxe] == 1, "a Stone Axe you pick up next to your Metal Axe isn't kept (it used to vanish on the next load instead)");
+                G.Gain(Item.IronAxe);
+                Check(G.S.items[(int)Item.MetalAxe] == 0 && G.S.items[(int)Item.IronAxe] == 1, "an Iron Axe you pick up replaces the Metal Axe");
+                var rt = JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(G.S));
+                var fixM = typeof(SaveSystem).GetMethod("Fix", BindingFlags.Static | BindingFlags.NonPublic); fixM.Invoke(null, new object[] { rt });
+                Check(new[] { Item.StoneAxe, Item.MetalAxe, Item.IronAxe }.All(x => rt.items[(int)x] == G.S.items[(int)x]), "and loading the save doesn't change your axes");
+                G.S.items[(int)Item.IronAxe] = 0; G.S.items[(int)Item.MetalAxe] = 1;
                 G.S.items[(int)Item.LeatherCap] = 1; G.S.gear[0] = (int)Item.LeatherCap;
                 G.S.items[(int)Item.IronHelmet] = 1; G.UpgradeChain(Item.IronHelmet);
                 Check(G.S.items[(int)Item.LeatherCap] == 0 && G.S.gear[0] == (int)Item.IronHelmet, "upgrading the cap you wear puts the Iron Helmet on");
@@ -3148,6 +3176,7 @@ public static partial class Program
 
         Console.WriteLine($"\nsimulated {Time.frameCount} frames, {Enemy.All.Count} enemies alive");
         if (errors.Count == 0) Console.WriteLine("no runtime exceptions");
+        { var miss = MissingAssets().Where(m => !m.StartsWith("SurvivalCraft/")).ToList(); Console.WriteLine($"assets asked for: {Resources.Asked.Count}, without a file: {miss.Count} {string.Join(" ", miss)}"); }
         foreach (var kv in errors.OrderByDescending(k => k.Value).Take(25)) Console.WriteLine($"  x{kv.Value}  {kv.Key}");
         Console.WriteLine($"{passes} passed, {fails} failed");
         return fails == 0 && errors.Count == 0 ? 0 : 1;

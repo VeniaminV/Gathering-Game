@@ -182,7 +182,7 @@ public static partial class Program
                     int g = rng.Next(story ? 8 : 7);
                     if (g >= 6) { int to = Mathf.Min(G.S.quest + 1 + rng.Next(8), G.quests.steps.Count - 1); G.quests.JumpTo(to); Frames(30); what = $"story jump to step {to} ({G.quests.Current?.title})"; } else
                     if (g == 0) { DevTools.AddRes(30 + rng.Next(100)); what = "get resources"; }
-                    else if (g == 1) { var it = (Item)rng.Next(1, Data.ItemCount); G.S.items[(int)it] += 1 + rng.Next(3); what = "get " + it; }
+                    else if (g == 1) { var it = (Item)rng.Next(1, Data.ItemCount); G.Gain(it, 1 + rng.Next(3)); what = "get " + it; } // (v0.42: through the game's own rule, one tool/armour piece per chain)
                     else if (g == 2) { G.S.coins += rng.Next(50); what = "get coins"; }
                     else if (g == 3 && G.S.zonesUnlocked < World.ZoneCount) { DevTools.OpenGate(G.S.zonesUnlocked); Frames(5); what = "open zone " + G.S.zonesUnlocked; }
                     else if (g == 4) { var b = buildings[rng.Next(buildings.Length)]; DevTools.Build(b); Frames(5); what = "build " + b; }
@@ -227,6 +227,7 @@ public static partial class Program
         Console.WriteLine($"\nchaos seed {seed}: {steps} steps, {reboots} reboots, objects {startObjects} -> {GameObject.Everything.Count} (peak {peakObjects})");
         if (GameObject.Everything.Count > startObjects * 2 + 2000) Problem($"objects keep piling up ({startObjects} -> {GameObject.Everything.Count})");
         foreach (var kv in problems) Console.WriteLine($"\n  PROBLEM: {kv.Key}\n    last steps:\n      {kv.Value}");
+        { var miss = MissingAssets().Where(m => !m.StartsWith("SurvivalCraft/")).ToList(); Console.WriteLine($"assets asked for: {Resources.Asked.Count}, without a file: {miss.Count} {string.Join(" ", miss)}"); }
         Console.WriteLine($"\n{problems.Count} problems");
         return problems.Count == 0 ? 0 : 1;
     }
@@ -324,6 +325,7 @@ public static partial class Program
         GameManager.I.SetFlag("intro"); GameManager.I.SetFlag("customized");
         Frames(10);
         foreach (var kv in NewArt.Placed.OrderByDescending(k => k.Value)) Console.WriteLine($"  {kv.Value,5}  {kv.Key}");
+        { var miss = MissingAssets().Where(m => !m.StartsWith("SurvivalCraft/")).ToList(); Console.WriteLine($"  models/assets asked for: {Resources.Asked.Count}, without a file: {miss.Count} {string.Join(" ", miss)}"); }
         Console.WriteLine($"  total {NewArt.Placed.Values.Sum()}, dens {Den.All.Count}");
         // models built sunk into the ground should stand on their origin: where it ends up, against the ground (y 0)
         foreach (var kv in (Environment.GetEnvironmentVariable("ALLGROUND") != null ? sizes.Keys.ToDictionary(k => k, k => sunk.TryGetValue(k, out var v) ? v : 0f) : sunk))

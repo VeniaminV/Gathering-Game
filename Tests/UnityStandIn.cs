@@ -683,7 +683,8 @@ namespace UnityEngine
     public static class Resources
     {
         public static readonly System.Collections.Generic.Dictionary<string, Object> Fake = new System.Collections.Generic.Dictionary<string, Object>(); // tests put stand-in assets here
-        public static T Load<T>(string p) where T : Object => Fake.TryGetValue(p, out var o) ? o as T : default;
+        public static readonly System.Collections.Generic.HashSet<string> Asked = new System.Collections.Generic.HashSet<string>(); // every path the game loads (v0.42: checked against the files)
+        public static T Load<T>(string p) where T : Object { Asked.Add(p); return Fake.TryGetValue(p, out var o) ? o as T : default; }
     }
     public class GUIUtility { public static string systemCopyBuffer; public static void RotateAroundPivot(float angle, Vector2 pivot) { } public static void ExitGUI() { throw new ExitGUIException(); } public static Vector2 GUIToScreenPoint(Vector2 p) => p; public static Vector2 ScreenToGUIPoint(Vector2 p) => p; }
     public class ExitGUIException : Exception { }
