@@ -56,6 +56,9 @@ public static class Settings
         QualitySettings.shadowDistance = Quality == 2 ? 70f : 45f;
         RenderSettings.fog = Quality > 0;
         QualitySettings.antiAliasing = Quality == 2 ? 4 : Quality == 1 ? 2 : 0;
+        // v0.44 playtest ("flashes on the screen", "the lighthouse light makes flashes"): with only 1-2 per-pixel lights a thing
+        // swaps which lamp lights it as you move, so it blinks brighter/darker. Room for more lights at once.
+        QualitySettings.pixelLightCount = Quality == 2 ? 8 : Quality == 1 ? 4 : 2;
         Application.targetFrameRate = 60;
     }
 }

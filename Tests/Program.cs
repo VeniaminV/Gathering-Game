@@ -28,6 +28,7 @@ public static partial class Program
     }
     static void GuiEvent(object owner, EventType t, Vector2 m)
     {
+        if (GUI.skin == null) { GUI.skin = new GUISkin { label = new GUIStyle(), box = new GUIStyle(), button = new GUIStyle() }; GUIStyle.none = new GUIStyle(); }
         Event.current = new Event { type = t, mousePosition = m };
         GUILayout.Reset(); GUILayout.BeginPass(owner);
         try { owner.GetType().GetMethod("OnGUI", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).Invoke(owner, null); }
@@ -272,6 +273,10 @@ public static partial class Program
             f.inside = false;
             for (int i = 0; i < 90; i++) { Time.time += 1 / 60f; Call(f, "LateUpdate"); }
             Check(f.Alpha == 1f && f.rends.Select(r2 => r2.sharedMaterial).SequenceEqual(orig), b.name + ": opaque materials restored when you leave");
+            // v0.44: seen through from outside (the camera behind it), it keeps its shadow - no shadows blinking on and off
+            for (int i = 0; i < 20; i++) { f.Occlude(); Time.time += 1 / 60f; Call(f, "LateUpdate"); }
+            Check(f.Alpha < 0.9f && f.rends.All(r2 => r2.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.On), b.name + ": seen through from outside, it keeps its shadow");
+            for (int i = 0; i < 90; i++) { Time.time += 1 / 60f; Call(f, "LateUpdate"); }
             Console.WriteLine($"    fading parts: {nFade}, total parts: {root.GetComponentsInChildren<Renderer>(true).Length}");
         }
 
@@ -540,6 +545,37 @@ public static partial class Program
         Frames(30);
         if (args0.Contains("steps")) { Sweep.StepAudit(); return 0; }
         RunSweep(G, "every zone open");
+
+        // v0.44 playtest: you could walk into a hill in the Old Orchard. Hills, cliffs, ruined houses, city blocks and mine
+        // adits past the edges have no walls, so none may reach into a side area or the main strip
+        {
+            int into = 0;
+            foreach (var e in World.EdgeBig)
+            {
+                var c = new Vector2(e.x, e.y); float rr = e.z;
+                bool hit = Mathf.Abs(c.x) - rr < World.HalfW && c.y + rr > 0 && c.y - rr < World.WorldEnd;
+                foreach (var a in World.Areas)
+                {
+                    if (a.cave) continue;
+                    float dx = Mathf.Max(Mathf.Max(a.x0 - c.x, 0), c.x - a.x1), dz = Mathf.Max(Mathf.Max(a.z0 - c.y, 0), c.y - a.z1);
+                    if (dx * dx + dz * dz < rr * rr) { hit = true; Console.WriteLine($"   edge {(new[] { "hill", "ruined house", "city block", "mine adit" })[(int)e.w]} at ({c.x:0.0}, {c.y:0.0}) reaches {rr:0.0} m into {a.name}"); }
+                }
+                if (hit) into++;
+            }
+            Check(World.EdgeBig.Count > 20 && into == 0, $"no hill or ruin past the edge reaches into a place you can walk ({World.EdgeBig.Count} of them, {into} reaching in)");
+            // v0.44 playtest (Metro): the way out of every cave is clear - no boulder within 2.6 m either side of it, 3.5 m deep
+            int doorsChecked = 0, crowded = 0;
+            foreach (var cd in G.world.Root.GetComponentsInChildren<CaveDoor>(true))
+            {
+                if (cd.enter || cd.area == null || !cd.area.cave || cd.area.id.StartsWith("exp_")) continue;
+                if (cd.transform.parent != G.world.Root || cd.name != "Exit") continue;
+                doorsChecked++;
+                var dp = cd.transform.position;
+                foreach (var rk in World.CaveRocks)
+                    if (Mathf.Abs(rk.x - dp.x) < 2.6f + rk.z && rk.y - rk.w < dp.z + 2f && rk.y + rk.w > dp.z - 1.6f) { crowded++; Console.WriteLine($"    rock at ({rk.x:0.0}, {rk.y:0.0}) crowds the way out of {cd.area.id}"); }
+            }
+            Check(doorsChecked >= 3 && crowded == 0, $"the way out of every cave is clear of boulders ({doorsChecked} caves, {crowded} rocks in the way)");
+        }
 
         // the world map: every place you can travel to drops you somewhere you can stand and walk from
         foreach (var n in MapNodes.All.Where(n => n.where != null))
@@ -1145,6 +1181,15 @@ public static partial class Program
             Check(line != null && line.gameObject.activeSelf, "aim line shows while you aim");
             var dir = G.player.AssistedAim(Data.Weapon(Item.Bow), out var locked);
             Check(locked == foe && Vector3.Angle(dir, foe.transform.position - pp) < 1f, $"aim assist snaps the shot to the enemy next to the line (locked {(locked == null ? "nothing" : locked.kind.ToString())})");
+            Check(!G.player.AimOnSnow, "the aim line is white on grass");
+            // v0.44 playtest: "the aiming should be red in snowy biomes, it's hard to see"
+            // (no frames run out there: walking into the Frozen Station for the first time plays its arrival scene)
+            var ppA = G.player.transform.position;
+            G.player.transform.position = World.ZoneEntry(3) + new Vector3(0, 0, 12);
+            typeof(Player).GetMethod("UpdateAimGuide", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(G.player, new object[] { false });
+            var lineCol = line.GetComponent<Renderer>().sharedMaterial.color;
+            Check(G.player.AimOnSnow && lineCol.r > 0.8f && lineCol.g < 0.3f && World.Snowy(World.ZoneEntry(3) + new Vector3(0, 0, 12)) && !World.Snowy(World.BaseCenter), $"on the snow of the Frozen Station the aim line turns red ({lineCol})");
+            G.player.transform.position = ppA; Frames(2);
             GameInput.touchAim = Vector2.zero; Frames(2);
             Check(!line.gameObject.activeSelf, "and hides when you stop aiming");
             UnityEngine.Object.Destroy(foe.gameObject);
@@ -1263,8 +1308,95 @@ public static partial class Program
                 G.Repair(wid);
                 Check(!G.Wrecked(wid) && G.BuildingDamage(wid) == 0, "a wrecked building can be repaired");
             }
+            {   // v0.44 playtest: "no button to fix it" - the Build menu lists every damaged building with a Repair button
+                var wid = G.Built("workshop") ? "workshop" : GameManager.RaidableBuildings.FirstOrDefault(b => G.Built(b));
+                if (wid != null) {
+                G.S.bdmg.Clear(); // (the siege above left others damaged too: their rows would come first)
+                G.DamageBuilding(wid, 99999); DevTools.AddRes(100);
+                var pp0 = G.player.transform.position; G.player.Teleport(World.BaseCenter); Frames(2);
+                G.hud.Open(HUD.Win.Build); Frames(1);
+                var rep = GuiFind(G.hud, "Repair");
+                Check(G.Wrecked(wid) && rep.HasValue, $"the Build menu shows a Repair button for the wrecked {wid}");
+                if (rep.HasValue) GuiClick(G.hud, rep.Value.center);
+                Check(!G.Wrecked(wid) && G.BuildingDamage(wid) == 0, "and tapping it repairs it");
+                G.hud.win = HUD.Win.None;
+                // v0.44 playtest: "Ruvim's hut / Rook's workstation has no fix button" - E talks to them (they stand in front)
+                foreach (var (sid, bid) in new[] { ("ada", "workshop"), ("rook", "gunsmith") })
+                {
+                    var keeper = G.world.SurvivorById(sid);
+                    if (keeper == null) continue;
+                    DevTools.Build(bid); int st0 = keeper.Save.state; keeper.Save.state = 2;
+                    G.DamageBuilding(bid, 99999); DevTools.AddRes(100);
+                    var rbK = Interactable.All.OfType<RuinBuilding>().First(b => b.id == bid);
+                    Check(rbK.ruinVis.activeSelf && !rbK.builtVis.activeSelf, $"the wrecked {bid} looks wrecked (its ruin shows)");
+                    Check(keeper.Prompt.Contains("repair"), $"{keeper.displayName}'s E prompt says the {bid} needs repairing ({keeper.Prompt})");
+                    G.hud.OpenSurvivor(keeper); Frames(1);
+                    var kr = GuiFind(G.hud, "Repair");
+                    Check(kr.HasValue, $"{keeper.displayName}'s window has a Repair button when the {bid} is wrecked");
+                    if (kr.HasValue) GuiClick(G.hud, kr.Value.center);
+                    Check(!G.Wrecked(bid) && rbK.builtVis.activeSelf && !rbK.ruinVis.activeSelf, $"and it repairs the {bid} (built look back)");
+                    G.hud.win = HUD.Win.None; keeper.Save.state = st0;
+                }
+                G.player.Teleport(pp0); Frames(2);
+                }
+            }
             G.S.time = 0.4f; Frames(5);
             Check(!G.raids.Active && !Enemy.All.Any(e => e.raid), "dawn ends the raid");
+
+            // v0.44 playtest ("they disappeared when they hit the campfire"): thieves go to the stash, grab a sack and run
+            {
+                var pp1 = G.player.transform.position; G.player.Teleport(new Vector3(-22, 0, 50)); Frames(2); // (same zone: other zones' enemies sleep)
+                var stashAt = G.world.Spot("stash");
+                for (int r = 0; r < Data.BasicRes; r++) G.S.stored[r] = r == (int)Res.Wood ? 100 : 0;
+                var thief = Enemy.Spawn(EnemyKind.Raider, World.BaseCenter + new Vector3(12, 0, 8), 0, false); thief.raid = true;
+                thief.hp = thief.maxHp = 1e6f; // (turrets and guards from earlier tests are still about)
+                float nearFire = 99f, grabbedAt = 99f;
+                for (int i = 0; i < 60 * 40 && !thief.CarryingLoot && Enemy.All.Contains(thief); i++)
+                {
+                    G.hud.win = HUD.Win.None; // (a quest window popping up would pause everything)
+                    Frames(1);
+                    nearFire = Mathf.Min(nearFire, Vector3.Distance(thief.transform.position, World.BaseCenter));
+                    if (thief.CarryingLoot) grabbedAt = Vector3.Distance(thief.transform.position, stashAt);
+                }
+                Check(thief.CarryingLoot && G.S.stored[(int)Res.Wood] < 100 && grabbedAt < 4f, $"a raid thief walks to the stash and grabs a sack of loot ({G.S.stored[(int)Res.Wood]} wood left, {grabbedAt:0.0} m from the stash)");
+                Check(Enemy.All.Contains(thief), "and doesn't vanish on the spot");
+                for (int i = 0; i < 30; i++) { G.hud.win = HUD.Win.None; Frames(1); }
+                thief.hp = 1f; thief.Damage(9999f, true, false); Frames(3);
+                Check(G.S.stored[(int)Res.Wood] == 100, "kill it before it gets away and the loot goes back in the stash");
+                var thief2 = Enemy.Spawn(EnemyKind.Raider, World.BaseCenter + new Vector3(-12, 0, 8), 0, false); thief2.raid = true;
+                thief2.hp = thief2.maxHp = 1e6f;
+                bool grabbed2 = false; int t2 = 0;
+                for (; t2 < 60 * 90 && Enemy.All.Contains(thief2); t2++) { G.hud.win = HUD.Win.None; Frames(1); grabbed2 |= thief2.CarryingLoot; }
+                Check(grabbed2 && !Enemy.All.Contains(thief2) && G.S.stored[(int)Res.Wood] < 100, $"let it run and it gets away with the sack ({G.S.stored[(int)Res.Wood]} wood left, gone after {t2 / 60f:0} s)");
+                G.player.Teleport(pp1); Frames(2);
+            }
+
+            // v0.44 playtest ("the boss doesn't follow me out of the biome"): enemies follow you over the zone line, then give up
+            {
+                var ppF = G.player.transform.position; int zuF = G.S.zonesUnlocked; G.S.zonesUnlocked = World.ZoneCount;
+                var gates = G.world.Root.GetComponentsInChildren<ZoneGate>(true).Where(zg => zg.blocker.activeSelf).ToList();
+                foreach (var zg in gates) zg.blocker.SetActive(false);
+                bool god0 = DevTools.God; DevTools.God = true;
+                var start = new Vector3(6, 0, World.ZoneLen + 9);
+                G.player.Teleport(start); Frames(2);
+                var chaser = Enemy.Spawn(EnemyKind.Boar, start + new Vector3(0, 0, 5), 1, false);
+                for (int i = 0; i < 40; i++) { G.hud.win = HUD.Win.None; Frames(1); }
+                Check(chaser.Pursuing, "an enemy that sees you comes after you");
+                float minZ = 999f;
+                for (int k = 0; k < 44; k++) { G.player.Teleport(G.player.transform.position + new Vector3(0, 0, -0.55f)); for (int i = 0; i < 10; i++) { G.hud.win = HUD.Win.None; Frames(1); minZ = Mathf.Min(minZ, chaser.transform.position.z); } }
+                for (int i = 0; i < 60; i++) { G.hud.win = HUD.Win.None; Frames(1); minZ = Mathf.Min(minZ, chaser.transform.position.z); }
+                Check(minZ < World.ZoneLen - 1f && chaser.Pursuing, $"and follows you over the line into the next zone (got to z {minZ:0.0}, the line is at {World.ZoneLen})");
+                var home = start + new Vector3(0, 0, 5);
+                G.player.Teleport(new Vector3(-24, 0, 30)); Frames(2);
+                bool gaveUp = false;
+                for (int i = 0; i < 60 * 6 && !gaveUp; i++) { G.hud.win = HUD.Win.None; Frames(1); gaveUp = chaser.GivingUp; }
+                Check(gaveUp, "run far enough away and it loses interest after a few seconds");
+                for (int i = 0; i < 60 * 40 && chaser.GivingUp; i++) { G.hud.win = HUD.Win.None; Frames(1); }
+                Check(!chaser.GivingUp && Vector3.Distance(chaser.transform.position, home) < 4f && chaser.hp > chaser.maxHp * 0.9f, $"then it walks back home and heals ({Vector3.Distance(chaser.transform.position, home):0.0} m from home, {chaser.hp:0}/{chaser.maxHp:0} hp)");
+                UnityEngine.Object.Destroy(chaser.gameObject);
+                foreach (var zg in gates) zg.blocker.SetActive(true);
+                DevTools.God = god0; G.S.zonesUnlocked = zuF; G.player.Teleport(ppF); Frames(2);
+            }
 
             // archers keep their distance and shoot
             for (int w = 0; w < 600 && G.player.dead; w++) Frames(1); // wait out a knock-out from the fights above
@@ -1394,9 +1526,12 @@ public static partial class Program
                 G.hud.PopupAdd(G.player.transform.position, "Wood", Color.white);
                 G.hud.PopupAdd(G.player.transform.position, "Wood", Color.white);
                 Check(G.hud.HasPopup("+3 Wood") && !G.hud.HasPopup("+1 Wood"), "three quick +1 Wood pops add up to one +3 Wood");
-                Frames(80);
+                Frames(100); // (gone from the screen, but a slow swing by hand still adds on)
                 G.hud.PopupAdd(G.player.transform.position, "Wood", Color.white);
-                Check(G.hud.HasPopup("+1 Wood"), "after a pause it starts counting again");
+                Check(G.hud.HasPopup("+4 Wood"), "slow swings by hand still add up (1.7 s apart)");
+                Frames(150);
+                G.hud.PopupAdd(G.player.transform.position, "Wood", Color.white);
+                Check(G.hud.HasPopup("+1 Wood"), "after a real pause it starts counting again");
                 G.hud.BagBonk();
                 Check(G.hud.Bonking > 0.9f, "a full backpack shakes its row");
                 Frames(40);
@@ -1409,8 +1544,12 @@ public static partial class Program
                 Sfx.Muted = wasMuted;
                 G.cam.Shake(0.6f); Frames(2);
                 Check(!Settings.Shake || G.cam.Shaking > 0.3f, "camera shake starts");
+                Frames(120); var rest0 = G.cam.Rest;
                 G.cam.Kick(Vector3.right, 0.1f); Frames(3);
                 Check(!Settings.Shake || G.cam.Kicked > 0.01f, "a melee kick nudges the camera");
+                // v0.44: the follow used to ease from the shaken spot, so a kick dragged the camera's resting place along
+                Check((G.cam.Rest - rest0).magnitude < 0.002f && (G.cam.transform.position - G.cam.Rest - G.cam.KickOffset).magnitude < 0.02f,
+                    $"the kick is an offset on top of the follow, not a push to it ({(G.cam.Rest - rest0).magnitude:0.0000})");
                 Frames(60);
                 Check(G.cam.Shaking == 0f && G.cam.Kicked < 0.002f, "and both settle back to nothing");
             }
@@ -1432,8 +1571,21 @@ public static partial class Program
             Check(G.hud.win == HUD.Win.Chest, "opening it shows what's inside (v0.26)");
             TakeOpen();
             Check(G.S.carried[2] >= 8 && !cache.Ready, "you take the loot into your backpack");
-            G.S.nights += Cache.RefillNights; Frames(2);
-            Check(cache.Ready, "it refills after a few nights");
+            G.S.nights += Cache.RefillNights * 4; Frames(2);
+            Check(!cache.Ready && !cache.Available, "v0.44: a crate at a place like this is searched once - it doesn't refill");
+            {
+                // but a den's hoard out in the wild still comes back after a few nights
+                // (one out on the road: the Old Orchard's dens are in a side area, where crates come back with the place)
+                var hoard = Interactable.All.OfType<Cache>().FirstOrDefault(k => k.id.StartsWith("den_") && World.AreaAt(k.transform.position) == null);
+                if (hoard != null)
+                {
+                    G.S.caches.RemoveAll(k => k.k == hoard.id); G.S.chests.RemoveAll(ch => ch.id == hoard.id);
+                    hoard.Interact(G.player); TakeOpen(); G.hud.win = HUD.Win.None;
+                    bool emptied = !hoard.Ready;
+                    G.S.nights += Cache.RefillNights; Frames(2);
+                    Check(emptied && hoard.Ready, $"a den's {hoard.label} out in the wild refills after a few nights");
+                }
+            }
             int richScrap = ResourceNode.All.Count(n => n.res == Res.Scrap && Vector3.Distance(n.transform.position, junk.transform.position) < 8f);
             Check(richScrap >= 4, $"the junkyard has rich scrap piles ({richScrap})");
 
@@ -1694,6 +1846,35 @@ public static partial class Program
             void Make(string n) { G.Craft(Rec(n)); foreach (var j in G.S.jobs) j.endTicks = 0; Frames(2); }
             Make("Iron Bar"); Make("Iron Bar"); Make("Iron Bar");
             Check(G.S.items[(int)Item.IronBar] >= 3, "the Forge smelts iron ore into bars");
+            // v0.44 playtest: craft a batch (like Last Day on Earth) instead of one bar every 8 seconds
+            {
+                G.S.jobs.RemoveAll(j => Data.Recipes[j.recipe].station == StationType.Forge);
+                int bars0 = G.S.items[(int)Item.IronBar];
+                G.S.stored[(int)Res.Iron] = 7; G.S.carried[(int)Res.Iron] = 0; G.S.stored[(int)Res.Coal] = 10; G.S.carried[(int)Res.Coal] = 0;
+                Check(G.MaxCraft(Data.Recipes[Rec("Iron Bar")]) == 2, $"how many you can make goes by what you have (7 iron, 3 a bar: {G.MaxCraft(Data.Recipes[Rec("Iron Bar")])})");
+                G.S.stored[(int)Res.Iron] = 40;
+                G.hud.OpenBuilding("forge"); Frames(1);
+                Check(GuiFind(G.hud, "Max").HasValue, "the Forge's recipes have an amount picker (- n + Max)");
+                G.hud.win = HUD.Win.None;
+                G.Craft(Rec("Iron Bar"), 5);
+                var bj = G.JobAt(StationType.Forge);
+                Check(bj != null && bj.left == 4 && G.S.stored[(int)Res.Iron] == 25 && G.S.stored[(int)Res.Coal] == 5, $"Craft x5 pays for all five up front and starts the batch (iron {G.S.stored[(int)Res.Iron]}, coal {G.S.stored[(int)Res.Coal]})");
+                if (bj != null)
+                {
+                    bj.endTicks = DateTime.UtcNow.Ticks - 1; Frames(2);
+                    Check(G.S.items[(int)Item.IronBar] == bars0 + 1 && G.JobAt(StationType.Forge) == bj && bj.left == 3, "one comes out, and the station carries on with the next");
+                    bj.endTicks = DateTime.UtcNow.Ticks - TimeSpan.FromSeconds(bj.each * 3 + 1).Ticks; Frames(2);
+                    Check(G.S.items[(int)Item.IronBar] == bars0 + 5 && G.JobAt(StationType.Forge) == null, $"come back later and the whole batch is done ({G.S.items[(int)Item.IronBar] - bars0} bars)");
+                }
+                DevTools.AddRes(200);
+                // random play: a Metal Pickaxe finishing at the Workbench after the Iron one came out of the Forge left both
+                var metalRec = Data.Recipes.FirstOrDefault(rr => rr.item == Item.MetalPickaxe);
+                if (metalRec != null && G.Has(Item.IronPickaxe))
+                {
+                    typeof(GameManager).GetMethod("Give", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(G, new object[] { metalRec, false });
+                    Check(G.S.items[(int)Item.MetalPickaxe] == 0 && G.S.items[(int)Item.IronPickaxe] > 0, "a lower tier finishing after a better one isn't kept (one per chain, like a reload)");
+                }
+            }
             Make("Iron Pickaxe");
             Check(G.Has(Item.IronPickaxe) && G.PickTier == 3, "iron bars make an Iron Pickaxe (best pick)");
             Make("Copper Wire x2"); Make("Copper Wire x2");

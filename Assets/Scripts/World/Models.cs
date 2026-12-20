@@ -668,6 +668,7 @@ public static class Models
                 new Vector3(rng.Next(0, 40), rng.Next(0, 90), rng.Next(0, 40)), i % 2 == 0 ? Concrete : Stone);
         }
         NewArt.Apply(t, "Rubble");
+        Art.Solid(t, new Vector3(0, 0.45f, 0), new Vector3(1.7f, 0.9f, 1.7f));
     }
 
     public static void Log(Transform parent, Vector3 pos, float rot, float len)
@@ -782,7 +783,7 @@ public static class Models
         return t;
     }
 
-    public static Light Campfire(Transform parent, Vector3 pos)
+    public static Light Campfire(Transform parent, Vector3 pos, bool solid = true)
     {
         var t = Art.Node("Campfire", parent, pos);
         for (int i = 0; i < 9; i++)
@@ -802,6 +803,7 @@ public static class Models
         Art.P(Sphere, t, new Vector3(0.05f, 0.62f, 0.03f), new Vector3(0.24f, 0.42f, 0.24f), Art.Hex("#FFE14D"), false, 3f);
         Art.P(Sphere, t, new Vector3(-0.12f, 0.35f, -0.08f), new Vector3(0.2f, 0.32f, 0.2f), Art.Hex("#FFB43A"), false, 3f);
         NewArt.Apply(t, "Campfire");
+        if (solid) Art.Solid(t, new Vector3(0, 0.4f, 0), new Vector3(1.2f, 0.8f, 1.2f));
         return Art.PointLight(t, new Vector3(0, 1f, 0), Art.Hex("#FFB25C"), 8f, 2.5f);
     }
 
@@ -1185,6 +1187,7 @@ public static class Models
             for (int i = 0; i < 3 - row; i++)
                 Art.P(Cyl, t, new Vector3(-0.3f + i * 0.3f + row * 0.15f, 0.15f + row * 0.26f, 0), new Vector3(0.28f, 0.6f, 0.28f), new Vector3(90, 0, 0), (i + row) % 2 == 0 ? Wood : DarkWood, row == 0);
         NewArt.Apply(t, "WoodPile");
+        Art.Solid(t, new Vector3(0, 0.4f, 0), new Vector3(1.0f, 0.8f, 1.2f));
     }
 
     public static void Flowers(Transform parent, Vector3 pos, int seed)
@@ -1518,6 +1521,7 @@ public static class Models
         Art.P(Cyl, t, new Vector3(0.2f, 0.84f, 0.05f), new Vector3(0.24f, 0.03f, 0.24f), Color.white);
         Art.P(Sphere, t, new Vector3(-0.2f, 0.88f, -0.05f), Vector3.one * 0.14f, Art.Hex("#E0314B"));
         NewArt.Apply(t, "PicnicTable");
+        Art.Solid(t, new Vector3(0, 0.45f, 0), new Vector3(1.8f, 0.9f, 1.5f));
     }
 
     // crops on a farm plot: 8 plants that grow through 4 stages, with the fruit showing once ripe (stage 4)
@@ -1605,6 +1609,7 @@ public static class Models
         }
         for (int r = 0; r < 4; r++) Art.P(Cube, t, new Vector3(0.75f, 0.3f + r * 0.32f, 0.52f), new Vector3(0.32f, 0.05f, 0.05f), d);
         NewArt.Apply(t, "BunkBeds");
+        Art.Solid(t, new Vector3(0, 0.9f, 0), new Vector3(1.95f, 1.8f, 0.95f));
     }
 
     // a round cushion with a raised rim and a food bowl, for Scout (v0.18)
@@ -1897,6 +1902,7 @@ public static class Models
         // on their bottom: only the top half metre of the tent showed)
         var box = NewArt.Box(t, "Tent", Vector3.zero, new Vector3(2.9f, 1.9f, 3.1f), 0, NewArt.Fit.Height);
         if (box != null) foreach (var r in t.GetComponentsInChildren<Renderer>()) if (!r.transform.IsChildOf(box)) r.enabled = false;
+        Art.Solid(t, new Vector3(0, 0.9f, 0), new Vector3(2.4f, 1.8f, 2.6f));
         return t;
     }
 
@@ -1990,6 +1996,7 @@ public static class Models
         Art.P(Cube, t, new Vector3(0, 1.32f, 0), new Vector3(0.5f, 0.08f, 0.5f), Art.Hex("#D93B3B"));
         Art.P(Cube, t, new Vector3(0.5f, 1.15f, 0), new Vector3(0.5f, 0.04f, 0.04f), new Vector3(0, 0, 30), DarkWood);
         NewArt.Apply(t, "Snowman");
+        Art.Solid(t, new Vector3(0, 0.8f, 0), new Vector3(0.85f, 1.6f, 0.85f));
     }
 
     public static void Flag(Transform parent, Vector3 pos, Color c)

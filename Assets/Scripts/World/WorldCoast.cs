@@ -28,11 +28,13 @@ public partial class World
         spots["coastroad"] = CoastRoad;
 
         // ground: dunes, then sand, then the sea
-        Art.P(PrimitiveType.Cube, Root, new Vector3(cx, -0.5f, z0 + land / 2), new Vector3(W + 160, 1, land + 120), Art.Hex("#B8A878")).name = "Coast surroundings";
+        // v0.44 playtest (blue and sand stripes flickering, "the screen is lagging"): the sea, the land around it and the beach
+        // all had their tops at the same height and fought over every pixel. Now: surroundings < sea < ground < beach.
+        Art.P(PrimitiveType.Cube, Root, new Vector3(cx, -0.6f, z0 + land / 2), new Vector3(W + 160, 1, land + 120), Art.Hex("#B8A878")).name = "Coast surroundings";
         Art.P(PrimitiveType.Cube, Root, new Vector3(cx, -0.48f, z0 + land / 2), new Vector3(W, 1, land), Art.Hex("#CDBB8A"), true).name = "Ground The Coast";
-        Art.P(PrimitiveType.Cube, Root, new Vector3(cx, 0.01f, shore - 9), new Vector3(W, 0.02f, 18), Art.Hex("#E6D5A4"));               // beach
-        Art.P(PrimitiveType.Cube, Root, new Vector3(cx, -0.1f, shore + 40), new Vector3(W + 200, 0.2f, 80), Art.Hex("#3F7FB0"));         // sea
-        for (int i = 0; i < 12; i++) Art.P(PrimitiveType.Cube, Root, new Vector3(x0 + 5 + i * 10, 0.02f, shore + 0.6f + (i % 2) * 0.4f), new Vector3(6, 0.02f, 0.5f), Color.white); // surf
+        Art.P(PrimitiveType.Cube, Root, new Vector3(cx, 0.025f, shore - 9), new Vector3(W, 0.02f, 18), Art.Hex("#E6D5A4"));              // beach
+        Art.P(PrimitiveType.Cube, Root, new Vector3(cx, -0.14f, shore + 40), new Vector3(W + 200, 0.2f, 80), Art.Hex("#3F7FB0")).name = "Sea"; // top -0.04
+        CoastDressing(x0, W, z0, shore, cx);
         Wall(new Vector3(x0 - 0.5f, 2, z0 + land / 2), new Vector3(1, 4, land + 2));
         Wall(new Vector3(x0 + W + 0.5f, 2, z0 + land / 2), new Vector3(1, 4, land + 2));
         Wall(new Vector3(cx, 2, z0 - 0.5f), new Vector3(W + 2, 4, 1));
@@ -63,10 +65,11 @@ public partial class World
         // dunes behind the beach, outside the walls
         for (int i = 0; i < 10; i++)
         {
-            var dp = new Vector3(i < 5 ? x0 - 7f : x0 + W + 7f, 0, z0 + 8 + (i % 5) * 14f);
+            var dp = new Vector3(i < 5 ? x0 - 7f : x0 + W + 7f, 0, z0 + 6 + (i % 5) * 12f); // v0.44: the last ones stood out in the sea
             NewArt.Box(Root, "HillCoast", dp, new Vector3(11f, 2f, 11f), i * 71f, NewArt.Fit.Longest);
         }
         Art.P(PrimitiveType.Cube, Root, new Vector3(cx, 0.1f, shore + 28), new Vector3(14, 0.2f, 13), Art.Hex("#7E776E"), true);          // the old concrete jetty
+        JettyDressing(new Vector3(cx, 0.2f, shore + 28));
         for (int i = 0; i < 4; i++) Art.P(PrimitiveType.Cylinder, Root, new Vector3(cx + (i < 2 ? -6 : 6), 0.5f, shore + (i % 2 == 0 ? 23 : 33)), new Vector3(0.4f, 0.4f, 0.4f), Art.Hex("#3D3D3D")); // bollards
 
         var local = new List<Vector3> { new Vector3(cx, z0 + 4, 6f) };
@@ -130,7 +133,8 @@ public partial class World
         Art.P(PrimitiveType.Cylinder, tower, new Vector3(0, 13.6f, 0), new Vector3(2.2f, 0.9f, 2.2f), Art.Hex("#FFF2B0"), false, 2.2f);
         Art.P(PrimitiveType.Cylinder, tower, new Vector3(0, 14.8f, 0), new Vector3(2.4f, 0.3f, 2.4f), Art.Hex("#3D3D3D"));
         NewArt.Apply(tower, "Lighthouse");
-        Art.PointLight(tower, new Vector3(0, 13.6f, 0), Art.Hex("#FFE7A0"), 30, 2.5f);
+        // v0.44 playtest ("the light from the lighthouse makes flashes"): softer, and always lit per pixel so it can't blink
+        Art.PointLight(tower, new Vector3(0, 13.6f, 0), Art.Hex("#FFE7A0"), 22, 1.4f).renderMode = LightRenderMode.ForcePixel;
         Obstacles.Add(Art.Node("solid", Root, lh), Vector3.zero, 1.4f, 1.4f);
         var cellar = Art.Node("Lighthouse cellar", Root, lh + new Vector3(0, 0, -3.2f));
         Art.P(PrimitiveType.Cube, cellar, new Vector3(0, 0.08f, 0), new Vector3(1.6f, 0.16f, 1.2f), Models.DarkWood);
@@ -177,12 +181,13 @@ public partial class World
         Art.P(PrimitiveType.Cylinder, Root, hatch + Vector3.up * 0.1f, new Vector3(1.6f, 0.1f, 1.6f), Art.Hex("#8C99A6"));
         Art.P(PrimitiveType.Cylinder, Root, hatch + Vector3.up * 0.2f, new Vector3(1.1f, 0.03f, 1.1f), Art.Hex("#3D3D3D"));
         for (int b = 0; b < 4; b++)
-            if (Spot(1.8f, out var bp))
+            if (Spot(3.2f, out var bp))
             {
+                // v0.44 playtest ("the boats look like toy boats"): a real fishing boat is ~6 m long (they were 3.4 m)
                 var boat = Art.Node("Boat", Root, bp);
                 boat.localEulerAngles = new Vector3(0, R(0, 360), R(-8, 8));
-                Art.P(PrimitiveType.Cube, boat, new Vector3(0, 0.35f, 0), new Vector3(1.3f, 0.7f, 3.4f), new[] { Art.Hex("#C0504D"), Art.Hex("#4F81BD"), Art.Hex("#F2E8D5") }[b % 3], true);
-                Art.P(PrimitiveType.Cube, boat, new Vector3(0, 0.72f, 0), new Vector3(1.1f, 0.05f, 3.1f), Models.Wood);
+                Art.P(PrimitiveType.Cube, boat, new Vector3(0, 0.6f, 0), new Vector3(2.4f, 1.2f, 6f), new[] { Art.Hex("#C0504D"), Art.Hex("#4F81BD"), Art.Hex("#F2E8D5") }[b % 3], true);
+                Art.P(PrimitiveType.Cube, boat, new Vector3(0, 1.22f, 0), new Vector3(2.1f, 0.06f, 5.6f), Models.Wood);
                 var bmod = NewArt.Apply(boat, "FishingBoat", NewArt.Fit.Longest, align: true);
                 NewArt.Floor(boat, bmod, -0.12f); // v0.41: centred on the blocks' height (as hand-held things are) the hull sat half a metre in the sand
             }
@@ -524,6 +529,79 @@ public partial class World
         if (depth > 1 && depth % 3 == 1) { G.S.coins += depth; G.Toast($"Depth {depth}! +{depth} gold for getting this deep."); }
     }
 
+    // v0.44 playtest ("I want the sand and water looking nicer and more animation"): shallow/deep bands of sea, wet sand,
+    // waves washing up the beach, swells rolling in, buoys bobbing, gulls, and shells, ripples and weed on the sand.
+    // All flat (nothing to bump into) and on its own random numbers, so nothing else on the coast moves.
+    void CoastDressing(float x0, float W, float z0, float shore, float cx)
+    {
+        var crng = new System.Random(9090);
+        float Rc(float a, float b) => a + (float)crng.NextDouble() * (b - a);
+        var dress = Art.Node("Coast dressing", Root, Vector3.zero);
+        void Flat(Vector3 at, Vector3 size, float yaw, Color c) { var g = Art.P(PrimitiveType.Cube, dress, at, size, new Vector3(0, yaw, 0), c); g.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; }
+        // the sea gets lighter toward the beach (each band a little higher than the one under it)
+        Flat(new Vector3(cx, -0.04f, shore + 10f), new Vector3(W + 200, 0.02f, 8f), 0, Art.Hex("#4A8CBD"));
+        Flat(new Vector3(cx, -0.03f, shore + 3f), new Vector3(W + 200, 0.02f, 6f), 0, Art.Hex("#62A7CF"));
+        // wet sand where the waves reach
+        Flat(new Vector3(cx, 0.03f, shore - 1.4f), new Vector3(W, 0.02f, 2.8f), 0, Art.Hex("#CDB680"));
+        // ripples, shells, starfish and weed on the sand
+        for (int i = 0; i < 46; i++)
+            Flat(new Vector3(Rc(x0 + 2, x0 + W - 2), 0.037f, Rc(shore - 17f, shore - 3.2f)), new Vector3(Rc(0.8f, 2.2f), 0.004f, 0.12f), Rc(-12f, 12f), Art.Hex("#D9C690"));
+        Color[] shell = { Art.Hex("#FFF6EA"), Art.Hex("#F4C6C0"), Art.Hex("#EED9B0"), Art.Hex("#D8D2E8") };
+        for (int i = 0; i < 34; i++)
+        {
+            var g = Art.P(PrimitiveType.Sphere, dress, new Vector3(Rc(x0 + 2, x0 + W - 2), 0.05f, Rc(shore - 12f, shore - 0.4f)), new Vector3(0.16f, 0.06f, 0.12f), new Vector3(0, Rc(0, 360), 0), shell[i % 4]);
+            g.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+        for (int i = 0; i < 7; i++)
+        {
+            var at = new Vector3(Rc(x0 + 4, x0 + W - 4), 0.045f, Rc(shore - 6f, shore - 0.5f)); float yaw = Rc(0, 72);
+            for (int k = 0; k < 5; k++) Flat(at, new Vector3(0.07f, 0.02f, 0.34f), yaw + k * 72f, Art.Hex("#E8743A"));
+        }
+        for (int i = 0; i < 16; i++) Flat(new Vector3(Rc(x0 + 2, x0 + W - 2), 0.042f, shore - Rc(0.2f, 2.6f)), new Vector3(Rc(0.4f, 1.1f), 0.01f, 0.1f), Rc(0, 180), Art.Hex("#3E6B3A"));
+        // waves washing up the beach and rolling in from the sea
+        Art.Node("Surf", dress, Vector3.zero).gameObject.AddComponent<Surf>().Build(x0 - 12f, x0 + W + 12f, shore);
+        Art.Node("Swell", dress, Vector3.zero).gameObject.AddComponent<Swell>().Build(x0 - 30f, x0 + W + 30f, shore);
+        // buoys out on the water
+        foreach (var bx in new[] { x0 + 22f, cx + 16f, x0 + W - 26f })
+        {
+            var b = Art.Node("Buoy", dress, new Vector3(bx, 0, shore + Rc(9f, 18f)));
+            Art.P(PrimitiveType.Cylinder, b, new Vector3(0, 0.1f, 0), new Vector3(0.7f, 0.25f, 0.7f), Art.Hex("#D9483B"));
+            Art.P(PrimitiveType.Cylinder, b, new Vector3(0, 0.45f, 0), new Vector3(0.45f, 0.12f, 0.45f), Color.white);
+            Art.P(PrimitiveType.Cylinder, b, new Vector3(0, 0.75f, 0), new Vector3(0.08f, 0.2f, 0.08f), Art.Hex("#3D3D3D"));
+            b.gameObject.AddComponent<Bob>().phase = Rc(0, 6.28f);
+        }
+        // gulls circling over the beach
+        for (int i = 0; i < 4; i++) Gull.Spawn(dress, new Vector3(Rc(x0 + 20, x0 + W - 20), Rc(8f, 12f), Rc(shore - 14f, shore + 8f)), Rc(6f, 12f), Rc(0, 6.28f));
+    }
+
+    // v0.44 playtest ("what is this place? there's nothing there"): the old jetty, where the Tide Warden comes up later in the
+    // story. It looked like an empty slab: crates, a crane, nets, a warning sign and a glow at the edge. The middle stays clear.
+    void JettyDressing(Vector3 c)
+    {
+        var j = Art.Node("Jetty dressing", Root, c);
+        Models.Signpost(j, new Vector3(-3.4f, 0, -5.6f), 0);
+        for (int i = 0; i < 3; i++) Models.Crate(Art.Node("crate", j, new Vector3(-5.6f + (i % 2) * 0.9f, i == 2 ? 0.8f : 0f, 4.8f - (i / 2) * 0.1f)), Art.Hex("#8A6A45"), true);
+        Models.Barrel(j, new Vector3(-4.2f, 0, 5.2f), Art.Hex("#3E6E8E"));
+        Models.Barrel(j, new Vector3(5.6f, 0, -4.6f), Art.Hex("#A0522D"));
+        // a rusty crane on the far corner, its hook over the water
+        var cr = Art.Node("Crane", j, new Vector3(5.4f, 0, 5f));
+        Art.P(PrimitiveType.Cube, cr, new Vector3(0, 0.3f, 0), new Vector3(1.2f, 0.6f, 1.2f), Models.Rust, true);
+        Art.P(PrimitiveType.Cube, cr, new Vector3(0, 2.1f, 0), new Vector3(0.35f, 3.2f, 0.35f), Models.Rust);
+        var arm = Art.Node("arm", cr, new Vector3(0, 3.6f, 0)); arm.localEulerAngles = new Vector3(0, 45, 0);
+        Art.P(PrimitiveType.Cube, arm, new Vector3(0, 0, 1.6f), new Vector3(0.25f, 0.25f, 3.6f), new Vector3(-12, 0, 0), Models.Rust);
+        Art.P(PrimitiveType.Cube, arm, new Vector3(0, -0.9f, 3.3f), new Vector3(0.03f, 1.9f, 0.03f), Art.Hex("#2E2E2E"));
+        Art.P(PrimitiveType.Cube, arm, new Vector3(0, -1.9f, 3.3f), new Vector3(0.25f, 0.25f, 0.12f), Art.Hex("#5A6470"));
+        // nets and rope coils
+        Art.P(PrimitiveType.Cube, j, new Vector3(-5.2f, 0.03f, -4.6f), new Vector3(2.2f, 0.04f, 1.6f), new Vector3(0, 18, 0), Art.Hex("#5E7A62"));
+        for (int i = 0; i < 2; i++) Art.P(PrimitiveType.Cylinder, j, new Vector3(i == 0 ? 3.9f : -6.2f, 0.06f, i == 0 ? -5.6f : 0.4f), new Vector3(0.7f, 0.06f, 0.7f), Art.Hex("#C9B98A"));
+        // barnacles and a cold glow along the sea edge: something lives under here
+        for (int i = 0; i < 7; i++)
+        {
+            float x = -6.2f + i * 2.05f;
+            Art.P(PrimitiveType.Sphere, j, new Vector3(x, -0.05f, 6.55f), new Vector3(0.5f, 0.3f, 0.4f), Art.Hex("#6F7A74"));
+            if (i % 2 == 1) Art.P(PrimitiveType.Cube, j, new Vector3(x + 0.3f, 0.1f, 6.4f), new Vector3(0.14f, 0.4f, 0.14f), new Vector3(15, i * 30, 10), Art.Hex("#6FE3D0"), false, 1.4f);
+        }
+    }
 }
 
 // the Coast Road at the end of the Hollow: only open once the Heart is gone

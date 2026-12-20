@@ -78,6 +78,31 @@ def SnowPile(m):
     m.ball(0.35, (-0.55, -0.3, 0.05), 'ice', scale=(1, 1, 0.6), jitter=0.2, flat_bottom=True)
 
 @reg
+def IceWall(m):
+    # v0.44: one ~6 m stretch of the frozen wall on the road to the Hollow (it used to be plain cubes):
+    # tall faceted chunks of ice with a few leaning slabs and shards, on a heap of broken ice, snow on the tops.
+    # Front (-y) and back look alike.
+    W = 6.0
+    for i in range(7):  # the heap at the bottom
+        x = -W / 2 + 0.45 + i * (W - 0.9) / 6
+        m.rock(0.55 + (i % 3) * 0.12, (x, m.rng.uniform(-0.35, 0.35), 0), 'ice_d' if i % 2 else 'glass', scale=(1.25, 1.15, 0.55), jitter=0.2)
+    chunks = ((-2.4, 2.2, 'ice'), (-1.55, 2.7, 'glass'), (-0.7, 2.35, 'ice'), (0.2, 2.95, 'ice_d'), (1.05, 2.45, 'ice'), (1.9, 2.75, 'glass'), (2.55, 2.1, 'ice'))
+    for i, (x, h, c) in enumerate(chunks):  # tall rough chunks side by side
+        sz = h / (1.3 * 0.62)
+        m.rock(0.62, (x + m.rng.uniform(-0.1, 0.1), m.rng.uniform(-0.15, 0.15), 0), c, scale=(0.95, 1.05, sz), jitter=0.2,
+               rot=(m.rng.uniform(-5, 5), m.rng.uniform(-6, 6), 0))
+        if i % 2 == 0: m.ball(0.34, (x, 0, h * 0.8), 'snow', scale=(1.3, 1.5, 0.45), jitter=0.2)
+    for x, h, r in ((-1.15, 2.5, -9), (0.65, 2.2, 8), (2.25, 1.9, -6)):  # a few flat slabs leaning between them
+        m.box((0.9, 0.55, h), (x, m.rng.uniform(-0.3, 0.3), 0.05), 'ice', rot=(m.rng.uniform(-8, 8), r, m.rng.uniform(-25, 25)), taper=(0.55, 0.7))
+    for i in range(6):  # six-sided shards leaning out of the front and back
+        x = -2.2 + i * 0.88 + m.rng.uniform(-0.15, 0.15)
+        y = (-0.6, 0.6)[i % 2]
+        m.cyl(0.3, (1.9, 1.5, 2.3, 1.7, 2.1, 1.4)[i], (x, y, 0.15), ('ice_d', 'ice', 'glass', 'ice', 'ice_d', 'glass')[i], sides=6, r2=0.06,
+              rot=((-24, 24)[i % 2] + m.rng.uniform(-4, 4), m.rng.uniform(-14, 14), m.rng.uniform(0, 60)))
+    for x, y in ((-1.2, -1.0), (1.4, 1.0), (0.2, -1.05), (-2.6, 0.95), (2.7, -0.9)):  # loose chunks at the foot
+        m.rock(0.26, (x, y, 0), 'ice', scale=(1.1, 1, 0.8), jitter=0.25)
+
+@reg
 def Rubble(m):
     for i in range(9):
         a = i * 2.1; r = 0.15 + (i % 3) * 0.2

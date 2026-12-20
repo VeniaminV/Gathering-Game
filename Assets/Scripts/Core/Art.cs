@@ -109,6 +109,16 @@ public static class Art
         return g.transform;
     }
 
+    // v0.44: an invisible solid box (local centre + size), for props whose model you could walk into ("I sink into the graphics")
+    public static Transform Solid(Transform parent, Vector3 center, Vector3 size)
+    {
+        var g = new GameObject("solid");
+        g.transform.SetParent(parent, false);
+        g.transform.localPosition = center;
+        g.AddComponent<BoxCollider>().size = size;
+        return g.transform;
+    }
+
     public static Light PointLight(Transform parent, Vector3 pos, Color c, float range, float intensity)
     {
         var t = Node("Light", parent, pos);

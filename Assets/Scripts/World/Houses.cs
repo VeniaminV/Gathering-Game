@@ -717,6 +717,7 @@ public static class Houses
         Art.P(Cube, t, new Vector3(0, 0.75f, 1.03f), new Vector3(width + 0.06f, 1.0f, 0.1f), Models.Wood);
         Art.P(Cube, t, new Vector3(0, 1.27f, 1.03f), new Vector3(width + 0.12f, 0.08f, 0.14f), Models.DarkWood);
         NewArt.Apply(t, "Bed", NewArt.Fit.Stretch);
+        Art.Solid(t, new Vector3(0, 0.5f, 0.05f), new Vector3(width, 1.0f, 2.1f));
     }
 
     public static Transform Nightstand(Transform t)
@@ -1030,6 +1031,7 @@ public static class Houses
             Art.P(Cube, t, new Vector3(0, y + 0.22f, 0.7f), new Vector3(0.7f, 0.1f, 0.35f), Cream);
         }
         NewArt.Apply(t, "BunkBeds");
+        Art.Solid(t, new Vector3(0, 0.9f, 0), new Vector3(1.3f, 1.8f, 2.0f));
     }
 
     public static Transform SampleShelf(Transform t)

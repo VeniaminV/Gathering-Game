@@ -76,10 +76,14 @@ public class RuinBuilding : Interactable
         onBuilt?.Invoke();
     }
 
+    // v0.44 playtest ("Ruvim's hut is destroyed from a raid... the first graphics of the hut"): a wrecked station looks wrecked
+    // (its ruin) until you repair it. Not the walk-in houses: their walls, roof and the things inside stay put.
+    public bool WreckLook => IsBuilt && G.Wrecked(id) && builtVis.transform.GetComponentInChildren<WalkIn>(true) == null;
     public void Refresh()
     {
-        ruinVis.SetActive(!IsBuilt);
-        builtVis.SetActive(IsBuilt);
+        bool w = WreckLook;
+        ruinVis.SetActive(!IsBuilt || w);
+        builtVis.SetActive(IsBuilt && !w);
     }
 }
 

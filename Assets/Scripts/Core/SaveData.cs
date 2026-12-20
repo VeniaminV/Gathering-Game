@@ -7,7 +7,7 @@ using UnityEngine;
 [Serializable] public class KV { public string k; public int v; }
 [Serializable] public class ChestSave { public string id; public int night; public List<KV> items = new List<KV>(); } // what's left in a container (v0.26)
 [Serializable] public class DecorSave { public int type; public float x, z, rot; public float hp = -1; } // hp -1 = full
-[Serializable] public class CraftJob { public int recipe; public long endTicks; }
+[Serializable] public class CraftJob { public int recipe; public long endTicks; public int left; public float each; } // v0.44: left = more to make after this one, each = seconds apiece
 [Serializable] public class PlotSave { public string id; public int crop = -1; public float grow, wet; } // grow 0..1, wet = seconds of watering left
 [Serializable] public class AreaSave { public string id; public int killed; public bool boss; public long resetTicks; public List<string> crates = new List<string>(); } // v0.35: a cleared place's 4-hour clock
 [Serializable] public class BagSave { public float x, z; public int[] res; public int arrows, bullets; } // v0.35: dropped loot bags survive a reload

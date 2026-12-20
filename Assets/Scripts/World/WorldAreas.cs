@@ -35,6 +35,17 @@ public partial class World
     readonly List<Vector3> wallGaps = new List<Vector3>(); // (side, z from, z to) openings in the edge walls
     public struct Box { public float x0, x1, z0, z1; }
     readonly List<Box> noScenery = new List<Box>(); // kept clear of edge scenery
+    // v0.44: the big pieces of edge scenery (hills, cliffs, ruined houses, city blocks, mine adits): where and how far
+    // they reach. They have no colliders, so none may reach into a place you can walk (the tests check)
+    public static readonly List<Vector4> EdgeBig = new List<Vector4>(); // x, z, reach, kind (0 hill, 1 house, 2 building, 3 adit)
+    // does a thing this wide at p reach into a side area (the boxes carry a 2 m margin) or the road strip?
+    bool Reaches(Vector3 p, float reach)
+    {
+        if (Mathf.Abs(p.x) - reach < HalfW && p.z + reach > -8f && p.z - reach < WorldEnd) return true;
+        foreach (var b in noScenery)
+            if (p.x > b.x0 + 2 - reach && p.x < b.x1 - 2 + reach && p.z > b.z0 + 2 - reach && p.z < b.z1 - 2 + reach) return true;
+        return false;
+    }
 
     // the openings are claimed before anything else in the zones is placed, so they're always clear.
     // (id, zone, side, z of the opening)
@@ -85,6 +96,7 @@ public partial class World
     void BuildAreas()
     {
         Areas.Clear();
+        CaveRocks.Clear();
         var arng = new System.Random(777);
         var keep = rng;
         rng = arng; // own seed: nothing in the main world moves
@@ -137,7 +149,7 @@ public partial class World
             var gaps = new List<Vector2>();
             foreach (var g in wallGaps) if ((int)g.x == side) gaps.Add(new Vector2(g.y, g.z));
             gaps.Sort((p, q) => p.x.CompareTo(q.x));
-            float z = -1f;
+            float z = -6.5f; // v0.44: from the wall behind camp (z -6); from z -1 there was a 5 m gap round the end, out into the edge scenery
             foreach (var gp in gaps)
             {
                 float a = gp.x;
@@ -218,7 +230,7 @@ public partial class World
                 for (int i = 0; i < 3; i++) N(Res.Iron, 8, 0.9f, t => Models.OreRock(t, Res.Iron));
                 for (int i = 0; i < 12; i++) Prop(0.3f, p => Models.Mushroom(Root, p));
                 for (int i = 0; i < 4; i++) Prop(1.5f, p => Models.Log(Root, p, R(0, 180), R(2.5f, 4f)));
-                Prop(2f, p => { NewArt.Box(Root, "WolfDen", p + new Vector3(0, 0, 0.4f), new Vector3(2.8f, 1.8f, 2.8f), Hash(p) * 360f, NewArt.Fit.Longest); for (int w = 0; w < 3; w++) { a.pop.Add(EnemyKind.Wolf); Enemy.Spawn(EnemyKind.Wolf, p + new Vector3(w - 1, 0, (w % 2) * 1.2f), zone, false); } });
+                Prop(2f, p => { if (NewArt.Box(Root, "WolfDen", p + new Vector3(0, 0, 0.4f), new Vector3(2.8f, 1.8f, 2.8f), Hash(p) * 360f, NewArt.Fit.Longest) != null) Art.Solid(Root, p + new Vector3(0, 0.7f, 0.4f), new Vector3(2.2f, 1.4f, 2.2f)); for (int w = 0; w < 3; w++) { a.pop.Add(EnemyKind.Wolf); Enemy.Spawn(EnemyKind.Wolf, p + new Vector3(w - 1, 0, (w % 2) * 1.2f), zone, false); } });
                 Prop(2.5f, p => { var c = Art.Node("Cache", Root, p); Models.Crate(c, Art.Hex("#5A6B4A")); var k = c.gameObject.AddComponent<Cache>(); k.id = "deepwoods_cache"; k.label = "hunter's stash"; k.main = Res.Wood; k.lid = c.GetChild(2); });
                 Prop(1.2f, p => AddSurvivor("kai", "Kai", p, false, null, 3, 4, 2, 3,
                     new[] { "Psst. Over here. I'm Kai - I map things. Roads, rivers, where the wolves sleep.", "I'm out of arrows and the wolves know it. Bring me 10 Arrows and I'll scout for your camp." },
@@ -357,7 +369,10 @@ public partial class World
         for (float t = 0; t < 2 * (W + L); t += 2.2f)
         {
             Vector3 p = t < W ? new Vector3(a.x0 + t, 0, a.z0) : t < W + L ? new Vector3(a.x1, 0, a.z0 + t - W) : t < 2 * W + L ? new Vector3(a.x1 - (t - W - L), 0, a.z1) : new Vector3(a.x0, 0, a.z1 - (t - 2 * W - L));
-            CaveRock(Art.P(PrimitiveType.Sphere, Root, p + Vector3.up * R(0.6f, 1.2f), new Vector3(R(2.4f, 3.6f), R(1.8f, 3.2f), R(2.4f, 3.6f)), rock), 1.35f);
+            float py = R(0.6f, 1.2f); var ps = new Vector3(R(2.4f, 3.6f), R(1.8f, 3.2f), R(2.4f, 3.6f));
+            // v0.44 playtest ("make the door clear"): no boulders round the way out (the rock models grew right over it)
+            if (t < W && Mathf.Abs(p.x - cx) < 4.6f) continue;
+            CaveRock(Art.P(PrimitiveType.Sphere, Root, p + Vector3.up * py, ps, rock), 1.35f);
         }
         // two rock ridges across the cave with a gap on alternating sides: a winding way through
         float[] ridgeZ = { a.z0 + L * 0.35f, a.z0 + L * 0.68f };
@@ -485,6 +500,7 @@ public partial class World
     void EdgeScenery()
     {
         var root = Art.Node("Edge scenery", Root, Vector3.zero);
+        EdgeBig.Clear();
         bool Clear(Vector3 p)
         {
             foreach (var r in noScenery) if (p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1) return false;
@@ -540,7 +556,13 @@ public partial class World
             // so the rest of the world lands where it always did
             float pick = Hash(p);
             string hk = pick < 0.12f && zone != 4 ? "Cliff" : HillKeys[Mathf.Clamp(zone, 0, HillKeys.Length - 1)];
-            if (NewArt.Box(root, hk, p, hk == "Cliff" ? new Vector3(hs.x * 0.6f, hs.y * 1.1f, hs.z * 0.45f) : new Vector3(hs.x, hs.y * 0.5f, hs.z), pick * 360f, NewArt.Fit.Longest) != null) return;
+            var hb = hk == "Cliff" ? new Vector3(hs.x * 0.6f, hs.y * 1.1f, hs.z * 0.45f) : new Vector3(hs.x, hs.y * 0.5f, hs.z);
+            // v0.44 playtest: a hill just outside a side area reached into it and you could walk into it. The model is
+            // turned any way, so it can reach half its longest side
+            float reach = 0.5f * Mathf.Max(hb.x, hb.z);
+            if (Reaches(p, reach)) return;
+            EdgeBig.Add(new Vector4(p.x, p.z, reach, 0));
+            if (NewArt.Box(root, hk, p, hb, pick * 360f, NewArt.Fit.Longest) != null) return;
             Art.P(PrimitiveType.Sphere, root, p, hs, hill);
             return;
         }
@@ -550,7 +572,8 @@ public partial class World
         switch (zone)
         {
             case 0:
-                if (roll < 0.65f && lane >= 2 && Hash(p) < 0.05f && Lone(t, "RuinedHouse", 4.2f, 5f)) break; // an old house nobody came back to
+                // an old house nobody came back to (not where it would stand in a side area: you walked through its walls)
+                if (roll < 0.65f && lane >= 2 && Hash(p) < 0.05f && !Reaches(p, 2.5f * 1.45f * t.localScale.x) && Lone(t, "RuinedHouse", 4.2f, 5f)) { EdgeBig.Add(new Vector4(p.x, p.z, 2.5f * 1.45f * t.localScale.x, 1)); break; }
                 if (roll < 0.65f) Models.RoundTree(t, false);
                 else if (roll < 0.85f) Models.PineTree(t, false);
                 else if (lane < 1 ? !Lone(t, "RockCluster", 0.9f, 1.4f) : !Lone(t, "MossBoulder", 1.6f, 2.2f)) Models.Rock(t);
@@ -560,13 +583,19 @@ public partial class World
                 else if (lane < 1 || !Lone(t, "MossBoulder", 1.8f, 2.4f)) Models.Rock(t);
                 break;
             case 2:
-                if (roll < 0.3f && lane >= 1) Models.Building(root, p, new Vector3(R(5, 8), R(6, 16), R(5, 8)), R(0, 20), false, Hash(p) < 0.35f ? "ApartmentRuin" : "CityBuilding");
+                if (roll < 0.3f && lane >= 1)
+                {
+                    var bs = new Vector3(R(5, 8), R(6, 16), R(5, 8)); float brot = R(0, 20);
+                    float breach = 0.5f * Mathf.Sqrt(bs.x * bs.x + bs.z * bs.z);
+                    if (Reaches(p, breach)) Models.ScrapPile(t); // (a block reaching into the rail yard had no walls to stop you)
+                    else { EdgeBig.Add(new Vector4(p.x, p.z, breach, 2)); Models.Building(root, p, bs, brot, false, Hash(p) < 0.35f ? "ApartmentRuin" : "CityBuilding"); }
+                }
                 else if (roll < 0.6f) Models.ScrapPile(t);
                 else if (roll < 0.8f) Models.DeadTree(t);
                 else Models.Rock(t);
                 break;
             case 3:
-                if (lane >= 1 && Hash(p) < 0.05f && Lone(t, "MineEntrance", 3.2f, 3.6f)) break; // an old mine adit in the hillside
+                if (lane >= 1 && Hash(p) < 0.05f && !Reaches(p, 1.8f * 1.45f * t.localScale.x) && Lone(t, "MineEntrance", 3.2f, 3.6f)) { EdgeBig.Add(new Vector4(p.x, p.z, 1.8f * 1.45f * t.localScale.x, 3)); break; } // an old mine adit in the hillside
                 if (roll < 0.6f) Models.SnowPine(t, false); else Models.SnowRock(t);
                 break;
             default:
@@ -787,7 +816,8 @@ public partial class World
                 var dock = Art.Node("Dock", Root, lake + new Vector3(0, 0, -7.6f));
                 Art.P(PrimitiveType.Cube, dock, new Vector3(0, 0.12f, 0.8f), new Vector3(1.4f, 0.08f, 2.6f), Models.Wood);
                 dock.gameObject.AddComponent<FishingSpot>().range = 2.6f;
-                NewArt.Apply(dock, "Dock", NewArt.Fit.Longest);
+                // v0.44: deck level with the walkway block (fitted by length it stood on its posts, the deck 0.6 m over the ground you walk on)
+                { var dk = NewArt.Shown(dock); if (NewArt.Box(dock, "Dock", new Vector3(0, -0.71f, 0.8f), new Vector3(1.25f, 1.08f, 2.6f), 0, NewArt.Fit.Stretch) != null) NewArt.Hide(dk); }
                 for (int c = 0; c < 2; c++)
                 {
                     var cab = new Vector3(a.x1 - 10, 0, z0 + 18 + c * 16);
@@ -886,10 +916,12 @@ public partial class World
         }
     }
     // v0.34 playtest: cave walls were round blobs; dress each one with the CellCog cliff rock (its sphere collider stays)
+    public static readonly List<Vector4> CaveRocks = new List<Vector4>(); // v0.44: (x, z, half width, half depth) of each cave rock, for the door check
     void CaveRock(GameObject go, float grow)
     {
         var blob = go.transform; var at = blob.localPosition; var sz = blob.localScale;
         var n = Art.Node("cave rock", Root, new Vector3(at.x, 0, at.z));
+        CaveRocks.Add(new Vector4(at.x, at.z, sz.x * grow * 0.5f, sz.z * grow * 0.5f));
         float yaw = Mathf.Abs(Mathf.Sin(at.x * 3.17f + at.z * 7.31f)) * 360f;
         if (NewArt.Box(n, "Cliff", Vector3.zero, new Vector3(sz.x * grow, at.y + sz.y * 0.55f, sz.z * grow), yaw, NewArt.Fit.Stretch) != null)
             blob.GetComponent<Renderer>().enabled = false;

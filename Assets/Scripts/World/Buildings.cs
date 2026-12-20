@@ -13,7 +13,8 @@ public class Fader : MonoBehaviour
     public float Alpha => alpha;
 
     float alpha = 1f, occludedUntil = -1f;
-    bool faded, hasBounds;
+    bool faded, hasBounds, shadowsOff;
+    public bool ShadowsOff => shadowsOff;
     Bounds bounds;
     Material[] originals;
     readonly Dictionary<Material, Material> fades = new Dictionary<Material, Material>();
@@ -70,7 +71,17 @@ public class Fader : MonoBehaviour
         alpha = Mathf.MoveTowards(alpha, want, Time.deltaTime * (want < alpha ? 4f : 2.5f));
         if (alpha >= 1f) { Restore(); return; }
         if (!faded) Begin();
+        if (shadowsOff != inside) Shadows(!inside);
         foreach (var m in fades.Values) Art.SetAlpha(m, alpha);
+    }
+
+    // v0.44 playtest ("black flashes on the screen"): a tree or building the camera looks through used to drop its shadow the
+    // moment it started to fade and drop it back when it was solid again, so big dark patches blinked on and off as you
+    // walked. Now only a walk-in you're inside lets the sun in; things you see through keep their shadow.
+    void Shadows(bool on)
+    {
+        shadowsOff = !on;
+        foreach (var r in rends) if (r != null) r.shadowCastingMode = on ? ShadowCastingMode.On : ShadowCastingMode.Off;
     }
 
     void Begin()
@@ -87,8 +98,8 @@ public class Fader : MonoBehaviour
             if (!fades.TryGetValue(m, out var f)) { f = Art.FadeMat(m); fades[m] = f; }
             var fc = m.color; fc.a = alpha; f.color = fc; // the source may have changed colour since (seasons)
             r.sharedMaterial = f;
-            r.shadowCastingMode = ShadowCastingMode.Off; // let the sun into the room
         }
+        Shadows(!inside); // inside a walk-in: let the sun into the room
     }
 
     void Restore()
@@ -100,8 +111,8 @@ public class Fader : MonoBehaviour
         {
             if (rends[i] == null || originals[i] == null) continue;
             rends[i].sharedMaterial = originals[i];
-            rends[i].shadowCastingMode = ShadowCastingMode.On;
         }
+        Shadows(true);
     }
 }
 

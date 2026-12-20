@@ -405,3 +405,117 @@ def RadioMast(m):
     m.box((0.12, 0.6, 0.6), (0.45, 0, H - 1.3), 'white'); m.box((0.6, 0.12, 0.6), (0, -0.48, H - 2.1), 'white')
     m.box((0.7, 0.5, 0.8), (0.65, -0.65, 0.25), 'olive', bevel=0.03); m.box((0.5, 0.02, 0.2), (0.65, -0.91, 0.75), 'yellow')
 
+
+# v0.44: Ruvim's workshop in the low-poly style (it was the last CellCog building at camp). A tin-roofed hut, open at the
+# front (-y) with a long workbench, tools on the back wall, a radio, junk and a hanging lamp. Front = -y = Unity +z.
+def _tin_roof(m, W, D, zf, zb, cols, over=0.25, y0=0.0):
+    # corrugated sheets sloping from the back (zb) down to the front (zf)
+    ang = math.degrees(math.atan2(zb - zf, D))
+    n = len(cols); L = math.hypot(D, zb - zf) + over * 2
+    for i, c in enumerate(cols):
+        x = -W / 2 - over / 2 + (i + 0.5) * (W + over) / n
+        with m.at((x, y0, (zf + zb) / 2), (ang, 0, 0)):
+            m.box(((W + over) / n + 0.03, L, 0.05), (0, 0, 0), c, base=False)
+            for k in range(3): m.box((0.03, L, 0.02), (-((W + over) / n) / 3 + k * ((W + over) / n) / 3, 0, 0.035), c if k % 2 else 'metal_d', base=False)
+
+def _hut(m, W, D, Hf, Hb, roof_cols):
+    m.box((W, D, 0.16), (0, 0, 0), 'wood_d')                                  # deck
+    for i in range(int(W / 0.3)): m.box((0.28, D - 0.04, 0.02), (-W / 2 + 0.15 + i * 0.3, 0, 0.16), 'plank' if i % 3 else 'wood_l')
+    for x in (-W / 2 + 0.08, W / 2 - 0.08):                                   # posts
+        m.box((0.15, 0.15, Hf), (x, -D / 2 + 0.08, 0.16), 'wood_dd'); m.box((0.15, 0.15, Hb), (x, D / 2 - 0.08, 0.16), 'wood_dd')
+    m.plank_wall(W - 0.1, Hb - 0.1, (0, D / 2 - 0.08, 0.16), 'plank', cols=['plank', 'wood', 'wood_l', 'plank'])   # back wall
+    for s in (-1, 1):                                                          # side walls, the right one with a window
+        h = Hf if s < 0 else Hf * 0.45
+        m.plank_wall(D - 0.2, h, (s * (W / 2 - 0.08), 0, 0.16), 'wood', rot=(0, 0, 90), cols=['wood', 'plank', 'wood_d'])
+    m.box((0.1, D - 0.2, 0.08), (W / 2 - 0.08, 0, 0.16 + Hf * 0.45), 'wood_dd')
+    m.box((W + 0.1, 0.12, 0.12), (0, -D / 2 + 0.08, 0.16 + Hf - 0.06), 'wood_dd')     # front beam
+    _tin_roof(m, W, D, 0.16 + Hf + 0.02, 0.16 + Hb + 0.02, roof_cols)
+
+def _bench(m, W, D):
+    y = -D / 2 + 0.55
+    m.box((W - 0.5, 0.7, 0.08), (0, y, 0.95), 'wood_dd', bevel=0.01)
+    for x in (-(W - 0.7) / 2, (W - 0.7) / 2):
+        for dy in (-0.28, 0.28): m.box((0.08, 0.08, 0.79), (x, y + dy, 0.16), 'wood_d')
+    m.box((W - 0.7, 0.05, 0.05), (0, y + 0.28, 0.45), 'wood_d')                     # shelf rail
+    m.box((0.25, 0.2, 0.15), (-W / 2 + 0.55, y - 0.15, 1.03), 'iron', bevel=0.01); m.box((0.05, 0.3, 0.05), (-W / 2 + 0.55, y - 0.3, 1.1), 'metal')  # vise
+    for k, (x, r) in enumerate(((-0.2, 0.12), (0.0, 0.08), (0.12, 0.06))):            # gears
+        m.cyl(r, 0.04, (x, y + 0.05, 1.03 + k * 0.04), 'rust' if k % 2 == 0 else 'metal', sides=10)
+    m.box((0.36, 0.22, 0.24), (W / 2 - 0.65, y + 0.1, 1.03), 'olive_d', bevel=0.02)  # Ruvim's radio
+    m.cyl(0.04, 0.05, (W / 2 - 0.74, y - 0.02, 1.15), 'dark', rot=(90, 0, 0), sides=8); m.box((0.1, 0.02, 0.06), (W / 2 - 0.57, y - 0.02, 1.15), 'glow')
+    m.beam((W / 2 - 0.55, y + 0.15, 1.27), (W / 2 - 0.45, y + 0.2, 1.85), 0.015, 'metal_l')
+    m.box((0.5, 0.35, 0.03), (0.35, y + 0.05, 1.03), 'map')                           # plans
+    m.box((0.35, 0.25, 0.18), (-0.5, y + 0.12, 0.2), 'blue_d', bevel=0.01)           # toolbox under the bench
+
+def _wall_tools(m, W, D, z=1.45):
+    y = D / 2 - 0.14
+    m.box((1.3, 0.03, 0.75), (0.1, y, z - 0.35), 'wood_l')                             # pegboard
+    m.box((0.08, 0.03, 0.45), (-0.35, y - 0.03, z - 0.2), 'metal'); m.cyl(0.07, 0.03, (-0.35, y - 0.03, z + 0.25), 'metal', rot=(90, 0, 0), sides=6)  # wrench
+    m.box((0.45, 0.02, 0.14), (0.15, y - 0.03, z + 0.05), 'steel' if 'steel' in kit_pal() else 'metal_l'); m.box((0.14, 0.04, 0.1), (-0.12, y - 0.04, z + 0.05), 'wood_d')  # saw
+    m.box((0.05, 0.03, 0.35), (0.55, y - 0.03, z - 0.25), 'wood_d'); m.box((0.16, 0.05, 0.07), (0.55, y - 0.04, z + 0.1), 'iron')  # hammer
+    m.cyl(0.22, 0.03, (-0.9, y - 0.02, z + 0.4), 'yellow', rot=(90, 0, 0), sides=10)   # gear sign
+    m.cyl(0.1, 0.04, (-0.9, y - 0.03, z + 0.4), 'dark', rot=(90, 0, 0), sides=8)
+
+def kit_pal():
+    import kit
+    return kit.PAL
+
+def _junk(m, W, D):
+    # kept inside the hut's footprint (the model is sized to it, and nothing out here is solid)
+    m.cyl(0.22, 0.75, (-W / 2 + 0.38, D / 2 - 0.42, 0.16), 'blue_d', sides=10); m.cyl(0.23, 0.04, (-W / 2 + 0.38, D / 2 - 0.42, 0.6), 'dark', sides=10)
+    m.box((0.42, 0.38, 0.38), (W / 2 - 0.4, D / 2 - 0.42, 0.16), 'wood', bevel=0.02); m.box((0.34, 0.3, 0.3), (W / 2 - 0.42, D / 2 - 0.4, 0.54), 'wood_l', bevel=0.02, rot=(0, 0, 12))
+    m.box((0.2, 0.13, 0.28), (W / 2 - 0.3, -D / 2 + 0.25, 0.16), 'can_r', bevel=0.02)    # gas can
+    with m.at((-W / 2 + 0.3, -D / 2 + 0.45, 0.16), (0, 75, 0)): m.cyl(0.28, 0.11, (0, 0, 0), 'tire', sides=10)  # old tyre against the wall
+
+def _lamp(m, x, y, z):
+    m.beam((x, y, z), (x, y, z - 0.35), 0.015, 'dark')
+    m.cyl(0.12, 0.1, (x, y, z - 0.45), 'metal_d', sides=8, r2=0.05); m.ball(0.06, (x, y, z - 0.47), 'lamp')
+
+@reg
+def Workshop(m):
+    W, D = 2.8, 2.4
+    _hut(m, W, D, 2.35, 2.75, ['rust', 'teal', 'red_d', 'metal', 'rust_l', 'teal'])
+    _bench(m, W, D); _wall_tools(m, W, D); _junk(m, W, D); _lamp(m, 0.0, -0.1, 2.75)
+
+@reg
+def WorkshopUpgraded(m):
+    W, D = 2.8, 2.4
+    _hut(m, W, D, 2.35, 2.75, ['teal', 'metal', 'red', 'teal', 'metal_l', 'rust'])
+    _bench(m, W, D); _wall_tools(m, W, D); _lamp(m, 0.0, -0.1, 2.75)
+    # a lean-to on the left with a generator, a chimney, a dish and solar panel on the roof
+    with m.at((-W / 2 - 0.65, 0.2, 0)):
+        m.box((1.2, 1.8, 0.12), (0, 0, 0), 'concrete_d')
+        for y in (-0.8, 0.8): m.box((0.1, 0.1, 1.7), (-0.52, y, 0.12), 'wood_dd')
+        with m.at((0, 0, 1.9), (0, -14, 0)): m.box((1.35, 2.0, 0.05), (0, 0, 0), 'rust', base=False)
+        m.box((0.75, 0.5, 0.55), (0.05, -0.3, 0.12), 'yellow_d', bevel=0.03); m.box((0.3, 0.52, 0.12), (-0.1, -0.3, 0.68), 'dark')
+        m.cyl(0.06, 0.4, (0.25, -0.3, 0.67), 'metal_d', sides=6)
+        m.box((0.5, 0.4, 0.4), (0.0, 0.5, 0.12), 'olive', bevel=0.02)
+        m.beam((0.3, -0.3, 0.3), (0.62, -0.2, 0.9), 0.025, 'dark'); m.beam((0.62, -0.2, 0.9), (0.66, 0.0, 1.6), 0.025, 'dark')
+    m.cyl(0.08, 0.6, (W / 2 - 0.4, D / 2 - 0.3, 2.7), 'metal_d', sides=8); m.cyl(0.13, 0.08, (W / 2 - 0.4, D / 2 - 0.3, 3.3), 'dark', sides=8)
+    with m.at((0.4, 0.4, 3.0), (25, 0, 0)): m.box((0.9, 0.6, 0.04), (0, 0, 0), 'blue_d', base=False); m.box((0.92, 0.62, 0.02), (0, 0, -0.03), 'metal_l', base=False)
+    m.beam((-0.7, D / 2 - 0.15, 2.85), (-0.7, D / 2 - 0.15, 3.15), 0.04, 'metal')
+    with m.at((-0.7, D / 2 - 0.15, 3.15), (-35, 0, 20)): m.cyl(0.28, 0.1, (0, 0, 0), 'metal_l', sides=12, r2=0.06)
+    m.box((0.9, 0.06, 0.3), (0, -D / 2 - 0.02, 2.3), 'wood_l'); m.cyl(0.11, 0.07, (-0.25, -D / 2 - 0.07, 2.45), 'dark', rot=(90, 0, 0), sides=8)
+    m.box((0.42, 0.38, 0.38), (W / 2 - 0.4, D / 2 - 0.42, 0.16), 'wood', bevel=0.02); m.box((0.2, 0.13, 0.28), (W / 2 - 0.3, -D / 2 + 0.25, 0.16), 'can_r', bevel=0.02)
+
+@reg
+def WorkshopRuined(m):
+    # what's left after the meteor (or a raid): a broken deck, two snapped posts, the roof sheets down, planks everywhere
+    W, D = 2.8, 2.4
+    m.box((W, D, 0.16), (0, 0, 0), 'wood_dd')
+    for i in range(int(W / 0.3)):
+        if i in (3, 6): continue
+        m.box((0.28, D - 0.04 - (i % 3) * 0.4, 0.02), (-W / 2 + 0.15 + i * 0.3, (i % 3) * 0.2, 0.16), 'wood' if i % 3 else 'wood_d', rot=(0, (i % 2) * 3, 0))
+    m.box((0.15, 0.15, 1.15), (-W / 2 + 0.08, D / 2 - 0.08, 0.16), 'wood_dd'); m.box((0.15, 0.15, 0.7), (W / 2 - 0.08, D / 2 - 0.08, 0.16), 'wood_dd', rot=(0, 9, 0))
+    m.box((0.15, 0.15, 0.45), (W / 2 - 0.08, -D / 2 + 0.08, 0.16), 'wood_dd')
+    for i in range(5): m.box((0.5 + (i % 2) * 0.3, 0.07, 0.18), (-0.9 + i * 0.32, D / 2 - 0.08, 0.16 + i * 0.0), 'plank' if i % 2 else 'wood_l', rot=(0, 0, 0)) if i < 3 else None
+    m.plank_wall(1.1, 0.8, (-0.8, D / 2 - 0.08, 0.16), 'plank', cols=['plank', 'wood', 'wood_l'])
+    # roof sheets lying about
+    for k, (x, y, rx, ry, rz, c) in enumerate(((-0.5, -0.2, 8, -18, 20, 'rust'), (0.6, 0.3, -10, 22, -12, 'teal'), (0.1, -0.7, 4, 6, 70, 'red_d'), (1.2, -0.5, 30, 0, 40, 'metal'))):
+        with m.at((x, y, 0.3 + k * 0.06), (rx, ry, rz)): m.box((0.62, 1.7, 0.05), (0, 0, 0), c, base=False)
+    # the bench on its side, planks and junk
+    with m.at((-0.2, -0.75, 0.45), (0, 80, 0)): m.box((0.65, 2.0, 0.08), (0, 0, 0), 'wood_dd', base=False)
+    for k in range(6):
+        m.box((1.2, 0.18, 0.05), (-1.6 + (k % 3) * 0.5, -1.4 + (k // 3) * 2.6, 0.03), 'plank' if k % 2 else 'wood', rot=(0, k * 7, k * 37))
+    m.cyl(0.26, 0.85, (W / 2 + 0.2, D / 2 - 0.2, 0.26), 'blue_d', rot=(90, 0, 30), sides=10)
+    m.cyl(0.12, 0.04, (0.4, 0.2, 0.2), 'rust', sides=10); m.cyl(0.08, 0.04, (0.55, 0.35, 0.2), 'metal', sides=10)
+    m.box((0.36, 0.22, 0.24), (-1.0, 0.2, 0.18), 'olive_d', rot=(0, 30, 15), bevel=0.02)

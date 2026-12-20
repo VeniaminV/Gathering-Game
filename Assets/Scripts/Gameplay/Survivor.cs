@@ -37,6 +37,7 @@ public class Survivor : Interactable
         {
             var s = Save;
             if (s.state == 0) return $"Talk to {displayName}";
+            if (special && s.state == 2 && G.Wrecked(Data.StationBuilding(station))) return $"{displayName}: repair the {Data.Buildings[Data.StationBuilding(station)].title} (wrecked!)";
             if (special) return s.state == 1 ? $"Talk to {displayName}" : $"Talk / trade with {displayName}";
             if (Broken) return G.Has(Item.SpareParts) ? $"Fix the {displayName} (1 Spare Parts)" : $"{displayName} is broken - needs Spare Parts";
             if (robot && Role != 0) return displayName;

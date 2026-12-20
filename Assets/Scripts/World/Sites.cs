@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// places worth the walk: each zone has one spot with rich deposits and a couple of caches that refill every few days
+// places worth the walk: each zone has one spot with rich deposits and a couple of caches (v0.44: searched once, they stay empty)
 public class ExploreSite : MonoBehaviour
 {
     public static readonly List<ExploreSite> All = new List<ExploreSite>();
@@ -21,7 +21,7 @@ public class ExploreSite : MonoBehaviour
         if (d.magnitude > 16f) return;
         g.SetFlag("site_" + id);
         g.S.AddStat("sites");
-        g.Toast($"Discovered: {title}! Lots of {rich} here and caches that refill every few days - clear the way in first.");
+        g.Toast($"Discovered: {title}! Lots of {rich} here, and a couple of crates to search - clear the way in first.");
         Sfx.Play(Sfx.Quest, 0.6f);
     }
 }
@@ -36,10 +36,14 @@ public class Cache : Interactable
     public Transform lid;
     public float lootMult = 1f;  // dungeon crates: deeper = more
     public Item bonus; public float bonusChance; // dungeon crates: sometimes a keycard
+    // v0.44 playtest ("the crates at places like the gas station shouldn't refill"): crates at a fixed place out in the world
+    // (explore sites, the shed, parked pickups, hidden stashes) are searched once. Den hoards still come back with the den,
+    // crates in caves, dungeons and side areas with the place, and the supply crates out in the zones every night.
+    public bool once;
 
     int Emptied => G.S.Get(G.S.caches, id);
     // v0.35: crates in caves, dungeons and side areas come back with the place (4 hours after you last fought or looted there)
-    public bool Ready => !G.S.caches.Exists(k => k.k == id) || (!AreaReset.Holds(id) && G.S.nights >= Emptied + RefillNights);
+    public bool Ready => !G.S.caches.Exists(k => k.k == id) || (!once && !AreaReset.Holds(id) && G.S.nights >= Emptied + RefillNights);
     public override bool Available => Ready || Chests.HasLoot(id);
     public override string Prompt => Ready ? "Search the " + label : "Open the " + label;
 

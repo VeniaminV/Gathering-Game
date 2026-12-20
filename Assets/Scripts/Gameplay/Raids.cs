@@ -1,3 +1,4 @@
+using System.Linq;
 using UnityEngine;
 
 // every fifth night (once the forest is open) something attacks the camp - you're told the evening before, again in
@@ -193,13 +194,16 @@ public class Raids : MonoBehaviour
             var e = Enemy.Spawn(Roll(i, n), p, 0, false);
             e.raid = true;
             e.hp = e.maxHp = e.maxHp * hpMult;
-            if (Twist == 3) e.speed *= 1.25f;
+            if (Twist == 3) e.speed *= 1.12f; // frenzied (was 1.25: a frenzied crawler ran as fast as you)
             if (G.climate != null && G.climate.Stormy) { e.hp = e.maxHp = e.maxHp * 1.2f; e.dmg *= 1.15f; } // storms make them bolder
         }
         if (waveNo > 1) G.Toast($"Wave {waveNo} incoming!");
     }
 
     public void OnSteal() { stolen++; }
+    public void OnRecovered() { if (stolen > 0) stolen--; }
+    public const float March = 0.75f; // raiders walk to their targets at 3/4 speed (they still run at you)
+    public static Target StashTarget() => new Target { stash = true, pos = GameManager.I.world.Spot("stash"), radius = 1.6f };
     public void OnStructureLost() { if (Active) lost++; }
 
     void EndRaid()
@@ -221,7 +225,7 @@ public class Raids : MonoBehaviour
         {
             G.S.coins += 4;
             string what = (stolen > 0 ? $"{stolen} got into the stash" : "") + (stolen > 0 && lost > 0 ? ", " : "") + (lost > 0 ? $"{lost} things got broken" : "");
-            G.Toast($"The raid is over: {what}. +4 gold");
+            G.Toast($"The raid is over: {what}. +4 gold" + (GameManager.RaidableBuildings.Any(b => G.Wrecked(b)) ? " Repair wrecked buildings in the Build menu (B)." : ""));
         }
         Sfx.Play(Sfx.Quest, 0.8f);
     }
@@ -256,7 +260,7 @@ public class Raids : MonoBehaviour
             float s = Vector3.Distance(from, sp) * (buildingsFirst ? 0.6f : 1f);
             if (s < bestScore) { bestScore = s; best = new Target { building = id, pos = sp, radius = GameManager.BuildingRadius(id) }; }
         }
-        if (best.placed == null && best.building == null) best = new Target { stash = true, pos = World.BaseCenter, radius = 2.2f };
+        if (best.placed == null && best.building == null) best = StashTarget();
         return best;
     }
 

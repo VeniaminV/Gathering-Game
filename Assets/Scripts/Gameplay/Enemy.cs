@@ -36,6 +36,19 @@ public class Enemy : MonoBehaviour
     Puppet pup; // v0.31: the model acts out wind-ups, hits and flinches
     float drawT, volleyT; Vector3 moveVel, volleyTo; int volleyN; float volleySpread, volleySpd, volleyD; bool roared;
     Raids.Target raidTarget;
+    // v0.44 playtest ("they disappeared when they hit the campfire"): a thief used to walk to the camp centre (the campfire), take
+    // the loot and vanish on the spot. Now it goes to the stash, grabs a sack and runs for it - kill it to get the loot back.
+    int lootRes = -1, lootAmt; Vector3 fleeTo; Transform sack;
+    // v0.44 playtest ("the boss doesn't follow me out of the biome - an easy way to kill it"): once after you, enemies follow you
+    // over zone and area lines; get far enough away for a few seconds (or drag them too far from home) and they give up,
+    // walk home and heal on the way
+    bool pursuing, returning, viaPlaza; float farT;
+    public bool Pursuing => pursuing;
+    public bool GivingUp => returning;
+    public const float GiveUpAfter = 3f;
+    public float LoseRange => Mathf.Max(aggro * 2f, boss ? 26f : 18f);
+    public float Leash => boss ? 80f : 65f;
+    public bool CarryingLoot => lootRes >= 0;
     float retargetT, fuse, rageT;
 
     GameManager G => GameManager.I;
@@ -317,7 +330,33 @@ public class Enemy : MonoBehaviour
         bool inZone = World.ZoneAt(p.transform.position.z) == zone;
         if (hunt) range = 999f;
         bool chase = !p.dead && !(G.hud.BuildMode && World.InBase(p.transform.position, 6f)) && dist < range && (raid || boss || hunt || (inZone && !World.InBase(p.transform.position)));
+        if (lootRes >= 0) chase = false; // a thief with a sack just runs
         bool homeward = false;
+        if (!raid && !hunt && guardR <= 0)
+        {
+            bool playerReachable = !p.dead && !World.InBase(p.transform.position) && !(World.AreaAt(p.transform.position)?.cave ?? false);
+            if (returning)
+            {
+                // walking home: leaves you alone unless you hit it again up close
+                chase = false;
+                Vector3 mh0 = transform.position - home; mh0.y = 0;
+                if (angry && dist < 12f && playerReachable) { returning = false; pursuing = true; }
+                else if (mh0.magnitude < 2.5f) { returning = false; if (boss) hp = maxHp; }
+                else homeward = true;
+            }
+            if (!returning)
+            {
+                if (pursuing)
+                {
+                    Vector3 fh = transform.position - home; fh.y = 0;
+                    bool far = !playerReachable || dist > LoseRange;
+                    farT = far ? farT + dt : 0f;
+                    if (farT > GiveUpAfter || fh.magnitude > Leash) { pursuing = false; returning = true; angry = false; farT = 0f; chase = false; homeward = true; }
+                    else if (!far) chase = !G.hud.BuildMode;
+                }
+                if (chase && !returning) pursuing = true;
+            }
+        }
         if (guardR > 0 && !raid && !boss && !hunt)
         {
             Vector3 ph = p.transform.position - home; ph.y = 0;
@@ -420,31 +459,45 @@ public class Enemy : MonoBehaviour
         {
             // go for the stash (thieves), or the nearest building / wall / turret
             retargetT -= dt;
-            if (retargetT <= 0 || !raidTarget.Valid)
-            {
-                retargetT = 3f;
-                raidTarget = kind == EnemyKind.Raider ? new Raids.Target { stash = true, pos = World.BaseCenter, radius = 2.2f }
-                    : Raids.PickTarget(this, kind == EnemyKind.RaiderBrute || kind == EnemyKind.Bomber);
-            }
-            Vector3 tt = raidTarget.pos - transform.position; tt.y = 0;
-            float reachT = raidTarget.radius + (kind == EnemyKind.RaiderArcher ? 7f : Reach + 0.5f);
-            bool there = tt.magnitude < reachT || (stuckT > 0.8f && tt.magnitude < reachT + 2f);
-            if (!there) vel = tt.normalized * spd;
-            else if (raidTarget.stash) { Steal(); return; }
-            else if (kind == EnemyKind.Bomber) LightFuse();
+            if (lootRes >= 0) vel = Flee(spd);
             else
             {
-                Face(tt, dt);
-                if (attackCd <= 0)
+                if (retargetT <= 0 || !raidTarget.Valid)
                 {
-                    attackCd = kind == EnemyKind.RaiderArcher ? 1.8f : 1.2f;
-                    punch = 1f;
-                    pup?.Attack(kind == EnemyKind.RaiderArcher ? Puppet.Move.Shoot : MeleeMove, 0.08f, MovePower, false);
-                    float mult = kind == EnemyKind.RaiderBrute ? 1.8f : kind == EnemyKind.RaiderArcher ? 0.6f : 1f;
-                    Raids.Hit(raidTarget, Mathf.Max(6f, dmg) * mult);
-                    Fx.Burst(raidTarget.pos + Vector3.up * 1.2f + (transform.position - raidTarget.pos).normalized * raidTarget.radius, new Color(0.7f, 0.6f, 0.45f), 5, 2.5f);
-                    Sfx.Play(Sfx.Hit, 0.3f);
+                    retargetT = 3f;
+                    raidTarget = kind == EnemyKind.Raider ? Raids.StashTarget()
+                        : Raids.PickTarget(this, kind == EnemyKind.RaiderBrute || kind == EnemyKind.Bomber);
                 }
+                Vector3 tt = raidTarget.pos - transform.position; tt.y = 0;
+                float reachT = raidTarget.radius + (kind == EnemyKind.RaiderArcher ? 7f : Reach + 0.5f);
+                bool there = tt.magnitude < reachT || (stuckT > 0.8f && tt.magnitude < reachT + 2f);
+                Vector3 go = tt;
+                // a thief cuts through the open plaza on its way to the stash (going straight, it wedged itself against
+                // the houses round camp)
+                if (raidTarget.stash && !there && !viaPlaza)
+                {
+                    Vector3 toPlaza = World.BaseCenter - transform.position; toPlaza.y = 0;
+                    if (toPlaza.magnitude < 3f || tt.magnitude < 6f) viaPlaza = true;
+                    else go = toPlaza;
+                }
+                if (!there) vel = go.normalized * spd * Raids.March; // v0.44 playtest ("the mobs run too fast"): they march in, they don't sprint
+                else if (raidTarget.stash) { Steal(); return; }
+                else if (kind == EnemyKind.Bomber) LightFuse();
+                else
+                {
+                    Face(tt, dt);
+                    if (attackCd <= 0)
+                    {
+                        attackCd = kind == EnemyKind.RaiderArcher ? 1.8f : 1.2f;
+                        punch = 1f;
+                        pup?.Attack(kind == EnemyKind.RaiderArcher ? Puppet.Move.Shoot : MeleeMove, 0.08f, MovePower, false);
+                        float mult = kind == EnemyKind.RaiderBrute ? 1.8f : kind == EnemyKind.RaiderArcher ? 0.6f : 1f;
+                        Raids.Hit(raidTarget, Mathf.Max(6f, dmg) * mult);
+                        Fx.Burst(raidTarget.pos + Vector3.up * 1.2f + (transform.position - raidTarget.pos).normalized * raidTarget.radius, new Color(0.7f, 0.6f, 0.45f), 5, 2.5f);
+                        Sfx.Play(Sfx.Hit, 0.3f);
+                    }
+                }
+        
             }
         }
         else if (homeward)
@@ -502,7 +555,7 @@ public class Enemy : MonoBehaviour
         if (raid) np = World.ClampToZone(np, 0);
         else
         {
-            np = World.ClampToZone(np, zone);
+            np = pursuing || returning ? World.ClampToWorld(np, transform.position) : World.ClampToZone(np, zone);
             if (!boss && World.InBase(np, 1f)) np = transform.position + (np - World.BaseCenter).normalized * 0.1f;
         }
         np.y = 0;
@@ -749,23 +802,55 @@ public class Enemy : MonoBehaviour
     void Steal()
     {
         var S = G.S;
-        int best = -1, amt = 0;
-        for (int tries = 0; tries < 8; tries++)
+        int best = -1, amt = 0, have = 0;
+        for (int r = 0; r < Data.BasicRes; r++) if (S.stored[r] > 0) have++;
+        if (have > 0)
         {
-            int r = Random.Range(0, Data.BasicRes);
-            if (S.stored[r] <= 0) continue;
-            best = r;
-            amt = Mathf.Clamp(S.stored[r] / 10, Mathf.Min(3, S.stored[r]), 25);
-            break;
+            int pick = Random.Range(0, have); // one of the basics you actually have
+            for (int r = 0; r < Data.BasicRes; r++) if (S.stored[r] > 0 && pick-- == 0) { best = r; break; }
+            amt = Mathf.Clamp(S.stored[best] / 10, Mathf.Min(3, S.stored[best]), 25);
         }
-        if (best >= 0)
+        if (best < 0) { Fx.Burst(transform.position + Vector3.up, new Color(0.6f, 0.55f, 0.45f), 8, 3f); Destroy(gameObject); return; } // nothing to take: off it goes
+        S.stored[best] -= amt;
+        lootRes = best; lootAmt = amt;
+        G.raids.OnSteal();
+        G.Toast($"A raider grabbed {amt} {Data.ResNames[best]} from your stash! Stop him before he gets away!");
+        Sfx.Play(Sfx.Rummage, 0.6f);
+        // run back out the way it came, a sack over its shoulder
+        // out over the camp's edge, never south (the wall behind camp is right there): east or west, a little up the road
+        Vector3 away = transform.position - World.BaseCenter; away.y = 0;
+        float sx = Mathf.Abs(away.x) > 0.3f ? Mathf.Sign(away.x) : sideSign;
+        if (away.z < 0f || away.sqrMagnitude < 0.01f) away = new Vector3(sx, 0, 0.35f);
+        fleeTo = World.ClampToZone(World.BaseCenter + away.normalized * 30f, 0);
+        sack = Art.P(PrimitiveType.Sphere, transform, new Vector3(0, 1.15f * scale, -0.32f * scale), new Vector3(0.55f, 0.62f, 0.5f) * scale, Art.Hex("#9A7A4E")).transform;
+    }
+
+    Vector3 Flee(float spd)
+    {
+        Vector3 d = fleeTo - transform.position; d.y = 0;
+        Vector3 fromCamp = transform.position - World.BaseCenter; fromCamp.y = 0;
+        if (stuckT > 1.2f) { fleeTo = World.ClampToZone(transform.position + Quaternion.Euler(0, sideSign * 70f, 0) * d.normalized * 30f, 0); stuckT = 0; } // wedged: another way out
+        if (d.magnitude < 1.5f || fromCamp.magnitude > 29f)
         {
-            S.stored[best] -= amt;
-            G.Toast($"A raider stole {amt} {Data.ResNames[best]} from your camp!");
-            G.raids.OnSteal();
+            G.Toast($"A raider got away with {lootAmt} {Data.ResNames[lootRes]}.");
+            lootRes = -1;
+            All.Remove(this);
+            Destroy(gameObject);
+            return Vector3.zero;
         }
-        Fx.Burst(transform.position + Vector3.up, Models.Crystal, 12, 4f);
-        Destroy(gameObject);
+        return d.normalized * spd * 0.95f;
+    }
+
+    // killed with the sack: the loot goes back in the stash
+    void DropLoot()
+    {
+        if (lootRes < 0) return;
+        G.AddStored((Res)lootRes, lootAmt);
+        G.raids.OnRecovered();
+        G.Toast($"Got back {lootAmt} {Data.ResNames[lootRes]}!");
+        Fx.Burst(transform.position + Vector3.up, new Color(0.85f, 0.72f, 0.4f), 14, 4f);
+        lootRes = -1;
+        if (sack != null) sack.gameObject.SetActive(false);
     }
 
     // damage --------------------------------------------------------------------
@@ -828,13 +913,19 @@ public class Enemy : MonoBehaviour
     {
         if (dying) return;
         dying = true;
+        DropLoot();
         if (den != null) den.killed++;
         if (!hunt) AreaReset.Killed(this); // v0.35: stays dead until the place resets
         All.Remove(this);
         // v0.43: a kill reads as a kill - a bigger burst, a low thump and a little shake when it's near you
-        Fx.Burst(transform.position + Vector3.up * 0.7f * scale, IsMutant ? Models.Crystal : new Color(0.75f, 0.68f, 0.58f), boss ? 30 : 14, boss ? 6f : 4.5f);
-        Sfx.Play(Sfx.Hit, boss ? 0.8f : 0.6f, boss ? 0.55f : 0.72f);
-        if (G.player != null && (G.player.transform.position - transform.position).sqrMagnitude < 196f) G.cam.Shake(boss ? 0.45f : 0.18f);
+        // (v0.44: only near you; a turret or a guard dropping something across the map used to thump in your ears)
+        float kd = G.player != null ? (G.player.transform.position - transform.position).sqrMagnitude : 0f;
+        if (kd < 900f)
+        {
+            Fx.Burst(transform.position + Vector3.up * 0.7f * scale, IsMutant ? Models.Crystal : new Color(0.75f, 0.68f, 0.58f), boss ? 30 : 14, boss ? 6f : 4.5f);
+            Sfx.Play(Sfx.Hit, (boss ? 0.8f : 0.6f) * Mathf.Clamp01(1.3f - Mathf.Sqrt(kd) / 30f), boss ? 0.55f : 0.72f);
+        }
+        if (kd < 196f && G.cam != null) G.cam.Shake(boss ? 0.45f : 0.18f);
         if (tele != null) Destroy(tele.gameObject);
         if (hunt && G.arena != null && G.arena.Running)
         {

@@ -13,6 +13,13 @@ public class CameraRig : MonoBehaviour
     float shake, shakeT;
     // v0.43: a short nudge in a direction (a melee hit lands, a slam), springing back
     Vector3 kick, kickVel;
+    // v0.44: where the camera would be without shake or kick. The follow eases from here, not from the shaken
+    // position (it used to, so a shake or kick fed back into the follow and dragged the camera along with it)
+    Vector3 follow;
+    bool hasFollow;
+    public Vector3 Aim => Want;          // (for the tests) where the camera is heading
+    public Vector3 Rest => follow;        // (for the tests) where it is without shake or kick
+    public Vector3 KickOffset => kick;
 
     void Awake() { Cam = GetComponent<Camera>(); }
 
@@ -30,6 +37,7 @@ public class CameraRig : MonoBehaviour
 
     public void Snap()
     {
+        follow = Want; hasFollow = true; kick = kickVel = Vector3.zero;
         transform.position = Want;
         transform.rotation = Quaternion.LookRotation(-View);
     }
@@ -49,7 +57,9 @@ public class CameraRig : MonoBehaviour
         cine = Mathf.MoveTowards(cine, cinematic ? 1f : 0f, Time.deltaTime * 0.8f);
         if (cinematic) orbit += Time.deltaTime * 5f; else if (cine <= 0f) orbit = 0f;
         float speed = focus.HasValue ? 2f : 7f;
-        transform.position = Vector3.Lerp(transform.position, Want, 1f - Mathf.Exp(-speed * Time.deltaTime));
+        if (!hasFollow) { follow = transform.position; hasFollow = true; }
+        follow = Vector3.Lerp(follow, Want, 1f - Mathf.Exp(-speed * Time.deltaTime));
+        transform.position = follow;
         transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(-View), 1f - Mathf.Exp(-6f * Time.deltaTime));
         // v0.43: smooth noise that fades with the square of what's left (it used to jump to a new random spot every
         // frame, which looked jittery and got stronger at high frame rates)

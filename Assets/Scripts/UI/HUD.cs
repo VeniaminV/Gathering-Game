@@ -74,15 +74,19 @@ public partial class HUD : MonoBehaviour
     }
 
     // v0.43: "+1 Wood" again and again becomes one "+4 Wood" that bumps each time it grows
+    // (v0.44: the count carries on for 2.2 s, not 0.9 s: by hand a swing takes up to 1.8 s, so early on it never added up)
+    string runKey; int runN; float runT = -9f;
     public void PopupAdd(Vector3 pos, string name, Color c)
     {
+        bool goingOn = runKey == name && Time.time - runT < 2.2f;
+        runN = goingOn ? runN + 1 : 1; runKey = name; runT = Time.time;
         foreach (var pt in popups)
-            if (pt.key == name && Time.time - pt.t < 0.9f)
+            if (pt.key == name && goingOn)
             {
-                pt.n++; pt.text = "+" + pt.n + " " + name; pt.t = Time.time; pt.pos = pos + Vector3.up * 2f; pt.c = c;
+                pt.n = runN; pt.text = "+" + pt.n + " " + name; pt.t = Time.time; pt.pos = pos + Vector3.up * 2f; pt.c = c;
                 return;
             }
-        popups.Add(new PopupText { pos = pos + Vector3.up * 2f + Cosmetic.InsideUnitSphere * 0.3f, text = "+1 " + name, key = name, n = 1, c = c, t = Time.time });
+        popups.Add(new PopupText { pos = pos + Vector3.up * 2f + Cosmetic.InsideUnitSphere * 0.3f, text = "+" + runN + " " + name, key = name, n = runN, c = c, t = Time.time });
     }
 
     public bool HasPopup(string text) => popups.Exists(p => p.text == text);
@@ -431,7 +435,8 @@ public partial class HUD : MonoBehaviour
         if (!cross) return;
         var m = Event.current.mousePosition;
         bool locked = G.player.aimTarget != null;
-        Color c = locked ? new Color(1f, 0.45f, 0.4f) : Color.white;
+        bool snow = World.Snowy(G.player.transform.position); // v0.44: red on snow (white vanished there); locked on = orange
+        Color c = snow ? (locked ? new Color(1f, 0.6f, 0.05f) : new Color(0.92f, 0.1f, 0.08f)) : locked ? new Color(1f, 0.45f, 0.4f) : Color.white;
         var sh = new Color(0, 0, 0, 0.45f);
         float gap = locked ? 5 : 7, len = 7;
         foreach (var d in new[] { Vector2.up, Vector2.down, Vector2.left, Vector2.right })
@@ -1313,9 +1318,22 @@ public partial class HUD : MonoBehaviour
         }
         CostChips(r.x + 70, r.y + 36, rc.cost, rc.needItem, rc.needCount, rc.needItem2, rc.needCount2);
         if (rc.desc != null) Txt(new Rect(r.x + 70, r.y + 62, 420, 18), rc.desc, tiny);
-        if (owned) Txt(new Rect(r.xMax - 110, r.y + 24, 100, 22), "Owned", new GUIStyle(body) { fontStyle = FontStyle.Bold }, Good);
-        else if (Button(new Rect(r.xMax - 112, r.y + 17, 100, 36), "Craft", Accent, afford)) G.Craft(i);
+        if (owned) { Txt(new Rect(r.xMax - 110, r.y + 24, 100, 22), "Owned", new GUIStyle(body) { fontStyle = FontStyle.Bold }, Good); return; }
+        if (rc.single) { if (Button(new Rect(r.xMax - 112, r.y + 17, 100, 36), "Craft", Accent, afford)) G.Craft(i); return; }
+        // v0.44 playtest ("let me pick how many to craft", like Last Day on Earth): - n + / Max, then Craft xN.
+        // Paid up front; a timed recipe makes them one after another at the station, also while you're away.
+        int max = G.MaxCraft(rc);
+        int n = Mathf.Clamp(craftN.TryGetValue(i, out var cn) ? cn : 1, 1, Mathf.Max(1, max));
+        float bx = r.xMax - 284;
+        if (Button(new Rect(bx, r.y + 19, 32, 32), "-", Muted, n > 1)) n--;
+        Txt(new Rect(bx + 34, r.y + 24, 40, 22), n.ToString(), new GUIStyle(body) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold });
+        if (Button(new Rect(bx + 76, r.y + 19, 32, 32), "+", Muted, n < max)) n++;
+        if (Button(new Rect(bx + 112, r.y + 19, 52, 32), "Max", Muted, max > 1)) n = max;
+        craftN[i] = n;
+        if (n > 1 && t > 0) Txt(new Rect(bx, r.y + 52, 170, 16), $"{n} x {t:0}s = {(t * n >= 60 ? $"{Mathf.FloorToInt(t * n / 60)}m {Mathf.CeilToInt(t * n % 60)}s" : $"{t * n:0}s")}", tiny, Muted);
+        if (Button(new Rect(r.xMax - 112, r.y + 17, 100, 36), n > 1 ? $"Craft x{n}" : "Craft", Accent, afford)) G.Craft(i, n);
     }
+    readonly Dictionary<int, int> craftN = new Dictionary<int, int>();
 
     void DrawCraftList(StationType st, bool withScroll = true)
     {
@@ -1325,10 +1343,12 @@ public partial class HUD : MonoBehaviour
             var jr = Data.Recipes[job.recipe];
             var r = GUILayoutUtility.GetRect(10, 62, GUILayout.ExpandWidth(true));
             RR(r, new Color(0.3f, 0.24f, 0.14f), 12);
-            Txt(new Rect(r.x + 16, r.y + 8, 300, 22), $"Crafting <b>{jr.name}</b>", body);
-            float total = Mathf.Max(1, G.CraftTime(jr));
-            Bar(new Rect(r.x + 16, r.y + 36, r.width - 260, 12), 1f - GameManager.Remaining(job) / total, Accent);
-            Txt(new Rect(r.xMax - 236, r.y + 32, 60, 20), Mathf.CeilToInt(GameManager.Remaining(job)) + "s", small, Muted);
+            int batch = job.left > 0 ? job.left + 1 : 1;
+            Txt(new Rect(r.x + 16, r.y + 8, 400, 22), batch > 1 ? $"Crafting <b>{jr.name}</b>  <color=#c9b89e>{batch} to go</color>" : $"Crafting <b>{jr.name}</b>", body);
+            float total = Mathf.Max(1, job.each > 0 ? job.each : G.CraftTime(jr));
+            Bar(new Rect(r.x + 16, r.y + 36, r.width - 260, 12), 1f - GameManager.RemainingThis(job) / total, Accent);
+            float rem = GameManager.Remaining(job);
+            Txt(new Rect(r.xMax - 236, r.y + 32, 64, 20), rem >= 60 ? $"{Mathf.FloorToInt(rem / 60)}m {Mathf.CeilToInt(rem % 60)}s" : Mathf.CeilToInt(rem) + "s", small, Muted);
             if (Button(new Rect(r.xMax - 170, r.y + 14, 156, 34), $"Finish · {GameManager.SkipCost(job)} gold", GoldBtn)) G.Skip(job);
             GUILayout.Space(8);
         }
@@ -1364,18 +1384,7 @@ public partial class HUD : MonoBehaviour
         }
         else if (def.maxLevel > 1) Txt(new Rect(r.x + 16, r.y + 62, 300, 20), "Fully upgraded!", small, Good);
 
-        if (System.Array.IndexOf(GameManager.RaidableBuildings, buildingId) >= 0 && G.BuildingDamage(buildingId) > 0)
-        {
-            bool wrecked = G.Wrecked(buildingId);
-            var dr = Row(70);
-            float hpf = 1f - G.BuildingDamage(buildingId) / G.BuildingMaxHp(buildingId);
-            Txt(new Rect(dr.x + 16, dr.y + 8, 300, 22), wrecked ? "Wrecked by raiders!" : "Damaged in a raid", h2, wrecked ? Bad : Gold);
-            Bar(new Rect(dr.x + 16, dr.y + 34, 200, 10), hpf, wrecked ? Bad : Gold);
-            var rc = G.RepairCost(buildingId);
-            CostChips(dr.x + 230, dr.y + 30, rc);
-            if (Button(new Rect(dr.xMax - 120, dr.y + 16, 106, 38), "Repair", Good, G.CanAfford(rc))) G.Repair(buildingId);
-            if (wrecked) { Line1("Can't use it until it's repaired.", small, Muted); GUILayout.EndScrollView(); return; }
-        }
+        if (RepairRow(buildingId)) { Line1("Can't use it until it's repaired.", small, Muted); GUILayout.EndScrollView(); return; }
 
         switch (buildingId)
         {
@@ -1453,6 +1462,24 @@ public partial class HUD : MonoBehaviour
         GUILayout.Space(6);
     }
 
+    // a raided building's damage + Repair button; true if it's wrecked (can't be used until repaired).
+    // Shown in the building's window and (v0.44 playtest) in its keeper's window: Ruvim and Rook stand right in front
+    // of their stations, so E usually talks to them and the building's own window never opened.
+    bool RepairRow(string bid)
+    {
+        if (bid == null || System.Array.IndexOf(GameManager.RaidableBuildings, bid) < 0 || G.BuildingDamage(bid) <= 0) return false;
+        bool wrecked = G.Wrecked(bid);
+        var dr = Row(70);
+        float hpf = 1f - G.BuildingDamage(bid) / G.BuildingMaxHp(bid);
+        string what = Data.Buildings.TryGetValue(bid, out var bd) && win != Win.Building ? bd.title + ": " : "";
+        Txt(new Rect(dr.x + 16, dr.y + 8, dr.width - 150, 22), what + (wrecked ? "Wrecked by raiders!" : "Damaged in a raid"), h2, wrecked ? Bad : Gold);
+        Bar(new Rect(dr.x + 16, dr.y + 34, 200, 10), hpf, wrecked ? Bad : Gold);
+        var rc = G.RepairCost(bid);
+        CostChips(dr.x + 230, dr.y + 30, rc);
+        if (Button(new Rect(dr.xMax - 120, dr.y + 16, 106, 38), "Repair", Good, G.CanAfford(rc))) G.Repair(bid);
+        return wrecked;
+    }
+
     void DrawSurvivor()
     {
         var sv = survivor;
@@ -1517,8 +1544,17 @@ public partial class HUD : MonoBehaviour
             }
             else
             {
+                string sb = Data.StationBuilding(sv.station);
+                if (G.Wrecked(sb))
+                {
+                    if (talkReply == null) Say(sv, sv.station == StationType.Gunsmith ? "Raiders smashed my stand. Help me fix it and I'll get back to work." : sv.station == StationType.Lab ? "They wrecked the lab! Everything's broken. We have to repair it." : "Raiders wrecked my workshop! Fix it up and I'll get right back to building.");
+                    RepairRow(sb);
+                    GUILayout.EndScrollView();
+                    return;
+                }
                 if (talkReply == null && mine.Count == 0) Say(sv, sv.station == StationType.Gunsmith ? "What can I make for you?" : sv.station == StationType.Lab ? "The crystal can be tuned... let me show you." : "Let's build something incredible.");
-                Header($"{Data.Buildings[Data.StationBuilding(sv.station)].title} (level {G.StationLevel(sv.station)})");
+                RepairRow(sb);
+                Header($"{Data.Buildings[sb].title} (level {G.StationLevel(sv.station)})");
                 DrawCraftList(sv.station, false);
             }
             GUILayout.EndScrollView();
@@ -1589,6 +1625,20 @@ public partial class HUD : MonoBehaviour
         Line1(inCamp ? "Pick something, then place it where you want (green = it fits). Enemies leave you alone while you build."
                      : "<color=#ff9a8a>Go back to your camp to build.</color>", body);
         Line1("Big buildings are rebuilt and upgraded from the ruins around camp - walk up and press E.", tiny);
+        // v0.44 playtest: after a raid there was no obvious way to fix a wrecked building (only walking up to it and
+        // pressing E). Every damaged building can be repaired from here too
+        foreach (var bid in GameManager.RaidableBuildings)
+        {
+            if (!G.Built(bid) || G.BuildingDamage(bid) <= 0) continue;
+            bool wrecked = G.Wrecked(bid);
+            var rr = Row(58);
+            Glyph("hammer", new Vector2(rr.x + 24, rr.y + 29), 13, wrecked ? Bad : Gold);
+            Txt(new Rect(rr.x + 44, rr.y + 7, 330, 22), $"{Data.Buildings[bid].title}: " + (wrecked ? "<color=#ff8a7a>wrecked</color>" : "damaged"), h2);
+            Bar(new Rect(rr.x + 44, rr.y + 34, 130, 8), 1f - G.BuildingDamage(bid) / G.BuildingMaxHp(bid), wrecked ? Bad : Gold);
+            var rc = G.RepairCost(bid);
+            CostChips(rr.x + 190, rr.y + 28, rc);
+            if (Button(new Rect(rr.xMax - 112, rr.y + 11, 100, 36), "Repair", Good, inCamp && G.CanAfford(rc))) G.Repair(bid);
+        }
         GUILayout.BeginHorizontal();
         if (LBtn($"Demolish mode (get {Mathf.RoundToInt(Placed.Refund * 100)}% back)", new Color(0.6f, 0.35f, 0.3f), inCamp && Placed.All.Count > 0)) StartDemolish();
         GUILayout.EndHorizontal();

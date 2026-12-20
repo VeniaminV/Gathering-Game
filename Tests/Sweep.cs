@@ -92,6 +92,7 @@ public static class Sweep
         return true;
     }
 
+    public static bool Reached(Vector3 p) => reach != null && reach.Contains(((int)Mathf.Round(p.x / Cell), (int)Mathf.Round(p.z / Cell)));
     static bool InBounds(Vector3 p)
     {
         var a = World.AreaAt(p);

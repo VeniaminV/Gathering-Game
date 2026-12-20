@@ -28,6 +28,13 @@ public partial class World : MonoBehaviour
     GameManager G => GameManager.I;
 
     public static int ZoneAt(float z) => Mathf.Clamp(Mathf.FloorToInt(z / ZoneLen), 0, ZoneCount - 1);
+    // v0.44: white ground (the Frozen Station, the Glacier Field, the radio-tower trip): the aim guide turns red there
+    public static bool Snowy(Vector3 p)
+    {
+        var a = AreaAt(p);
+        if (a != null) return a.id == "glacier" || a.id == "exp_radio";
+        return ZoneAt(p.z) == 3 && Mathf.Abs(p.x) <= HalfW + 2f;
+    }
     public static Vector3 ZoneEntry(int i) => i == 0 ? new Vector3(0, 0, 6) : new Vector3(0, 0, i * ZoneLen + 4);
 
     public static bool InBase(Vector3 p, float extra = 0)
@@ -42,6 +49,18 @@ public partial class World : MonoBehaviour
         if (area != null && area.zone == z) return area.Clamp(p); // side areas and caves keep their own bounds
         p.x = Mathf.Clamp(p.x, -HalfW + 1, HalfW - 1);
         p.z = Mathf.Clamp(p.z, z == 0 ? -4.5f : z * ZoneLen + 2, (z + 1) * ZoneLen - 2); // camp reaches a little south of z=0
+        return p;
+    }
+
+    // v0.44: anywhere you can walk outside: the main road, any open side area (not into or out of a cave)
+    public static Vector3 ClampToWorld(Vector3 p, Vector3 from)
+    {
+        var here = AreaAt(from);
+        if (here != null && here.cave) return here.Clamp(p);
+        var area = AreaAt(p);
+        if (area != null && !area.cave) return area.Clamp(p);
+        p.x = Mathf.Clamp(p.x, -HalfW + 1, HalfW - 1);
+        p.z = Mathf.Clamp(p.z, -4.5f, WorldEnd - 2);
         return p;
     }
 
@@ -607,7 +626,7 @@ public partial class World : MonoBehaviour
         // main campfire = cooking station, with seats
         var fire = Art.Node("Fire", Root, BaseCenter);
         var cf = fire.gameObject.AddComponent<Campfire>();
-        cf.fireLight = Models.Campfire(fire, Vector3.zero);
+        cf.fireLight = Models.Campfire(fire, Vector3.zero, false); // the camp's own fire sits on BaseCenter, where lots of things put you: not solid
         cf.station = true;
         cf.range = 2.6f;
         spots["campfire"] = BaseCenter;
@@ -714,7 +733,7 @@ public partial class World : MonoBehaviour
         Transform ruinT, builtT;
         if (built == null) { ruinT = Models.RadioMast(t, false); builtT = Models.RadioMast(t, true); builtT.GetChild(4).gameObject.AddComponent<Blinker>(); }
         else { ruinT = Models.BrokenThing(t, w, d); builtT = built(t); }
-        if (id == "workshop") NewArt.Apply(ruinT, "WorkshopRuined");
+        if (id == "workshop") { NewArt.Apply(ruinT, "WorkshopRuined"); Art.Solid(ruinT, new Vector3(0, 0.5f, 0), new Vector3(w * 0.75f, 1f, d * 0.75f)); }
         var rb = t.gameObject.AddComponent<RuinBuilding>();
         rb.id = id; rb.title = title; rb.cost = cost; rb.hasStation = station; rb.station = type; rb.needsSurvivor = survivor;
         rb.canBuild = canBuild; rb.lockedReason = reason; rb.onBuilt = onBuilt; rb.range = 3.2f;
@@ -892,7 +911,7 @@ public partial class World : MonoBehaviour
         var ct = Art.Node("Shed crate", Root, sp + new Vector3(2.6f, 0, -1.4f));
         Models.Crate(ct, Art.Hex("#8A6A3A"));
         var cache = ct.gameObject.AddComponent<Cache>();
-        cache.id = "shed_lane"; cache.label = "old crate"; cache.main = Res.Wood; cache.range = 2.2f;
+        cache.id = "shed_lane"; cache.label = "old crate"; cache.main = Res.Wood; cache.range = 2.2f; cache.once = true;
         cache.lid = ct.GetChild(2);
         // the house at the lane's end: its yard
         KeepOut(LaneX - 7f, LaneX + 1.5f, 54.4f, 59f);
@@ -935,7 +954,7 @@ public partial class World : MonoBehaviour
         var trunk = Art.Node("Car trunk", car, new Vector3(0, 0, -2.3f));
         var cache = trunk.gameObject.AddComponent<Cache>();
         cache.id = "car_maple" + index; cache.label = "parked pickup"; cache.main = Res.Scrap;
-        cache.lootMult = 1.2f; cache.bonus = Item.SpareParts; cache.bonusChance = 0.5f; cache.range = 2.2f;
+        cache.lootMult = 1.2f; cache.bonus = Item.SpareParts; cache.bonusChance = 0.5f; cache.range = 2.2f; cache.once = true;
     }
 
     // claims room for a walk-in building before the zone fills up with trees and clutter
@@ -988,7 +1007,10 @@ public partial class World : MonoBehaviour
         }
         var hole = Art.P(PrimitiveType.Sphere, crater, new Vector3(0, 0.3f, 0), new Vector3(3, 1.6f, 3), Art.Hex("#2E2438"));
         // v0.34: flat (it was fitted by width, so the rim stood ~6 m tall and you disappeared inside)
-        if (NewArt.Box(crater, "Crater", Vector3.zero, new Vector3(13f, 0.9f, 13f), 0, NewArt.Fit.Stretch) != null) hole.GetComponent<Renderer>().enabled = false;
+        // v0.44 playtest ("I sink into the graphics" here at night): the rim stood 0.4 m and the middle 0.9 m over the road you
+        // walk on. Lower, and the middle (the dark mound / the model's peak) is solid.
+        if (NewArt.Box(crater, "Crater", Vector3.zero, new Vector3(13f, 0.32f, 13f), 0, NewArt.Fit.Stretch) != null) hole.GetComponent<Renderer>().enabled = false;
+        Art.Solid(crater, new Vector3(0, 0.8f, 0), new Vector3(2.2f, 1.6f, 2.2f));
         Art.PointLight(crater, new Vector3(0, 2, 0), Models.Crystal, 16, 2);
         for (int i = 0; i < 7; i++)
         {
@@ -1108,7 +1130,7 @@ public partial class World : MonoBehaviour
                 t.localEulerAngles = new Vector3(0, i == 0 ? 12 : -12, 0);
                 Models.Crate(t, z == 4 ? Art.Hex("#6B3FA0") : Art.Hex("#8A6A3A"));
                 var cache = t.gameObject.AddComponent<Cache>();
-                cache.id = SiteIds[z] + "_cache" + i; cache.label = z == 3 ? "cargo crate" : z == 2 ? "car trunk" : "old crate";
+                cache.id = SiteIds[z] + "_cache" + i; cache.label = z == 3 ? "cargo crate" : z == 2 ? "car trunk" : "old crate"; cache.once = true;
                 cache.main = z == 3 ? Res.Scrap : rich;
                 cache.lid = t.GetChild(2);
             }
@@ -1144,7 +1166,7 @@ public partial class World : MonoBehaviour
                 var t = Art.Node("Cache", pocket, Vector3.zero);
                 Models.Crate(t, Art.Hex("#5A6B4A"));
                 var cache = t.gameObject.AddComponent<Cache>();
-                cache.id = $"stash{z}_{k}"; cache.label = "hidden stash"; cache.hidden = true;
+                cache.id = $"stash{z}_{k}"; cache.label = "hidden stash"; cache.hidden = true; cache.once = true;
                 cache.main = z == 1 ? Res.Stone : z == 4 ? Res.Crystal : Res.Scrap;
                 cache.lid = t.GetChild(2);
                 Enclose(pocket, 2.3f, z, $"stash{z}_{k}", PocketDebris[z, k], PocketDebris[z, 1 - k]);
@@ -1339,6 +1361,7 @@ public partial class World : MonoBehaviour
         }
         else if (NewArt.Box(t, z == 4 ? "CrystalRock" : z == 3 ? "IcyRock" : "WolfDen", new Vector3(-1.8f, 0, 1.6f), new Vector3(2.8f, 1.8f, 2.8f), R(0, 360), NewArt.Fit.Longest) == null)
             Art.P(PrimitiveType.Sphere, t, new Vector3(-1.8f, 0.6f, 1.6f), new Vector3(2.6f, 1.4f, 2.4f), z == 3 ? Models.Snow : z == 4 ? Art.Hex("#4A4058") : Art.Hex("#6E6458"), true);
+        else Art.Solid(t, new Vector3(-1.8f, 0.7f, 1.6f), new Vector3(2.2f, 1.4f, 2.0f)); // v0.44: the model alone had nothing solid
         for (int b = 0; b < 4; b++) Art.P(PrimitiveType.Cube, t, new Vector3(R(-2, 2), 0.06f, R(-2, 2)), new Vector3(0.5f, 0.06f, 0.12f), new Vector3(0, R(0, 180), 0), new Color(0.88f, 0.86f, 0.8f)); // old bones
         // the hoard
         var c = Art.Node("Hoard", t, new Vector3(1.4f, 0, 1.2f));
@@ -1532,6 +1555,17 @@ public partial class World : MonoBehaviour
         var b4 = Art.Node("blocker", g4, Vector3.zero);
         for (int i = -11; i <= 11; i++)
             Art.P(PrimitiveType.Cube, b4, new Vector3(i * 2.9f, R(0.8f, 1.4f), R(-0.5f, 0.5f)), new Vector3(2.8f, R(1.8f, 3.2f), 1.8f), new Vector3(R(-5, 5), R(-10, 10), R(-5, 5)), Models.Ice);
+        // v0.44 playtest ("this is too blocky"): faceted ice over the cubes (they stay as the no-models look);
+        // its own random numbers, so nothing else in the world moves
+        if (NewArt.Has("IceWall"))
+        {
+            var cubes = NewArt.Shown(b4);
+            var irng = new System.Random(4404);
+            float Ri(float a, float b) => a + (float)irng.NextDouble() * (b - a);
+            for (int i = -6; i <= 6; i++)
+                NewArt.Box(b4, "IceWall", new Vector3(i * 5.3f + Ri(-0.3f, 0.3f), 0, Ri(-0.35f, 0.35f)), new Vector3(Ri(5.9f, 6.5f), Ri(2.7f, 3.4f), 2.4f), (i & 1) * 180 + Ri(-7f, 7f));
+            NewArt.Hide(cubes);
+        }
         b4.gameObject.AddComponent<BoxCollider>().size = new Vector3(HalfW * 2, 5, 2.5f);
         var gate = MakeGate(g4, b4, 4, QuestManager.HollowGateStep, "Solid ice. Dr. Ilse says a Crystal Lantern can melt a path.", "Melt a path with the Crystal Lantern", EnemyKind.FrostStalker);
         gate.extraReq = () => G.Has(Item.CrystalLantern);

@@ -279,7 +279,8 @@ namespace UnityEngine
         public Ray ScreenPointToRay(Vector3 p) => new Ray(new Vector3(0, 20, 0), Vector3.down); public Vector3 WorldToScreenPoint(Vector3 p) => new Vector3(640 + p.x * 10, 360 + p.z * 5, 10);
     }
     public enum CameraClearFlags { Skybox, SolidColor }
-    public class Light : Behaviour { public LightType type; public Color color; public float range, intensity, shadowStrength = 1f; public LightShadows shadows; }
+    public class Light : Behaviour { public LightType type; public Color color; public float range, intensity, shadowStrength = 1f; public LightShadows shadows; public LightRenderMode renderMode; }
+    public enum LightRenderMode { Auto, ForcePixel, ForceVertex }
     public enum LightType { Spot, Directional, Point }
     public enum LightShadows { None, Hard, Soft }
     public class Shader : Object { public bool isSupported = true; public static Shader Find(string n) => new Shader { name = n }; }
@@ -312,7 +313,7 @@ namespace UnityEngine
     public class Mesh : Object { public bool isReadable = true; public Bounds bounds = new Bounds(Vector3.zero, Vector3.one); }
     public class MeshFilter : Component { public Mesh sharedMesh; }
     public static class StaticBatchingUtility { public static void Combine(GameObject[] gos, GameObject root) { } public static void Combine(GameObject root) { } }
-    public static class QualitySettings { public static float shadowDistance; public static int antiAliasing; public static void SetQualityLevel(int i, bool b) { } }
+    public static class QualitySettings { public static float shadowDistance; public static int antiAliasing, pixelLightCount; public static void SetQualityLevel(int i, bool b) { } }
     public static class PlayerPrefs
     {
         static readonly System.Collections.Generic.Dictionary<string, object> store = new System.Collections.Generic.Dictionary<string, object>();
@@ -496,7 +497,7 @@ namespace UnityEngine
         public override bool Equals(object o) => o is Vector3 v && v == this; public override int GetHashCode() => x.GetHashCode() ^ y.GetHashCode() ^ z.GetHashCode();
         public override string ToString() => $"({x:0.00}, {y:0.00}, {z:0.00})";
     }
-    public struct Vector4 { public float x, y, z, w; }
+    public struct Vector4 { public float x, y, z, w; public Vector4(float x, float y, float z, float w) { this.x = x; this.y = y; this.z = z; this.w = w; } }
 
     public struct Quaternion
     {

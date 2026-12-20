@@ -296,6 +296,11 @@ public static partial class Program
     }
 
     // dotnet run -- modelcount: how many of each 3D model the world places (with stand-in models for every key)
+    // things you're meant to brush through (plants, a snow drift, a rug of a campfire) - not "sinking into the graphics"
+    // walked onto or through on purpose: stairs and rifts you use, a swing frame, the truck (you drive it), the ice-fishing spot.
+    // FallenLog: its round collider does stop you (the probe at 0.6 m slips over the curve of a 0.7 m log)
+    static readonly HashSet<string> WalkOnModels = new HashSet<string> { "StairsDown", "StormRift", "Backyard", "PickupTruck", "IceHole", "FallenLog" };
+    static readonly HashSet<string> SoftModels = new HashSet<string> { "BerryBush", "FiberBush", "Reeds", "Flowers", "GrassTuft", "Mushrooms", "SnowPile" };
     static int ModelCount()
     {
         // SIZES=file with "name<TAB>x<TAB>y<TAB>z" (Blender sizes): fakes get the real model sizes, and stretched models are listed
@@ -345,7 +350,7 @@ public static partial class Program
         // v0.41: buildings face their way in (the low-poly models' front is +z; a few blocks had theirs on -z)
         Vector3 Front(Transform m) { var mesh = m.Find("mesh"); return ((mesh != null ? mesh : m).rotation * Vector3.forward); }
         IEnumerable<Transform> Models(string key) { var l = new List<Transform>(); void W3(Transform t) { foreach (Transform ch in t) { if (ch.name == "model " + key) l.Add(ch); W3(ch); } } W3(GameManager.I.world.Root); return l; }
-        int faceFails = 0;
+        int faceFails = 0, walkFails = 0;
         void Faces(string what, Transform m, Vector3 want) { if (m == null) return; var f = Front(m); bool ok = Vector3.Dot(f, want.normalized) > 0.9f; if (!ok) faceFails++; Console.WriteLine($"  facing {(ok ? "ok  " : "FAIL")} {what}: front {f} (should be {want})"); }
         foreach (var k in new[] { "Farmhouse", "Hospital", "Lighthouse", "RadioStation" }) foreach (var m in Models(k)) Faces(k, m, Vector3.back);
         foreach (var m in Models("GasStation")) Faces("GasStation", m, m.parent.rotation * Vector3.back);
@@ -355,6 +360,57 @@ public static partial class Program
         foreach (var m in Models("RuinedHouse")) if (m.parent.name == "Old shed") Faces("Old shed", m, Vector3.right);
         foreach (var k in new[] { "Forge", "GunsmithStall" }) foreach (var m in Models(k)) Faces(k, m, Vector3.right);
         Console.WriteLine($"  facing: {faceFails} wrong");
+        // v0.44 playtest ("I sink into the graphics" at the meteor crater): low models you can walk onto with nothing to
+        // step on: a walkable spot inside the model's middle where the model stands more than 0.3 m above the ground
+        if (sizes.Count > 0)
+        {
+            GameManager.I.S.zonesUnlocked = World.ZoneCount; Frames(2);
+            foreach (var zg in GameManager.I.world.Root.GetComponentsInChildren<ZoneGate>(true)) zg.blocker.SetActive(false);
+            var starts = new List<Vector3> { World.BaseCenter + new Vector3(0, 0, -4) };
+            starts.AddRange(World.Areas.Where(a => a.cave).Select(a => a.inside));
+            Sweep.Run(starts);
+            var into = new Dictionary<string, List<string>>();
+            void W4(Transform t)
+            {
+                foreach (Transform ch in t)
+                {
+                    if (ch.name.StartsWith("model ") && ch.gameObject.activeInHierarchy && ch.GetComponentInParent<ResourceNode>() == null
+                        && ch.GetComponentInParent<Survivor>() == null && ch.GetComponentInParent<Enemy>() == null && !SoftModels.Contains(ch.name.Substring(6)))
+                    {
+                        string key = ch.name.Substring(6);
+                        var rs = ch.GetComponentsInChildren<Renderer>().Where(r => r.enabled).ToList();
+                        if (rs.Count > 0)
+                        {
+                            var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
+                            if (b.max.y > 0.3f && b.max.y < 2.2f && b.min.y < 0.25f && b.size.x * b.size.z > 1.5f)
+                            {
+                                int n = 0, walk = 0;
+                                for (float fx = -0.3f; fx <= 0.301f; fx += 0.15f)
+                                    for (float fz = -0.3f; fz <= 0.301f; fz += 0.15f)
+                                    {
+                                        var p = new Vector3(b.center.x + fx * b.size.x, 0, b.center.z + fz * b.size.z); n++;
+                                        if (Sweep.Reached(p)) walk++; // the player is kept out by colliders (CharacterController), so that is what counts
+                                    }
+                                if (walk * 3 > n)
+                                {
+                                    // (the camp's own fire sits on BaseCenter, where lots of things put you, so it isn't solid on purpose)
+                                    if (walk * 2 > n && b.max.y > 0.5f && !WalkOnModels.Contains(key) && !(key == "Campfire" && (b.center - World.BaseCenter).sqrMagnitude < 4f)) walkFails++;
+                                    if (!into.TryGetValue(key, out var l)) into[key] = l = new List<string>();
+                                    var ar = World.AreaAt(b.center);
+                                    string par = ch.parent != null ? ch.parent.name : "";
+                                    if (par.StartsWith("box ") && ch.parent.parent != null) par = ch.parent.parent.name;
+                                    l.Add($"({b.center.x:0},{b.center.z:0}) top {b.max.y:0.00} walk {walk}/{n} in {(ar != null ? ar.id : "main")} under '{par}'");
+                                }
+                            }
+                        }
+                    }
+                    W4(ch);
+                }
+            }
+            W4(GameManager.I.world.Root);
+            foreach (var kv in into.OrderByDescending(k => k.Value.Count)) { Console.WriteLine($"  walk-into {kv.Key,-16} x{kv.Value.Count,-3}"); foreach (var e in kv.Value.Take(Environment.GetEnvironmentVariable("ALLWALK") != null ? 999 : 4)) Console.WriteLine("      " + e); }
+            Console.WriteLine($"  walk-into: {into.Count} kinds of model you can partly walk into; {walkFails} you'd sink into (over half the middle walkable, over 0.5 m tall) {(walkFails == 0 ? "ok" : "FAIL")}");
+        }
         if (NewArt.StretchLog != null)
             foreach (var g in NewArt.StretchLog.GroupBy(e => e.key))
             {
@@ -363,6 +419,6 @@ public static partial class Program
                 bool crossed = (rb > 1.25f && rm < 0.8f) || (rb < 0.8f && rm > 1.25f);
                 Console.WriteLine($"  stretch {e.key,-16} x{g.Count(),-3} blocks {e.blocks.x:0.00} x {e.blocks.y:0.00} x {e.blocks.z:0.00}   model {e.model.x:0.00} x {e.model.y:0.00} x {e.model.z:0.00}{(crossed ? "   <-- long sides cross" : "")}");
             }
-        return 0;
+        return faceFails > 0 || walkFails > 0 ? 1 : 0;
     }
 }

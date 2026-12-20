@@ -6,7 +6,7 @@ using UnityEngine;
 public class GameManager : MonoBehaviour
 {
     public static GameManager I;
-    public const string Version = "0.43 (Dec 13 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
+    public const string Version = "0.44 (Dec 20 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
 
     public SaveData S;
     public Player player;
@@ -460,25 +460,48 @@ public class GameManager : MonoBehaviour
         return null;
     }
 
-    public void Craft(int index)
+    // v0.44 playtest ("let me pick how many to craft... like Last Day on Earth"): how many of a recipe you could make right now
+    public int MaxCraft(Recipe r, int cap = 99)
+    {
+        if (r.single) return HasIngredients(r) && !(r.item != Item.None && Has(r.item)) ? 1 : 0;
+        int n = cap;
+        for (int i = 0; i < Data.ResCount; i++) if (r.cost[i] > 0) n = Mathf.Min(n, Total((Res)i) / r.cost[i]);
+        if (r.needCount > 0) n = Mathf.Min(n, S.items[(int)r.needItem] / r.needCount);
+        if (r.needCount2 > 0) n = Mathf.Min(n, S.items[(int)r.needItem2] / r.needCount2);
+        return Mathf.Max(0, n);
+    }
+
+    // pay for all of them up front; a timed recipe then makes them one after another at the station (also while you're away)
+    public void Craft(int index, int amount = 1)
     {
         var r = Data.Recipes[index];
         if (r.single && r.item != Item.None && Has(r.item)) { Toast("You already have one"); return; }
         if (!Unlocked(r)) { Toast($"Upgrade this station to level {r.minLevel} first"); return; }
-        if (Wrecked(Data.StationBuilding(r.station) ?? "")) { Toast("This station is wrecked. Repair it first."); return; }
-        if (!HasIngredients(r)) { Toast("Missing ingredients"); return; }
+        if (Wrecked(Data.StationBuilding(r.station) ?? "")) { Toast("This station is wrecked. Repair it first (Build menu, B)."); return; }
+        if (r.single) amount = 1;
+        amount = Mathf.Min(Mathf.Max(1, amount), MaxCraft(r));
+        if (amount <= 0 || !HasIngredients(r)) { Toast("Missing ingredients"); return; }
         float time = CraftTime(r);
         if (time > 0 && JobAt(r.station) != null) { Toast("This station is busy"); return; }
-        Pay(r.cost);
-        if (r.needCount > 0) S.items[(int)r.needItem] -= r.needCount;
-        if (r.needCount2 > 0) S.items[(int)r.needItem2] -= r.needCount2;
+        for (int k = 0; k < amount; k++)
+        {
+            Pay(r.cost);
+            if (r.needCount > 0) S.items[(int)r.needItem] -= r.needCount;
+            if (r.needCount2 > 0) S.items[(int)r.needItem2] -= r.needCount2;
+        }
         if (time > 0)
         {
-            S.jobs.Add(new CraftJob { recipe = index, endTicks = DateTime.UtcNow.AddSeconds(time).Ticks });
-            Toast($"Crafting {r.name}...");
+            S.jobs.Add(new CraftJob { recipe = index, endTicks = DateTime.UtcNow.AddSeconds(time).Ticks, left = amount - 1, each = time });
+            Toast(amount > 1 ? $"Crafting {amount} x {r.name}... ({FormatTime(time * amount)})" : $"Crafting {r.name}...");
         }
-        else Give(r);
+        else
+        {
+            for (int k = 0; k < amount; k++) Give(r, k < amount - 1);
+            if (amount > 1) Toast($"Crafted {amount} x {r.name}!");
+        }
     }
+
+    static string FormatTime(float s) => s >= 60f ? $"{Mathf.FloorToInt(s / 60f)}m {Mathf.CeilToInt(s % 60f)}s" : $"{Mathf.CeilToInt(s)}s";
 
     public float CraftTime(Recipe r)
     {
@@ -503,21 +526,26 @@ public class GameManager : MonoBehaviour
         return true;
     }
 
-    void Give(Recipe r)
+    void Give(Recipe r, bool quiet = false)
     {
         int count = r.count;
         if (r.station == StationType.Gunsmith && (r.item == Item.Arrow || r.item == Item.Bullet) && StationLevel(StationType.Gunsmith) >= 2) count = Mathf.CeilToInt(count * 1.5f);
-        if (r.item != Item.None) { S.items[(int)r.item] += count; UpgradeChain(r.item); }
-        var gd = Data.GearOf(r.item);
+        // v0.44 (random play): a lower tier finishing at one station after a better one came out of another left you with
+        // both, and the next load dropped one. The same one-per-chain rule as everything else.
+        if (r.item != Item.None) { S.items[(int)r.item] += count; KeepBest(r.item); }
+        var gd = r.item != Item.None && S.items[(int)r.item] > 0 ? Data.GearOf(r.item) : null;
         if (gd != null) { var cur = Data.GearOf((Item)S.gear[gd.slot]); if (cur == null || cur.tier < gd.tier) Equip(r.item); }
         S.AddStat("crafted");
         if (r.station == StationType.Campfire) S.AddStat("cooked");
         r.onCraft?.Invoke();
+        if (quiet) return;
         Sfx.Play(Sfx.Craft);
         Toast($"Crafted {r.name}!");
     }
 
-    public static float Remaining(CraftJob j) => Mathf.Max(0f, (float)TimeSpan.FromTicks(j.endTicks - DateTime.UtcNow.Ticks).TotalSeconds);
+    // the whole batch: this one + the rest
+    public static float Remaining(CraftJob j) => Mathf.Max(0f, (float)TimeSpan.FromTicks(j.endTicks - DateTime.UtcNow.Ticks).TotalSeconds) + Mathf.Max(0, j.left) * j.each;
+    public static float RemainingThis(CraftJob j) => Mathf.Max(0f, (float)TimeSpan.FromTicks(j.endTicks - DateTime.UtcNow.Ticks).TotalSeconds);
     public static int SkipCost(CraftJob j) => Mathf.Max(1, Mathf.CeilToInt(Remaining(j) / 10f));
 
     public void Skip(CraftJob j)
@@ -525,7 +553,7 @@ public class GameManager : MonoBehaviour
         int c = SkipCost(j);
         if (S.coins < c) { Toast("Not enough gold coins"); hud.Open(HUD.Win.Shop); return; }
         S.coins -= c;
-        j.endTicks = 0;
+        j.endTicks = 0; j.each = 0f; // the rest come out right away too
     }
 
     void UpdateJobs()
@@ -535,8 +563,24 @@ public class GameManager : MonoBehaviour
         {
             if (now < S.jobs[i].endTicks) continue;
             var j = S.jobs[i];
+            var r = Data.Recipes[j.recipe];
+            int made = 0;
+            // a batch: one comes out each time its timer runs down (several at once if you were away)
+            while (j.left > 0 && now >= j.endTicks)
+            {
+                Give(r, true); made++;
+                j.left--;
+                j.endTicks += TimeSpan.FromSeconds(Mathf.Max(0f, j.each)).Ticks;
+            }
+            if (now < j.endTicks)
+            {
+                if (made > 0 && world != null) { Sfx.Play(Sfx.Craft, 0.5f); hud?.Popup(world.Spot(Data.StationBuilding(r.station) ?? ""), $"+{r.count * made} {r.name}", new Color(1f, 0.85f, 0.45f)); }
+                continue;
+            }
             S.jobs.RemoveAt(i);
-            Give(Data.Recipes[j.recipe]);
+            made++;
+            Give(r, made > 1);
+            if (made > 1) { Sfx.Play(Sfx.Craft); Toast($"Crafted {r.name} x{made} - the batch is done!"); }
         }
     }
 
@@ -663,11 +707,14 @@ public class GameManager : MonoBehaviour
         int dmg = Mathf.Min(Mathf.CeilToInt(BuildingMaxHp(id)), Mathf.CeilToInt(BuildingDamage(id) + d));
         S.Set(S.bdmg, id, dmg);
         if (!Wrecked(id)) return;
-        Toast($"Raiders wrecked your {Data.Buildings[id].title}! Repair it to use it again.");
+        RefreshRuin(id);
+        Toast($"Raiders wrecked your {Data.Buildings[id].title}! Repair it in the Build menu (B) or walk up to it and press E.");
         Sfx.Play(Sfx.Hurt, 0.7f);
         Fx.Burst(world.Spot(id) + Vector3.up * 1.5f, new Color(0.35f, 0.32f, 0.3f), 30, 5f);
         raids.OnStructureLost();
     }
+
+    void RefreshRuin(string id) { foreach (var it in Interactable.All) if (it is RuinBuilding rb && rb.id == id) rb.Refresh(); }
 
     public int[] RepairCost(string id)
     {
@@ -681,6 +728,7 @@ public class GameManager : MonoBehaviour
         if (!CanAfford(c)) { Toast("Need " + Data.CostText(c)); return; }
         Pay(c);
         S.Set(S.bdmg, id, 0);
+        RefreshRuin(id);
         Sfx.Play(Sfx.Build, 0.7f);
         Fx.Burst(world.Spot(id) + Vector3.up, new Color(0.82f, 0.72f, 0.55f), 24, 4f);
         Toast(Data.Buildings[id].title + " repaired!");

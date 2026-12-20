@@ -439,7 +439,8 @@ public class Player : MonoBehaviour
     // a faint line shows where you'll shoot / swing; shots bend a little toward an enemy near the line
     Transform aimLine, aimDot;
     Vector3 shownDir;
-    Material lineMat, dotMat, lockMat;
+    Material lineMat, dotMat, lockMat, snowLineMat, snowDotMat, snowLockMat;
+    public bool AimOnSnow { get; private set; }
     public Enemy aimTarget;
 
     public Vector3 AssistedAim(WeaponInfo w, out Enemy target)
@@ -468,6 +469,10 @@ public class Player : MonoBehaviour
             lineMat = Art.FadeMat(Art.Mat(Color.white)); Art.SetAlpha(lineMat, 0.28f);
             dotMat = Art.FadeMat(Art.Mat(Color.white)); Art.SetAlpha(dotMat, 0.45f);
             lockMat = Art.FadeMat(Art.Mat(new Color(1f, 0.35f, 0.3f))); Art.SetAlpha(lockMat, 0.6f);
+            // v0.44 playtest ("the aiming should be red in snowy biomes, it's hard to see"): white on snow vanishes
+            snowLineMat = Art.FadeMat(Art.Mat(new Color(0.9f, 0.12f, 0.1f))); Art.SetAlpha(snowLineMat, 0.5f);
+            snowDotMat = Art.FadeMat(Art.Mat(new Color(0.9f, 0.12f, 0.1f))); Art.SetAlpha(snowDotMat, 0.7f);
+            snowLockMat = Art.FadeMat(Art.Mat(new Color(1f, 0.55f, 0.05f))); Art.SetAlpha(snowLockMat, 0.8f);
             aimLine = Art.P(PrimitiveType.Cube, G.world.Root, Vector3.zero, Vector3.one, Color.white).transform;
             aimDot = Art.P(PrimitiveType.Cylinder, G.world.Root, Vector3.zero, new Vector3(0.38f, 0.01f, 0.38f), Color.white).transform;
             aimLine.name = "AimLine"; aimDot.name = "AimDot";
@@ -484,6 +489,8 @@ public class Player : MonoBehaviour
 
         var w = Data.Weapon(Weapon);
         Vector3 dir = AssistedAim(w, out aimTarget);
+        AimOnSnow = World.Snowy(transform.position);
+        aimLine.GetComponent<Renderer>().sharedMaterial = AimOnSnow ? snowLineMat : lineMat;
         // the guide glides to a locked-on enemy instead of jumping there
         shownDir = shownDir.sqrMagnitude < 0.5f ? dir : Vector3.Slerp(shownDir, dir, 1f - Mathf.Exp(-14f * Time.deltaTime)).normalized;
         dir = shownDir;
@@ -501,7 +508,7 @@ public class Player : MonoBehaviour
         aimLine.rotation = Quaternion.LookRotation(dir);
         aimLine.localScale = new Vector3(w.ranged ? 0.13f : 0.2f, 0.02f, len); // v0.31: wider, easier to see
         aimDot.position = from + dir * len + Vector3.up * 0.01f;
-        aimDot.GetComponent<Renderer>().sharedMaterial = aimTarget != null ? lockMat : dotMat;
+        aimDot.GetComponent<Renderer>().sharedMaterial = aimTarget != null ? (AimOnSnow ? snowLockMat : lockMat) : (AimOnSnow ? snowDotMat : dotMat);
         aimDot.localScale = aimTarget != null ? new Vector3(0.55f, 0.01f, 0.55f) : new Vector3(0.38f, 0.01f, 0.38f);
     }
 
