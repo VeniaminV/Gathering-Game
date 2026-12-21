@@ -73,6 +73,8 @@ public partial class World
 
         bool Clear(Vector3 c, float r)
         {
+            var lay = AreaAt(c)?.layout;
+            if (lay != null && !lay.Clear(c, r)) return false; // v0.45: in the vault chamber, not in the rock
             foreach (var n in ResourceNode.All) if ((n.transform.position - c).magnitude < n.radius + r) return false;
             foreach (var it in Interactable.All) if ((it.transform.position - c).magnitude < r + 0.5f) return false;
             return (Obstacles.Resolve(c, 1f) - c).sqrMagnitude < 0.001f;

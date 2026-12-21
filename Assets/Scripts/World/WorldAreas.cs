@@ -15,6 +15,7 @@ public class Area
     public readonly List<EnemyKind> pop = new List<EnemyKind>(); // who lives here (topped up slowly while you're away)
     public float refillAt;
     public System.Action onReset; // v0.35: brings back what isn't in pop (a dungeon's guardian) when the place resets
+    public CaveLayout layout;     // v0.45: caves carved into rooms and tunnels (null: open floor)
     public bool Contains(Vector3 p) => p.x >= x0 && p.x <= x1 && p.z >= z0 && p.z <= z1;
     public Vector3 Clamp(Vector3 p, float m = 1f) { p.x = Mathf.Clamp(p.x, x0 + m, x1 - m); p.z = Mathf.Clamp(p.z, z0 + m, z1 - m); return p; }
     public Vector3 Center => new Vector3((x0 + x1) / 2f, 0, (z0 + z1) / 2f);
@@ -185,13 +186,16 @@ public partial class World
         // a sign at the opening
         Models.Signpost(Root, new Vector3(side * (HalfW - 2.5f), 0, gz + 3f), side > 0 ? -90 : 90);
 
+        // v0.45: a wavy, solid edge (WorldEdges.cs) instead of straight walls
+        var band = SideEdges(a, id, side, xIn, xOut, z0, z1);
         var local = new List<Vector3>(); // x, z, r inside the area
         bool Spot(float r, out Vector3 p)
         {
-            for (int i = 0; i < 60; i++)
+            for (int i = 0; i < 160; i++)
             {
                 p = new Vector3(R(a.x0 + 1.5f + r, a.x1 - 1.5f - r), 0, R(z0 + 1.5f + r, z1 - 1.5f - r));
                 if (Mathf.Abs(p.z - gz) < 2.5f + r && Mathf.Abs(p.x - side * (HalfW + 6)) < 7f) continue; // the path
+                if (band(p, r)) continue;
                 bool ok = true;
                 foreach (var q in local) if ((q.x - p.x) * (q.x - p.x) + (q.y - p.z) * (q.y - p.z) < (q.z + r + 0.8f) * (q.z + r + 0.8f)) { ok = false; break; }
                 if (!ok) continue;
@@ -207,6 +211,7 @@ public partial class World
             NodeAt(zone, res, amt, r, p, model, berries, scale);
         }
         void Prop(float r, System.Action<Vector3> make) { if (Spot(r, out var p)) make(p); }
+        void Must(float r, System.Action<Vector3> make) { if (Spot(r, out var p) || Spot(0.6f, out p)) make(p); else make(new Vector3((a.x0 + a.x1) / 2, 0, (a.z0 + a.z1) / 2)); } // v0.45: people and story things always get a spot
 
         switch (id)
         {
@@ -218,7 +223,7 @@ public partial class World
                 for (int i = 0; i < 3; i++) N(Res.Stone, 6, 0.9f, t => Models.Rock(t));
                 Prop(2.5f, p => { var c = Art.Node("Cache", Root, p); Models.Crate(c, Art.Hex("#A0703F")); var k = c.gameObject.AddComponent<Cache>(); k.id = "orchard_cache"; k.label = "farm crate"; k.main = Res.Fiber; k.lid = c.GetChild(2); Models.WoodPile(Root, p + new Vector3(1.6f, 0, 0.4f), 30); });
                 for (int i = 0; i < 8; i++) Prop(0.4f, p => Models.Flowers(Root, p, i % 4));
-                Prop(1.2f, p => AddSurvivor("nell", "Nell", p, false, null, 6, 1, 4, 1,
+                Must(1.2f, p => AddSurvivor("nell", "Nell", p, false, null, 6, 1, 4, 1,
                     new[] { "Oh! You're not a raider, are you? Good. I'm Nell - I used to run a diner on Maple Street.", "These apples won't cook themselves. Bring me 3 Raw Meat and I'll cook for your whole camp." },
                     "Bring 3 Raw Meat", () => G.S.items[(int)Item.RawMeat] >= 3, () => G.S.items[(int)Item.RawMeat] -= 3));
                 break;
@@ -232,7 +237,7 @@ public partial class World
                 for (int i = 0; i < 4; i++) Prop(1.5f, p => Models.Log(Root, p, R(0, 180), R(2.5f, 4f)));
                 Prop(2f, p => { if (NewArt.Box(Root, "WolfDen", p + new Vector3(0, 0, 0.4f), new Vector3(2.8f, 1.8f, 2.8f), Hash(p) * 360f, NewArt.Fit.Longest) != null) Art.Solid(Root, p + new Vector3(0, 0.7f, 0.4f), new Vector3(2.2f, 1.4f, 2.2f)); for (int w = 0; w < 3; w++) { a.pop.Add(EnemyKind.Wolf); Enemy.Spawn(EnemyKind.Wolf, p + new Vector3(w - 1, 0, (w % 2) * 1.2f), zone, false); } });
                 Prop(2.5f, p => { var c = Art.Node("Cache", Root, p); Models.Crate(c, Art.Hex("#5A6B4A")); var k = c.gameObject.AddComponent<Cache>(); k.id = "deepwoods_cache"; k.label = "hunter's stash"; k.main = Res.Wood; k.lid = c.GetChild(2); });
-                Prop(1.2f, p => AddSurvivor("kai", "Kai", p, false, null, 3, 4, 2, 3,
+                Must(1.2f, p => AddSurvivor("kai", "Kai", p, false, null, 3, 4, 2, 3,
                     new[] { "Psst. Over here. I'm Kai - I map things. Roads, rivers, where the wolves sleep.", "I'm out of arrows and the wolves know it. Bring me 10 Arrows and I'll scout for your camp." },
                     "Bring 10 Arrows", () => G.S.items[(int)Item.Arrow] >= 10, () => G.S.items[(int)Item.Arrow] -= 10));
                 break;
@@ -366,30 +371,10 @@ public partial class World
         Wall(new Vector3(a.x1 + 0.5f, 2, (a.z0 + a.z1) / 2), new Vector3(1, 4, L + 2));
         Wall(new Vector3(cx, 2, a.z0 - 0.5f), new Vector3(W + 2, 4, 1));
         Wall(new Vector3(cx, 2, a.z1 + 0.5f), new Vector3(W + 2, 4, 1));
-        for (float t = 0; t < 2 * (W + L); t += 2.2f)
-        {
-            Vector3 p = t < W ? new Vector3(a.x0 + t, 0, a.z0) : t < W + L ? new Vector3(a.x1, 0, a.z0 + t - W) : t < 2 * W + L ? new Vector3(a.x1 - (t - W - L), 0, a.z1) : new Vector3(a.x0, 0, a.z1 - (t - 2 * W - L));
-            float py = R(0.6f, 1.2f); var ps = new Vector3(R(2.4f, 3.6f), R(1.8f, 3.2f), R(2.4f, 3.6f));
-            // v0.44 playtest ("make the door clear"): no boulders round the way out (the rock models grew right over it)
-            if (t < W && Mathf.Abs(p.x - cx) < 4.6f) continue;
-            CaveRock(Art.P(PrimitiveType.Sphere, Root, p + Vector3.up * py, ps, rock), 1.35f);
-        }
-        // two rock ridges across the cave with a gap on alternating sides: a winding way through
-        float[] ridgeZ = { a.z0 + L * 0.35f, a.z0 + L * 0.68f };
-        for (int k = 0; k < 2; k++)
-        {
-            float gapX = k == 0 ? a.x0 + W * 0.78f : a.x0 + W * 0.22f;
-            for (float x = a.x0 + 1; x < a.x1 - 1; x += 1.8f)
-            {
-                if (Mathf.Abs(x - gapX) < 3.2f) continue;
-                CaveRock(Art.P(PrimitiveType.Sphere, Root, new Vector3(x, R(0.7f, 1.1f), ridgeZ[k] + R(-0.5f, 0.5f)), new Vector3(R(2.2f, 3f), R(1.6f, 2.6f), R(2f, 2.8f)), rock, true), 1.15f);
-            }
-            // boxes so enemies and line of sight respect the ridge too
-            var l = Art.Node("ridge", Root, new Vector3((a.x0 + gapX - 3.2f) / 2, 0, ridgeZ[k]));
-            Obstacles.Add(l, Vector3.zero, (gapX - 3.2f - a.x0) / 2, 1f);
-            var rr = Art.Node("ridge", Root, new Vector3((gapX + 3.2f + a.x1) / 2, 0, ridgeZ[k]));
-            Obstacles.Add(rr, Vector3.zero, (a.x1 - gapX - 3.2f) / 2, 1f);
-        }
+        // v0.45: rooms and tunnels carved out of rock (WorldCaves.cs), on the cave's own random numbers
+        var mainRng = rng; rng = new System.Random(RoomDecor.Seed(id));
+        var lay = CaveShape(a, id); a.layout = lay;
+        CaveWalls(a, lay, rock, new Vector3(cx, 0, a.z0 + 1.6f), R);
         // the way out, right where you come in
         var exit = Art.Node("Exit", Root, new Vector3(cx, 0, a.z0 + 1.6f));
         for (int s = -1; s <= 1; s += 2) Art.P(PrimitiveType.Cube, exit, new Vector3(s * 1.2f, 1.1f, 0), new Vector3(0.25f, 2.2f, 0.25f), Models.DarkWood, true);
@@ -401,12 +386,14 @@ public partial class World
 
         // what's in each cave
         var local = new List<Vector3> { new Vector3(cx, a.z0 + 3, 4f) };
+        var openCells = new List<Vector3>(); // v0.45: pick from the floor, not the whole box (most of it is rock now)
+        for (int i = 0; i < lay.nx; i++) for (int j = 0; j < lay.nz; j++) if (lay.OpenCell(i, j)) openCells.Add(lay.At(i + 0.5f, j + 0.5f));
         bool Spot(float r, out Vector3 p)
         {
-            for (int i = 0; i < 80; i++)
+            for (int i = 0; i < 600; i++)
             {
-                p = new Vector3(R(a.x0 + 2 + r, a.x1 - 2 - r), 0, R(a.z0 + 2 + r, a.z1 - 2 - r));
-                if (Mathf.Abs(p.z - ridgeZ[0]) < 2f + r || Mathf.Abs(p.z - ridgeZ[1]) < 2f + r) continue;
+                p = openCells[rng.Next(openCells.Count)] + new Vector3(R(-0.45f, 0.45f), 0, R(-0.45f, 0.45f));
+                if (!lay.Clear(p, r + 0.8f)) continue;
                 bool ok = true;
                 foreach (var q in local) if ((q.x - p.x) * (q.x - p.x) + (q.y - p.z) * (q.y - p.z) < (q.z + r + 0.8f) * (q.z + r + 0.8f)) { ok = false; break; }
                 if (!ok) continue;
@@ -442,58 +429,62 @@ public partial class World
         }
         void CaveCache(string label, Res main)
         {
-            if (!Spot(1f, out var p)) return;
+            if (!Spot(1f, out var p)) { p = lay.RandomOpen(() => (float)rng.NextDouble(), 1.2f); local.Add(new Vector3(p.x, p.z, 1f)); } // crates (and the keycard) always get a spot
             var c = Art.Node("Cache", Root, p);
             Models.Crate(c, Art.Hex("#6A5A45"));
             var k = c.gameObject.AddComponent<Cache>();
             k.id = id + "_cache" + local.Count; k.label = label; k.main = main; k.lid = c.GetChild(2);
         }
         void Spawn(EnemyKind kind, int n) { for (int i = 0; i < n; i++) { a.pop.Add(kind); if (Spot(0.8f, out var p)) Enemy.Spawn(kind, p, a.zone, false); } }
-        void Beams()
+        void Props(params (float u, float v, float yaw, int kind)[] list)
         {
-            for (int i = 0; i < 6; i++)
-            {
-                if (!Spot(0.8f, out var p)) return;
-                var b = Art.Node("Beam", Root, p);
-                for (int s = -1; s <= 1; s += 2) Art.P(PrimitiveType.Cube, b, new Vector3(s * 0.7f, 1.2f, 0), new Vector3(0.2f, 2.4f, 0.2f), Models.DarkWood, true);
-                Art.P(PrimitiveType.Cube, b, new Vector3(0, 2.4f, 0), new Vector3(1.8f, 0.2f, 0.22f), Models.DarkWood);
-                if (i % 2 == 0) { Art.P(PrimitiveType.Cube, b, new Vector3(0, 2.15f, 0.15f), new Vector3(0.18f, 0.22f, 0.18f), Art.Hex("#FFD58A"), false, 2f); Art.PointLight(b, new Vector3(0, 2f, 0.5f), Art.Hex("#FFC870"), 7f, 1.3f); }
-            }
+            var root = Art.Node("Cave props", Root, Vector3.zero);
+            foreach (var pr in list) { var p = lay.At(pr.u, pr.v); MineProps(root, p, pr.yaw, pr.kind); local.Add(new Vector3(p.x, p.z, 1.5f)); }
         }
 
         switch (id)
         {
             case "oldmine":
-                Vein(Res.Iron, 7, 9); Vein(Res.Coal, 7, 9); Vein(Res.Copper, 3, 8); Vein(Res.Stone, 4, 8);
-                Beams(); Glow(3, Art.Hex("#6FE3D0"));
-                Spawn(EnemyKind.CaveBat, 6);
+                MineTimbers(lay, R);
+                foreach (var u in MineStructures(lay)) local.Add(u);
+                Props((15.6f, 7.6f, 0, 1), (5.2f, 16.8f, 30, 0), (35.6f, 25.6f, -90, 2), (13.5f, 26.5f, 30, 1), (27.5f, 35.2f, 0, 0),
+                      (4.2f, 46.6f, 0, 3), (31.6f, 49f, 0, 1), (14.6f, 56.2f, 0, 2));
                 CaveCache("old mining crate", Res.Iron); CaveCache("old mining crate", Res.Coal);
+                Vein(Res.Iron, 7, 9); Vein(Res.Coal, 7, 9); Vein(Res.Copper, 3, 8); Vein(Res.Stone, 4, 8);
+                Glow(3, Art.Hex("#6FE3D0"));
+                Spawn(EnemyKind.CaveBat, 6);
                 break;
             case "metro":
-                // platform edge and an old subway car
-                Art.P(PrimitiveType.Cube, Root, new Vector3(a.x0 + 7, 0.25f, (a.z0 + a.z1) / 2), new Vector3(0.3f, 0.5f, L - 6), Art.Hex("#C9B458"));
-                var car = Art.Node("Subway car", Root, new Vector3(a.x0 + 3.5f, 0, a.z0 + L * 0.5f));
+                // the station's platform, tracks, pillars, ticket hall and service rooms; an old subway car on the tracks
+                MetroFittings(a, lay);
+                foreach (var v in new[] { 15f, 21f, 27f, 33f, 39f, 45f }) local.Add(new Vector3(lay.At(11.5f, v).x, lay.At(11.5f, v).z, 1f));
+                local.Add(new Vector3(lay.At(20f, 10f).x, lay.At(20f, 10f).z, 3f));
+                foreach (var v in new[] { 20f, 33f, 41f }) local.Add(new Vector3(lay.At(14.2f, v).x, lay.At(14.2f, v).z, 1.2f));
+                var car = Art.Node("Subway car", Root, lay.At(3.5f, 30f));
                 Art.P(PrimitiveType.Cube, car, new Vector3(0, 1.4f, 0), new Vector3(2.6f, 2.4f, 9f), Art.Hex("#9AA3AD"), true);
                 Art.P(PrimitiveType.Cube, car, new Vector3(1.32f, 1.7f, 0), new Vector3(0.04f, 0.6f, 7.5f), Art.Hex("#2A3440"));
                 Art.P(PrimitiveType.Cube, car, new Vector3(0, 2.62f, 0), new Vector3(2.7f, 0.06f, 9.1f), Art.Hex("#C0392B"));
-                local.Add(new Vector3(a.x0 + 3.5f, a.z0 + L * 0.5f, 5f));
+                local.Add(new Vector3(lay.At(3.5f, 30f).x, lay.At(3.5f, 30f).z, 5f));
+                if (!Spot(1.2f, out var pp)) pp = lay.RandomOpen(() => (float)rng.NextDouble(), 1.2f); // v0.45: before the veins and crates, and never left out
+                AddSurvivor("priya", "Priya", pp, false, null, 2, 3, 0, 4,
+                    new[] { "Stay back, I- oh. You're human. I'm Priya, I was a nurse at the city hospital.", "I've been hiding down here for weeks. Bring me 3 Bandages and I'll keep your people patched up." },
+                    "Bring 3 Bandages", () => G.S.items[(int)Item.Bandage] >= 3, () => G.S.items[(int)Item.Bandage] -= 3);
+                CaveCache("maintenance locker", Res.Copper); CaveCache("lost luggage", Res.Scrap);
                 Vein(Res.Copper, 7, 9); Vein(Res.Coal, 4, 8); Vein(Res.Scrap, 5, 9); Vein(Res.Iron, 3, 8); Vein(Res.Gold, 1, 6);
                 Glow(4, Art.Hex("#9AE36F"));
                 Spawn(EnemyKind.CaveBat, 4); Spawn(EnemyKind.Crawler, 3);
-                CaveCache("maintenance locker", Res.Copper); CaveCache("lost luggage", Res.Scrap);
-                if (Spot(1.2f, out var pp))
-                    AddSurvivor("priya", "Priya", pp, false, null, 2, 3, 0, 4,
-                        new[] { "Stay back, I- oh. You're human. I'm Priya, I was a nurse at the city hospital.", "I've been hiding down here for weeks. Bring me 3 Bandages and I'll keep your people patched up." },
-                        "Bring 3 Bandages", () => G.S.items[(int)Item.Bandage] >= 3, () => G.S.items[(int)Item.Bandage] -= 3);
                 break;
             default: // crystal mine
+                CrystalCaveDressing(lay, R);
+                local.Add(new Vector3(lay.At(20f, 32f).x, lay.At(20f, 32f).z, 2.2f));
+                CaveCache("crystal-crusted chest", Res.Gold);
                 Vein(Res.Gold, 6, 8); Vein(Res.Crystal, 6, 4); Vein(Res.Iron, 3, 8);
                 Glow(5, Art.Hex("#C77DFF"));
                 for (int i = 0; i < 10; i++) if (Spot(0.5f, out var cp)) Art.P(PrimitiveType.Cube, Root, cp + Vector3.up * 0.6f, new Vector3(0.35f, R(0.8f, 1.8f), 0.35f), new Vector3(R(-20, 20), R(0, 90), R(-20, 20)), Models.Crystal, false, 1.2f);
                 Spawn(EnemyKind.Crawler, 5); Spawn(EnemyKind.CaveBat, 3);
-                CaveCache("crystal-crusted chest", Res.Gold);
                 break;
         }
+        rng = mainRng;
     }
 
     // scenery past the edges of the map (you can't walk there; it just makes the world feel bigger)
@@ -670,6 +661,7 @@ public partial class World
     void BuildExpedition(ExpeditionDef d, int index)
     {
         if (index == 0) ExpLanes.Clear();
+        int firstLane = ExpLanes.Count;
         float W = 50, L = 52, x0 = ExpX + index * 80, z0 = d.zone * ZoneLen + 8;
         var a = new Area { id = "exp_" + d.id, name = d.name, zone = d.zone, cave = true, lit = true, x0 = x0, x1 = x0 + W, z0 = z0, z1 = z0 + L };
         float cx = x0 + W / 2;
@@ -914,6 +906,7 @@ public partial class World
                 break;
             }
         }
+        ExpEdges(a, d.id, local, firstLane); // v0.45: a wavy edge, laid where nothing is
     }
     // v0.34 playtest: cave walls were round blobs; dress each one with the CellCog cliff rock (its sphere collider stays)
     public static readonly List<Vector4> CaveRocks = new List<Vector4>(); // v0.44: (x, z, half width, half depth) of each cave rock, for the door check

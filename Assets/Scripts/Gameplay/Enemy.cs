@@ -42,7 +42,8 @@ public class Enemy : MonoBehaviour
     // v0.44 playtest ("the boss doesn't follow me out of the biome - an easy way to kill it"): once after you, enemies follow you
     // over zone and area lines; get far enough away for a few seconds (or drag them too far from home) and they give up,
     // walk home and heal on the way
-    bool pursuing, returning, viaPlaza; float farT;
+    bool pursuing, returning; float farT;
+    readonly List<Vector3> navPath = new List<Vector3>(); float navAt = -99f; Vector3 navGoal; // v0.45: raiders' way round camp (CampNav)
     public bool Pursuing => pursuing;
     public bool GivingUp => returning;
     public const float GiveUpAfter = 3f;
@@ -471,15 +472,15 @@ public class Enemy : MonoBehaviour
                 Vector3 tt = raidTarget.pos - transform.position; tt.y = 0;
                 float reachT = raidTarget.radius + (kind == EnemyKind.RaiderArcher ? 7f : Reach + 0.5f);
                 bool there = tt.magnitude < reachT || (stuckT > 0.8f && tt.magnitude < reachT + 2f);
-                Vector3 go = tt;
-                // a thief cuts through the open plaza on its way to the stash (going straight, it wedged itself against
-                // the houses round camp)
-                if (raidTarget.stash && !there && !viaPlaza)
+                // a thief walled out of camp (your fence, a wall) smashes its way in through whatever is in the way
+                if (raidTarget.stash && !there && stuckT > 2f)
                 {
-                    Vector3 toPlaza = World.BaseCenter - transform.position; toPlaza.y = 0;
-                    if (toPlaza.magnitude < 3f || tt.magnitude < 6f) viaPlaza = true;
-                    else go = toPlaza;
+                    var through = Raids.PickTarget(this, false);
+                    if (!through.stash) { raidTarget = through; retargetT = 6f; stuckT = 0f; tt = raidTarget.pos - transform.position; tt.y = 0; }
                 }
+                Vector3 go = tt;
+                // round the buildings, not into them (going straight, a thief wedged itself between the houses for good)
+                if (!there && CampNav.Next(transform.position, raidTarget.pos, navPath, ref navAt, ref navGoal, out var head)) { go = head - transform.position; go.y = 0; }
                 if (!there) vel = go.normalized * spd * Raids.March; // v0.44 playtest ("the mobs run too fast"): they march in, they don't sprint
                 else if (raidTarget.stash) { Steal(); return; }
                 else if (kind == EnemyKind.Bomber) LightFuse();
@@ -838,6 +839,7 @@ public class Enemy : MonoBehaviour
             Destroy(gameObject);
             return Vector3.zero;
         }
+        if (CampNav.Next(transform.position, fleeTo, navPath, ref navAt, ref navGoal, out var head)) { d = head - transform.position; d.y = 0; }
         return d.normalized * spd * 0.95f;
     }
 
@@ -1250,7 +1252,8 @@ public class Spawner : MonoBehaviour
             a.refillAt = Time.time + 60f;
             for (int k = 0; k < (fresh ? a.pop.Count - n : 1); k++)
             {
-                var p = a.Clamp(new Vector3(Random.Range(a.x0, a.x1), 0, Random.Range(a.z0, a.z1)), 3f);
+                var p = a.layout != null ? a.layout.RandomOpen(() => Random.value, 1.2f) // v0.45: somewhere in the rooms, not in the rock
+                    : a.Clamp(new Vector3(Random.Range(a.x0, a.x1), 0, Random.Range(a.z0, a.z1)), 3f);
                 p = Obstacles.Resolve(p, 0.8f);
                 Enemy.Spawn(a.pop[(n + k) % a.pop.Count], p, a.zone, false);
             }

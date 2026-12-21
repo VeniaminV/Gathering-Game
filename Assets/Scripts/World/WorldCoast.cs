@@ -343,7 +343,8 @@ public partial class World
             var rc = Room(i);
             var keep = i == 0 ? new[] { rc + new Vector3(-4.6f, 0, -4.6f), rc + new Vector3(-3f, 0, -3f) }
                 : i == far ? new[] { rc, rc + new Vector3(3.5f, 0, 3.5f), rc + new Vector3(-3.5f, 0, 3.5f) } : null;
-            RoomDecor.Dress(root, rc, Cell / 2, wallC, RoomDecor.Seed(vaultId + a.id) + i * 7919, false, keep);
+            RoomDecor.Dress(root, rc, Cell / 2, wallC, RoomDecor.Seed(vaultId + a.id) + i * 7919, false, true, keep);
+            RoomDecor.Furnish(root, rc, Cell / 2, RoomDecor.Seed(vaultId + a.id) + i * 104729, keep);
         }
         if (hasVault) RoomDecor.Dress(root, new Vector3(ax, 0, az + 4.3f), 4f, wallC, RoomDecor.Seed(vaultId) ^ 0x5A17, true,
             new Vector3(ax - 2f, 0, az + 5f), new Vector3(ax + 2f, 0, az + 5f), new Vector3(ax, 0, az));

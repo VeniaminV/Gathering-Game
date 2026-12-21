@@ -287,6 +287,30 @@ public static partial class Program
             var l = b.t.InverseTransformPoint(p) - b.t.InverseTransformPoint(b.c);
             return Mathf.Abs(l.x) < b.hx + r && Mathf.Abs(l.z) < b.hz + r;
         }
+        var caveDump = Environment.GetEnvironmentVariable("CAVEMAP"); // v0.45: each carved cave's grid + what's in it, for a picture
+        if (caveDump != null)
+        {
+            Sweep.Reindex();
+            foreach (var a in World.Areas.Where(x => x.layout != null || !x.cave || x.id.StartsWith("exp_")))
+            {
+                var L = a.layout;
+                int nx = L != null ? L.nx : Mathf.RoundToInt(a.x1 - a.x0), nz = L != null ? L.nz : Mathf.RoundToInt(a.z1 - a.z0);
+                var o = new List<string> { $"{a.id}\t{(L != null ? L.x0 : a.x0)}\t{(L != null ? L.z0 : a.z0)}\t{nx}\t{nz}" };
+                for (int j = 0; j < nz; j++)
+                {
+                    var row = new char[nx];
+                    for (int i = 0; i < nx; i++) row[i] = L != null ? (L.OpenCell(i, j) ? '.' : '#') : (Sweep.Free(new Vector3(a.x0 + i + 0.5f, 0, a.z0 + j + 0.5f)) ? '.' : '#');
+                    o.Add(new string(row));
+                }
+                foreach (var n in ResourceNode.All.Where(n => a.Contains(n.transform.position))) o.Add($"node	{n.transform.position.x}	{n.transform.position.z}	{n.res}");
+                foreach (var it in Interactable.All.Where(i => a.Contains(i.transform.position))) o.Add($"use	{it.transform.position.x}	{it.transform.position.z}	{it.GetType().Name}");
+                foreach (var e in Enemy.All.Where(e => a.Contains(e.transform.position))) o.Add($"enemy	{e.transform.position.x}	{e.transform.position.z}	{e.kind}");
+                foreach (var c in W.Root.GetComponentsInChildren<BoxCollider>().Where(c => a.Contains(c.transform.position) && c.transform.parent?.name != "rock" && c.size.y > 0.3f && !c.name.StartsWith("Cave floor") && !c.name.StartsWith("Ground") && Vector3.Scale(c.size, c.transform.lossyScale).x < 30f))
+                { var bc = c.transform.TransformPoint(c.center); var sz = Vector3.Scale(c.size, c.transform.lossyScale); o.Add($"solid	{bc.x}	{bc.z}	{sz.x}	{sz.z}	{c.transform.eulerAngles.y}"); }
+                foreach (var rk in World.CaveRocks.Where(r => a.Contains(new Vector3(r.x, 0, r.y)))) o.Add($"boulder	{rk.x}	{rk.y}	{rk.z}	{rk.w}");
+                System.IO.File.WriteAllLines(System.IO.Path.Combine(caveDump, a.id + ".tsv"), o);
+            }
+        }
         var dump = Environment.GetEnvironmentVariable("PLAN");
         if (dump != null)
         {

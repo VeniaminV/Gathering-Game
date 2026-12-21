@@ -117,6 +117,7 @@ public partial class World : MonoBehaviour
         BuildAreas(); // side areas, caves, edge walls and scenery (own seed, last)
         rng = new System.Random(3131);
         BuildDens(); // v0.31: guarded dens with a hoard (own seed, after everything else)
+        MainEdges(); // v0.45: wavy solid edges along the road zones (own seed, where nothing else is)
         Vehicle.Make(Root); // v0.37: your truck
         AreaReset.OnLoad(); // v0.35: what you killed in a place stays gone until it resets
         foreach (var bag in G.S.bags.ToArray())

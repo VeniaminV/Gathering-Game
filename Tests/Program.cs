@@ -1348,7 +1348,7 @@ public static partial class Program
                 var pp1 = G.player.transform.position; G.player.Teleport(new Vector3(-22, 0, 50)); Frames(2); // (same zone: other zones' enemies sleep)
                 var stashAt = G.world.Spot("stash");
                 for (int r = 0; r < Data.BasicRes; r++) G.S.stored[r] = r == (int)Res.Wood ? 100 : 0;
-                var thief = Enemy.Spawn(EnemyKind.Raider, World.BaseCenter + new Vector3(12, 0, 8), 0, false); thief.raid = true;
+                var thief = Enemy.Spawn(EnemyKind.Raider, World.BaseCenter + new Vector3(24, 0, 8), 0, false); thief.raid = true; // at the camp's edge, where raids come from
                 thief.hp = thief.maxHp = 1e6f; // (turrets and guards from earlier tests are still about)
                 float nearFire = 99f, grabbedAt = 99f;
                 for (int i = 0; i < 60 * 40 && !thief.CarryingLoot && Enemy.All.Contains(thief); i++)
@@ -1358,12 +1358,13 @@ public static partial class Program
                     nearFire = Mathf.Min(nearFire, Vector3.Distance(thief.transform.position, World.BaseCenter));
                     if (thief.CarryingLoot) grabbedAt = Vector3.Distance(thief.transform.position, stashAt);
                 }
-                Check(thief.CarryingLoot && G.S.stored[(int)Res.Wood] < 100 && grabbedAt < 4f, $"a raid thief walks to the stash and grabs a sack of loot ({G.S.stored[(int)Res.Wood]} wood left, {grabbedAt:0.0} m from the stash)");
+                Check(thief.CarryingLoot && G.S.stored[(int)Res.Wood] < 100 && grabbedAt < 4f, $"a raid thief walks to the stash and grabs a sack of loot ({G.S.stored[(int)Res.Wood]} wood left, {grabbedAt:0.0} m from the stash)"
+                    + (thief.CarryingLoot ? "" : $" [thief at {thief.transform.position}, stash {stashAt}, alive {Enemy.All.Contains(thief)}, enabled {thief.enabled}, blocked {G.Blocked}, win {G.hud.win}, cutscene {G.cutscene?.Playing}, raid {thief.raid}, hp {thief.hp}, dying {Priv<bool>(thief, "dying")}, stuck {Priv<float>(thief, "stuckT"):0.0}, target {Priv<Raids.Target>(thief, "raidTarget").pos}]"));
                 Check(Enemy.All.Contains(thief), "and doesn't vanish on the spot");
                 for (int i = 0; i < 30; i++) { G.hud.win = HUD.Win.None; Frames(1); }
                 thief.hp = 1f; thief.Damage(9999f, true, false); Frames(3);
                 Check(G.S.stored[(int)Res.Wood] == 100, "kill it before it gets away and the loot goes back in the stash");
-                var thief2 = Enemy.Spawn(EnemyKind.Raider, World.BaseCenter + new Vector3(-12, 0, 8), 0, false); thief2.raid = true;
+                var thief2 = Enemy.Spawn(EnemyKind.Raider, World.BaseCenter + new Vector3(-24, 0, 8), 0, false); thief2.raid = true;
                 thief2.hp = thief2.maxHp = 1e6f;
                 bool grabbed2 = false; int t2 = 0;
                 for (; t2 < 60 * 90 && Enemy.All.Contains(thief2); t2++) { G.hud.win = HUD.Win.None; Frames(1); grabbed2 |= thief2.CarryingLoot; }
