@@ -687,6 +687,9 @@ public static partial class Program
         }
         Check(r.problems.Count == 0, $"everything can be reached and used ({when}): {r.problems.Count} problems");
         Check(r.unsupported == 0, $"solid ground under every walkable spot ({r.unsupported} holes)");
+        var zf = ZFights(G.world.Root);
+        foreach (var z in zf.Take(8)) Console.WriteLine("   flicker: " + z);
+        Check(zf.Count == 0, $"no two flat things of different colours overlap at the same height (they flicker): {zf.Count}");
         Check(new[] { -4f, 0f, 2f, 4.2f, 8f }.All(x => Sweep.Supported(new Vector3(x, 0, -2.5f))), "solid ground by the Wayfarer caravan and the envoy (you used to fall through there)");
         // every door between places drops you somewhere you can stand (and inside the place it says)
         foreach (var a in World.Areas.Where(a => a.cave))
@@ -839,6 +842,42 @@ public static partial class Program
         LimbChecks(G);
         Console.WriteLine($"{passes} passed, {fails} failed");
         return fails;
+    }
+
+    // v0.46: flat things (ground, roads, lanes, pools, rugs) whose tops sit at the same height and overlap fight over the
+    // same pixels: a flicker that comes and goes as the camera moves. Lists each pair of different colours (by name).
+    public static List<string> ZFights(Transform root, float tol = 0.0006f)
+    {
+        var flats = new List<(Renderer r, Bounds b, float top, Color c)>();
+        foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+        {
+            if (!r.gameObject.activeInHierarchy || !r.enabled) continue;
+            var b = r.bounds;
+            if (b.size.x < 0.3f || b.size.z < 0.3f || b.max.y > 1.2f) continue;
+            if (b.size.y > 0.12f && !(b.size.x > 20f && b.size.z > 20f)) continue; // a thin slab, or a big ground block
+            var e = r.transform.eulerAngles;
+            bool level = Mathf.Abs(Mathf.DeltaAngle(e.x, 0)) < 1f && Mathf.Abs(Mathf.DeltaAngle(e.z, 0)) < 1f;
+            bool square = Mathf.Abs(Mathf.DeltaAngle(e.y, Mathf.Round(e.y / 90f) * 90f)) < 1f; // turned any other way, its box is bigger than it is
+            if (!level || !square) continue;
+            flats.Add((r, b, b.max.y, r.sharedMaterial != null ? r.sharedMaterial.color : Color.white));
+        }
+        flats.Sort((a1, a2) => a1.b.min.x.CompareTo(a2.b.min.x));
+        var found = new Dictionary<string, (int n, Vector3 at, float area)>();
+        for (int i = 0; i < flats.Count; i++)
+            for (int j = i + 1; j < flats.Count; j++)
+            {
+                var A = flats[i]; var B = flats[j];
+                if (B.b.min.x > A.b.max.x) break;
+                if (Mathf.Abs(A.top - B.top) > tol) continue;
+                float ox = Mathf.Min(A.b.max.x, B.b.max.x) - Mathf.Max(A.b.min.x, B.b.min.x), oz = Mathf.Min(A.b.max.z, B.b.max.z) - Mathf.Max(A.b.min.z, B.b.min.z);
+                if (ox < 0.05f || oz < 0.05f) continue;
+                if (Mathf.Abs(A.c.r - B.c.r) + Mathf.Abs(A.c.g - B.c.g) + Mathf.Abs(A.c.b - B.c.b) < 0.03f) continue; // same colour: a fight you can't see
+                string Name(Renderer r) => (r.transform.parent?.name ?? "-") + "/" + r.name;
+                string key = string.Join(" vs ", new[] { Name(A.r), Name(B.r) }.OrderBy(x => x));
+                var at = new Vector3((Mathf.Max(A.b.min.x, B.b.min.x) + Mathf.Min(A.b.max.x, B.b.max.x)) / 2, A.top, (Mathf.Max(A.b.min.z, B.b.min.z) + Mathf.Min(A.b.max.z, B.b.max.z)) / 2);
+                found[key] = found.TryGetValue(key, out var f) ? (f.n + 1, f.at, f.area + ox * oz) : (1, at, ox * oz);
+            }
+        return found.OrderByDescending(k => k.Value.area).Select(kv => $"{kv.Key}: {kv.Value.n}x, {kv.Value.area:0.0} m2, e.g. {kv.Value.at}").ToList();
     }
 
     static int FeelDbg()
@@ -1174,6 +1213,7 @@ public static partial class Program
             var pp = G.player.transform.position;
             var foe = Enemy.Spawn(EnemyKind.Boar, pp + Quaternion.Euler(0, 8, 0) * new Vector3(0, 0, 9), 1, false);
             foe.enabled = false; // v0.43: hold it still (it used to wander off the line now and then, and the check flaked)
+            foreach (var other in Enemy.All.ToArray()) if (other != foe && Vector3.Distance(other.transform.position, pp) < 30f) UnityEngine.Object.Destroy(other.gameObject); // v0.46: and no roaming wolf near the line either
             GameInput.touchAim = new Vector2(0, 1);
             Frames(2);
             pp = G.player.transform.position;
@@ -1666,13 +1706,21 @@ public static partial class Program
             qd.Interact(G.player); Frames(60 * 5);
             Check(!qd.Cleared && qd.Prompt.Contains("axe"), "no axe, no clearing (and it says what you need)");
             G.S.items[(int)Item.StoneAxe] = axe1; G.S.items[(int)Item.MetalAxe] = Math.Max(1, axe2);
-            int wood0 = G.S.carried[0] + G.S.stored[0];
+            // v0.46: with a full backpack the wood used to be lost; now it's left in a sack by the gate
+            var carried0 = (int[])G.S.carried.Clone();
+            G.S.carried[(int)Res.Stone] += Math.Max(0, G.S.backpackCap - G.CarriedCount);
+            int bags0 = G.S.bags.Count;
             qd.Interact(G.player);
             Frames(60 * 2);
             Check(qd.Clearing && !qd.Cleared, "clearing takes a few seconds");
             Frames(60 * 3);
             Check(qd.Cleared && !qd.blocker.activeSelf && G.HasFlag("cleared_site_quarry"), "then the logs are gone for good");
-            Check(G.S.carried[0] + G.S.stored[0] > wood0, "and you get some wood out of it");
+            var sack = G.S.bags.Skip(bags0).FirstOrDefault();
+            Check(sack != null && sack.res[(int)Res.Wood] > 0 && new Vector3(sack.x, 0, sack.z).magnitude > 0 && Vector3.Distance(new Vector3(sack.x, 0, sack.z), gate) < 6f,
+                "and you get some wood out of it (a full backpack: it's left in a sack by the logs)");
+            G.S.carried = carried0;
+            foreach (var lb in G.world.Root.GetComponentsInChildren<LootBag>(true).Where(l => l.save == sack)) UnityEngine.Object.Destroy(lb.gameObject);
+            if (sack != null) G.S.bags.Remove(sack);
             Check(!Obstacles.Blocked(outside, qc), "the way in is open");
             Check(Obstacles.Blocked(side, qc), "the rest of the wall still stands");
             // walk in

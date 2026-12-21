@@ -1379,7 +1379,7 @@ public partial class HUD : MonoBehaviour
         {
             Txt(new Rect(r.x + 16, r.y + 58, r.width - 160, 20), $"<b>Next:</b> {def.effects[lvl]}", small);
             CostChips(r.x + 16, r.y + 80, cost);
-            if (Button(new Rect(r.xMax - 132, r.y + 62, 118, 38), "Upgrade", Accent, G.CanAfford(cost)))
+            if (Button(new Rect(r.xMax - 132, r.y + 62, 118, 38), "Upgrade", Accent, G.CanAfford(cost) && !G.Wrecked(buildingId)))
                 G.Upgrade(buildingId, G.world.Spot(buildingId));
         }
         else if (def.maxLevel > 1) Txt(new Rect(r.x + 16, r.y + 62, 300, 20), "Fully upgraded!", small, Good);

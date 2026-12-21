@@ -79,7 +79,7 @@ public partial class World
         Color sandRoad = Art.Hex("#A8916A");
         void CLane(float ax0, float ax1, float az0, float az1, string name)
         {
-            Art.P(PrimitiveType.Cube, Root, new Vector3((ax0 + ax1) / 2, 0.025f, (az0 + az1) / 2), new Vector3(ax1 - ax0, 0.02f, az1 - az0), sandRoad).name = name;
+            Art.P(PrimitiveType.Cube, Root, new Vector3((ax0 + ax1) / 2, 0.034f, (az0 + az1) / 2), new Vector3(ax1 - ax0, 0.02f, az1 - az0), sandRoad).name = name; // v0.46: above the beach (same height before: flicker)
             CoastLanes.Add(new Box { x0 = ax0, x1 = ax1, z0 = az0, z1 = az1 });
         }
         CLane(cx - 2f, cx + 2f, z0 + 1f, shore - 1f, "Harbor road");

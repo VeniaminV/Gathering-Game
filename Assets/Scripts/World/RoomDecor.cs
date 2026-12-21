@@ -128,7 +128,6 @@ public static class RoomDecor
         var r = new System.Random(seed ^ 0x2B1D);
         int theme = r.Next(Themes.Length);
         bool Near(Vector3 q) { if (keep != null) foreach (var k in keep) if (new Vector2(q.x - k.x, q.z - k.z).magnitude < 2.4f) return true; return false; }
-        float R(float a, float b) => a + (float)r.NextDouble() * (b - a);
         float w = half - 0.32f;
         var outs = new[] { Vector3.forward, Vector3.back, Vector3.right, -Vector3.right };
         float[] rots = { 0, 180, 90, -90 };

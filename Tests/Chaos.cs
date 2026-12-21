@@ -291,6 +291,31 @@ public static partial class Program
             var bag = G.world.Root.GetComponentsInChildren<LootBag>(true).FirstOrDefault(l => (l.transform.position - b3).magnitude < 9f);
             Check(bag != null && (Obstacles.Resolve(bag.transform.position, 0.5f) - bag.transform.position).magnitude < 0.1f, $"a loot bag saved where a block stands now is pushed out where you can reach it ({bag?.transform.position})");
         }
+        // v0.46: an old save from before the v0.45 caves and edges: you were where the Old Mine's rock is now, your loot bag
+        // in the Metro's rock, and another bag where a hedge now stands on the Old Orchard's edge
+        {
+            var d = JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(G.S));
+            var mine = World.Areas.First(a => a.id == "oldmine"); var metro = World.Areas.First(a => a.id == "metro"); var orchard = World.Areas.First(a => a.id == "orchard");
+            Vector3 Rock(Area a) { for (int i = 0; i < a.layout.nx; i++) for (int j = 0; j < a.layout.nz; j++) { var c = a.layout.At(i + 0.5f, j + 0.5f); if (!a.layout.Open(c) && a.layout.NearestOpen(c, 0.8f) != c && (a.layout.NearestOpen(c, 0.8f) - c).magnitude < 4f) return c; } return a.Center; }
+            var inRock = Rock(mine); var bagRock = Rock(metro);
+            var hedge = G.world.Root.GetComponentsInChildren<Transform>(true).First(t => t.name == "edge" && t.parent != null && t.parent.name == "Edge orchard").position;
+            d.px = inRock.x; d.pz = inRock.z;
+            var res = new int[Data.ResCount]; res[0] = 7;
+            d.bags.Add(new BagSave { x = bagRock.x, z = bagRock.z, res = res });
+            d.bags.Add(new BagSave { x = hedge.x, z = hedge.z, res = (int[])res.Clone() });
+            G.LoadOther(d);
+            Frames(6);
+            G = GameManager.I;
+            Frames(30);
+            var p = G.player.transform.position;
+            Check(mine.Contains(p) && mine.layout.Clear(p, 0.5f) && (p - inRock).magnitude < 6f, $"an old save inside what's the Old Mine's rock now: you wake up on the floor next to it ({inRock} -> {p})");
+            mine = World.Areas.First(a => a.id == "oldmine"); metro = World.Areas.First(a => a.id == "metro");
+            var bags = G.world.Root.GetComponentsInChildren<LootBag>(true).ToList();
+            var b1 = bags.FirstOrDefault(l => (l.transform.position - bagRock).magnitude < 6f);
+            Check(b1 != null && metro.layout.Clear(b1.transform.position, 0.6f), $"a loot bag saved where the Metro's rock is now is moved onto the floor ({b1?.transform.position})");
+            var b2 = bags.FirstOrDefault(l => (l.transform.position - hedge).magnitude < 8f);
+            Check(b2 != null && !Obstacles.Touches(b2.transform.position, 0.5f), $"a loot bag saved where an orchard hedge stands now is pushed out where you can reach it ({b2?.transform.position})");
+        }
         Console.WriteLine($"\n{passes} passed, {fails} failed ({spots.Count} places, {bad} bad)");
         return fails == 0 ? 0 : 1;
     }

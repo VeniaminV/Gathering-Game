@@ -261,16 +261,21 @@ public class Debris : Interactable
         G.cam.Shake(0.25f);
         Fx.Burst(transform.position + Vector3.up * 0.6f, Tint(), 24, 4.5f);
         Sfx.Play(Sfx.Build, 0.6f);
-        // a little something for the trouble
+        // a little something for the trouble. v0.46 (deep check): with a full backpack it used to be lost; what doesn't fit
+        // is left in a sack here (a loot bag, saved like the one you drop when knocked out)
+        var left = new int[Data.ResCount];
+        void Gain(Res r, int n) { int room = Mathf.Max(0, G.S.backpackCap - G.CarriedCount), take = Mathf.Min(n, room); if (take > 0) G.AddCarried(r, take, false); left[(int)r] += n - take; }
         switch (kind)
         {
-            case Kind.Logs: G.AddCarried(Res.Wood, 6, false); break;
-            case Kind.Rubble: G.AddCarried(Res.Stone, 5, false); G.AddCarried(Res.Scrap, 2, false); break;
-            case Kind.Wreck: G.AddCarried(Res.Scrap, 8, false); break;
-            case Kind.Junk: G.AddCarried(Res.Scrap, 4, false); G.AddCarried(Res.Wood, 1, false); break;
-            case Kind.Crystal: G.AddCarried(Res.Crystal, 2, false); break;
+            case Kind.Logs: Gain(Res.Wood, 6); break;
+            case Kind.Rubble: Gain(Res.Stone, 5); Gain(Res.Scrap, 2); break;
+            case Kind.Wreck: Gain(Res.Scrap, 8); break;
+            case Kind.Junk: Gain(Res.Scrap, 4); Gain(Res.Wood, 1); break;
+            case Kind.Crystal: Gain(Res.Crystal, 2); break;
         }
-        G.Toast(first ? $"Cleared {KindName(kind)} - the way is open!" : $"Cleared {KindName(kind)}.");
+        bool spill = System.Array.Exists(left, v => v > 0);
+        if (spill) G.world.SpawnLootBag(World.StandableNear(transform.position, 0.7f), left, 0, 0);
+        G.Toast((first ? $"Cleared {KindName(kind)} - the way is open!" : $"Cleared {KindName(kind)}.") + (spill ? " Your backpack is full: the rest is in a sack here." : ""));
     }
 }
 

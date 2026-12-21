@@ -125,7 +125,7 @@ public partial class World : MonoBehaviour
             if (bag.res == null || bag.res.Length != Data.ResCount) { G.S.bags.Remove(bag); continue; }
             var bp = new Vector3(bag.x, 0, bag.z);
             // v0.41: the zones were laid out again: a bag dropped where a wall or block stands now is pushed out of it
-            if (AreaAt(bp) == null && !InsideBuilding(bp, 0f)) { var q = Obstacles.Resolve(Obstacles.Resolve(bp, 0.7f), 0.7f); if ((q - bp).sqrMagnitude > 0.0001f) { bag.x = q.x; bag.z = q.z; bp = q; } }
+            { var q = StandableNear(bp, 0.7f); if ((q - bp).sqrMagnitude > 0.0001f) { bag.x = q.x; bag.z = q.z; bp = q; } }
             SpawnLootBag(bp, bag.res, bag.arrows, bag.bullets, bag);
         }
 
@@ -245,7 +245,9 @@ public partial class World : MonoBehaviour
 
     void Lane(float x0, float x1, float z0, float z1, Color c, string name = "Lane")
     {
-        Art.P(PrimitiveType.Cube, Root, new Vector3((x0 + x1) / 2, 0.013f, (z0 + z1) / 2), new Vector3(x1 - x0, 0.02f, z1 - z0), c).name = name;
+        // v0.46 (deep check): lanes that cross or touch (a street and its parking, a lane and a pad) were at exactly the same
+        // height and flickered where they overlap; each one now sits a hair above or below its neighbours
+        Art.P(PrimitiveType.Cube, Root, new Vector3((x0 + x1) / 2, 0.013f + 0.0015f * (Lanes.Count % 4), (z0 + z1) / 2), new Vector3(x1 - x0, 0.02f, z1 - z0), c).name = name;
         MapRoad((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, c);
         KeepOut(x0, x1, z0, z1);
         Lanes.Add(new Box { x0 = x0, x1 = x1, z0 = z0, z1 = z1 });
@@ -1720,6 +1722,26 @@ public partial class World : MonoBehaviour
         foreach (var it in Interactable.All)
             if (it != null && it.GetComponentInParent<Placed>() == null && (it.transform.position - p).sqrMagnitude < 2.6f * 2.6f) return false; // your own decor is fine
         return true;
+    }
+
+    // v0.46 (deep check): somewhere near p you can stand. Saves from before the v0.45 caves and edges could put you (or the
+    // loot bag you dropped) where solid rock or a hedge stands now, and only the main road zones were checked
+    public static Vector3 StandableNear(Vector3 p, float r)
+    {
+        if (InsideBuilding(p, 0f)) return p;
+        var a = AreaAt(p);
+        if (a?.layout != null) p = a.layout.NearestOpen(p, r + 0.3f);
+        var q = Obstacles.Resolve(Obstacles.Resolve(p, r), r);
+        if ((a == null || a.Contains(q)) && !Obstacles.Touches(q, r * 0.9f) && (a?.layout == null || a.layout.Clear(q, r))) return q;
+        if (a == null && Mathf.Abs(p.x) > HalfW + 1f) return q; // out past the walls (the old behaviour)
+        // deep in an edge (pushed out sideways into the next piece, or out past the wall): walk in toward the middle
+        var mid = a == null ? new Vector3(0, 0, p.z) : a.layout != null ? a.inside : a.Center;
+        for (int k = 1; k <= 80; k++)
+        {
+            var s = Vector3.MoveTowards(p, mid, k * 0.5f);
+            if (!Obstacles.Touches(s, r) && (a?.layout == null || a.layout.Clear(s, r))) return s;
+        }
+        return mid;
     }
 
     public static bool InsideBuilding(Vector3 p, float margin = 0f)

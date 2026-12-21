@@ -544,6 +544,23 @@ public static class Obstacles
 
     public static int Count => boxes.Count;
 
+    // v0.46: is anything solid within r of p? (Resolve can push one way and back again between two boxes and look "free")
+    public static bool Touches(Vector3 p, float r)
+    {
+        var near = Near(p.x - r - 3f, p.z - r - 3f, p.x + r + 3f, p.z + r + 3f);
+        for (int k = 0; k < near.Count; k++)
+        {
+            var b = boxes[near[k]];
+            float dx = p.x - b.wc.x, dz = p.z - b.wc.z, lim = b.reach + r;
+            if (dx * dx + dz * dz > lim * lim) continue;
+            if (b.t == null || !b.t.gameObject.activeInHierarchy) continue;
+            var l = b.t.InverseTransformPoint(p) - b.c;
+            float ex = l.x - Mathf.Clamp(l.x, -b.hx, b.hx), ez = l.z - Mathf.Clamp(l.z, -b.hz, b.hz);
+            if (ex * ex + ez * ez < r * r) return true;
+        }
+        return false;
+    }
+
     // does the straight line from a to b (seen from above) pass through a wall?
     public static bool Blocked(Vector3 a, Vector3 b, float shrink = 0.05f)
     {

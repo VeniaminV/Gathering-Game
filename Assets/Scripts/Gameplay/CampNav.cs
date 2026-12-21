@@ -42,14 +42,40 @@ public static class CampNav
             pathAt = Time.time; pathGoal = to;
             if (!Find(from, to, path)) return false;
         }
-        // drop waypoints we've reached, then aim at the furthest one we can see
+        // drop waypoints we've reached, then aim at the furthest one we can see (only a few ahead: each look is a wall check)
         while (path.Count > 1 && (path[0] - from).sqrMagnitude < 0.8f) path.RemoveAt(0);
         int see = 0;
-        for (int k = path.Count - 1; k > 0; k--) if (!Obstacles.Blocked(from, path[k], -0.4f)) { see = k; break; }
+        for (int k = Mathf.Min(path.Count - 1, 8); k > 0; k--) if (!Obstacles.Blocked(from, path[k], -0.4f)) { see = k; break; }
         if (see > 0) path.RemoveRange(0, see);
         if (path.Count == 0) return false;
         head = path[0];
         return true;
+    }
+
+    // v0.46 (deep check): the search reuses its arrays and keeps the open cells in a heap. It used to make three new
+    // 3,400-cell arrays per search and scan the whole open list for the best cell each step, a frame hitch with a big raid.
+    static float[] g; static int[] came, seen; static int stampNow;
+    static readonly List<(float f, int k)> heap = new List<(float f, int k)>();
+    static void Push(float f, int k)
+    {
+        heap.Add((f, k));
+        int i = heap.Count - 1;
+        while (i > 0) { int up = (i - 1) / 2; if (heap[up].f <= heap[i].f) break; (heap[up], heap[i]) = (heap[i], heap[up]); i = up; }
+    }
+    static int Pop()
+    {
+        int top = heap[0].k, last = heap.Count - 1;
+        heap[0] = heap[last]; heap.RemoveAt(last);
+        int i = 0;
+        while (true)
+        {
+            int l = i * 2 + 1, r = l + 1, m = i;
+            if (l < heap.Count && heap[l].f < heap[m].f) m = l;
+            if (r < heap.Count && heap[r].f < heap[m].f) m = r;
+            if (m == i) break;
+            (heap[m], heap[i]) = (heap[i], heap[m]); i = m;
+        }
+        return top;
     }
 
     static bool Find(Vector3 from, Vector3 to, List<Vector3> path)
@@ -74,18 +100,17 @@ public static class CampNav
             if (bi < 0) return false;
             gi = bi; gj = bj;
         }
-        var g = new float[NX * NZ]; var came = new int[NX * NZ]; var closed = new bool[NX * NZ];
-        for (int k = 0; k < g.Length; k++) { g[k] = float.MaxValue; came[k] = -1; }
-        var open = new List<(float f, int k)>();
+        if (g == null) { g = new float[NX * NZ]; came = new int[NX * NZ]; seen = new int[NX * NZ]; }
+        stampNow++; // seen[k] == stampNow: g/came are from this search; seen[k] == -stampNow: closed
+        heap.Clear();
         int s = Idx(si, sj), goal = Idx(gi, gj);
-        g[s] = 0; open.Add((H(si, sj, gi, gj), s));
+        g[s] = 0; came[s] = -1; seen[s] = stampNow; Push(H(si, sj, gi, gj), s);
         int steps = 0;
-        while (open.Count > 0 && steps++ < 6000)
+        while (heap.Count > 0 && steps++ < 6000)
         {
-            int bestAt = 0; for (int q = 1; q < open.Count; q++) if (open[q].f < open[bestAt].f) bestAt = q;
-            int cur = open[bestAt].k; open.RemoveAt(bestAt);
-            if (closed[cur]) continue;
-            closed[cur] = true;
+            int cur = Pop();
+            if (seen[cur] == -stampNow) continue;
+            seen[cur] = -stampNow;
             if (cur == goal) break;
             int ci = cur % NX, cj = cur / NX;
             for (int di = -1; di <= 1; di++)
@@ -96,15 +121,17 @@ public static class CampNav
                     if (!In(ni, nj)) continue;
                     int nk = Idx(ni, nj);
                     if (blocked[nk] && nk != s) continue;
+                    if (seen[nk] == -stampNow) continue;
                     if (di != 0 && dj != 0 && (blocked[Idx(ci + di, cj)] || blocked[Idx(ci, cj + dj)])) continue; // no cutting corners
                     float ng = g[cur] + (di != 0 && dj != 0 ? 1.414f : 1f);
-                    if (ng >= g[nk]) continue;
-                    g[nk] = ng; came[nk] = cur;
-                    open.Add((ng + H(ni, nj, gi, gj), nk));
+                    if (seen[nk] == stampNow && ng >= g[nk]) continue;
+                    g[nk] = ng; came[nk] = cur; seen[nk] = stampNow;
+                    Push(ng + H(ni, nj, gi, gj), nk);
                 }
         }
-        if (came[goal] < 0 && goal != s) return false;
-        for (int k = goal; k != s && k >= 0; k = came[k]) path.Insert(0, Center(k % NX, k / NX));
+        if (goal != s && seen[goal] != -stampNow && seen[goal] != stampNow) return false;
+        for (int k = goal, n = 0; k != s && k >= 0 && n < NX * NZ; k = came[k], n++) path.Add(Center(k % NX, k / NX));
+        path.Reverse();
         path.Add(to);
         return path.Count > 0;
     }

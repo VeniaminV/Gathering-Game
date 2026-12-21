@@ -20,7 +20,6 @@ public class Vehicle : Interactable
     CharacterController cc;
     readonly Dictionary<Enemy, float> rammed = new Dictionary<Enemy, float>();
 
-    GameManager G => GameManager.I;
     SaveData S => G.S;
     public bool Driving => driver != null;
     public Vector3 Seat => transform.position + Vector3.up * 0.05f;

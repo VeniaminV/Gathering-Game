@@ -6,7 +6,7 @@ using UnityEngine;
 public class GameManager : MonoBehaviour
 {
     public static GameManager I;
-    public const string Version = "0.45 (Dec 20 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
+    public const string Version = "0.46 (Dec 20 2026)"; // shown in the pause menu + character screen so you can tell which build you're running
 
     public SaveData S;
     public Player player;
@@ -292,6 +292,9 @@ public class GameManager : MonoBehaviour
     public void Upgrade(string id, Vector3 where)
     {
         if (!CanUpgrade(id, out var cost)) return;
+        // v0.46 (deep check): upgrading a wrecked building raised its max health past the damage, so it stopped counting as
+        // wrecked without a repair (and kept looking like a ruin until the next raid)
+        if (Wrecked(id)) { Toast("Repair it first"); return; }
         if (!CanAfford(cost)) { Toast("Need " + Data.CostText(cost)); return; }
         Pay(cost);
         int lvl = BLevel(id) + 1;
@@ -302,6 +305,7 @@ public class GameManager : MonoBehaviour
         Sfx.Play(Sfx.Build, 0.8f);
         Toast($"{Data.Buildings[id].title} upgraded to level {lvl}!");
         world.RefreshBuilding(id);
+        RefreshRuin(id);
     }
 
     // resources ---------------------------------------------------------
@@ -526,10 +530,11 @@ public class GameManager : MonoBehaviour
         return true;
     }
 
+    int CraftCount(Recipe r) => r.station == StationType.Gunsmith && (r.item == Item.Arrow || r.item == Item.Bullet) && StationLevel(StationType.Gunsmith) >= 2 ? Mathf.CeilToInt(r.count * 1.5f) : r.count;
+
     void Give(Recipe r, bool quiet = false)
     {
-        int count = r.count;
-        if (r.station == StationType.Gunsmith && (r.item == Item.Arrow || r.item == Item.Bullet) && StationLevel(StationType.Gunsmith) >= 2) count = Mathf.CeilToInt(count * 1.5f);
+        int count = CraftCount(r);
         // v0.44 (random play): a lower tier finishing at one station after a better one came out of another left you with
         // both, and the next load dropped one. The same one-per-chain rule as everything else.
         if (r.item != Item.None) { S.items[(int)r.item] += count; KeepBest(r.item); }
@@ -574,7 +579,7 @@ public class GameManager : MonoBehaviour
             }
             if (now < j.endTicks)
             {
-                if (made > 0 && world != null) { Sfx.Play(Sfx.Craft, 0.5f); hud?.Popup(world.Spot(Data.StationBuilding(r.station) ?? ""), $"+{r.count * made} {r.name}", new Color(1f, 0.85f, 0.45f)); }
+                if (made > 0 && world != null) { Sfx.Play(Sfx.Craft, 0.5f); hud?.Popup(world.Spot(Data.StationBuilding(r.station) ?? ""), $"+{CraftCount(r) * made} {r.name}", new Color(1f, 0.85f, 0.45f)); }
                 continue;
             }
             S.jobs.RemoveAt(i);

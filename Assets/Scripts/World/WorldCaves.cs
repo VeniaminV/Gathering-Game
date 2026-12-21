@@ -65,6 +65,28 @@ public class CaveLayout
         return true;
     }
 
+    // the nearest spot with room to stand (old saves: you or your loot bag were where the rock is now)
+    public Vector3 NearestOpen(Vector3 p, float clear)
+    {
+        if (Clear(p, clear)) return p;
+        int ci = I(p.x), cj = J(p.z);
+        for (int r = 1; r < 40; r++)
+        {
+            float best = float.MaxValue; Vector3 at = p;
+            for (int di = -r; di <= r; di++)
+                for (int dj = -r; dj <= r; dj++)
+                {
+                    if (Mathf.Abs(di) != r && Mathf.Abs(dj) != r) continue;
+                    var c = new Vector3(x0 + (ci + di + 0.5f) * Cell, 0, z0 + (cj + dj + 0.5f) * Cell);
+                    if (!Clear(c, clear)) continue;
+                    float d = (c - p).sqrMagnitude;
+                    if (d < best) { best = d; at = c; }
+                }
+            if (best < float.MaxValue) return at;
+        }
+        return RandomOpen(() => 0.5f, clear);
+    }
+
     public Vector3 RandomOpen(System.Func<float> rnd01, float clear)
     {
         for (int k = 0; k < 300; k++)
@@ -170,7 +192,7 @@ public partial class World
         {
             var c = new Vector3(L.x0 + (r.x + r.width / 2f) * CaveLayout.Cell, 0, L.z0 + (r.y + r.height / 2f) * CaveLayout.Cell);
             var n = Art.Node("rock", mass, c);
-            var g = Art.P(PrimitiveType.Cube, n, Vector3.up * 1.6f, new Vector3(r.width * CaveLayout.Cell, 3.2f, r.height * CaveLayout.Cell), top, true);
+            var g = Art.P(PrimitiveType.Cube, n, Vector3.up * 0.5f, new Vector3(r.width * CaveLayout.Cell, 1f, r.height * CaveLayout.Cell), top, true);
             g.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             Obstacles.Add(n, Vector3.zero, r.width * CaveLayout.Cell / 2f, r.height * CaveLayout.Cell / 2f);
         }
@@ -186,8 +208,11 @@ public partial class World
             placed.Add(p);
             var at = new Vector3(p.x - toOpen.x * 0.55f, 0, p.y - toOpen.y * 0.55f);
             if ((at - exitAt).sqrMagnitude < 4.6f * 4.6f) continue;   // the way out stays clear
-            var size = new Vector3(Rc(1.9f, 2.7f), Rc(1.8f, 3f), Rc(1.9f, 2.7f));
-            CaveRock(Art.P(PrimitiveType.Sphere, Root, at + Vector3.up * Rc(0.6f, 1.1f), size, rock), 1f);
+            // v0.46 (deep check): the camera looks north from above, so a tall wall on the south side of a tunnel hid you and
+            // what was biting you (the rock mass was 3.2 m tall). South walls are low rubble now, the far walls stay tall
+            bool camSide = toOpen.y > 0.3f;
+            var size = camSide ? new Vector3(Rc(1.9f, 2.7f), Rc(0.7f, 1.1f), Rc(1.9f, 2.7f)) : new Vector3(Rc(1.9f, 2.7f), Rc(1.8f, 3f), Rc(1.9f, 2.7f));
+            CaveRock(Art.P(PrimitiveType.Sphere, Root, at + Vector3.up * (camSide ? Rc(0.15f, 0.35f) : Rc(0.6f, 1.1f)), size, rock), 1f);
         }
     }
 
@@ -249,10 +274,10 @@ public partial class World
         var st = Art.Node("Station", Root, Vector3.zero);
         Color tile = Art.Hex("#C8C4B8"), tile2 = Art.Hex("#2E5A9C"), steel = Art.Hex("#6B6F75");
         // tracks: two rails and sleepers in the trench, the platform edge, the car on the tracks
-        Art.P(PrimitiveType.Cube, st, L.At(3.5f, 30) + Vector3.up * 0.01f, new Vector3(5f, 0.02f, 37f), Art.Hex("#26282B"));
+        Art.P(PrimitiveType.Cube, st, L.At(3.5f, 30) + Vector3.up * 0.025f, new Vector3(5f, 0.02f, 37f), Art.Hex("#26282B")); // (top 0.035: above the cave floor)
         for (int k = -1; k <= 1; k += 2) Art.P(PrimitiveType.Cube, st, L.At(3.5f + k * 0.75f, 30) + Vector3.up * 0.06f, new Vector3(0.08f, 0.08f, 37f), Art.Hex("#8A8F96"));
         for (float v = 12f; v < 48.5f; v += 0.7f) Art.P(PrimitiveType.Cube, st, L.At(3.5f, v) + Vector3.up * 0.03f, new Vector3(2.2f, 0.05f, 0.16f), Models.DarkWood);
-        Art.P(PrimitiveType.Cube, st, L.At(6.6f, 30) + Vector3.up * 0.25f, new Vector3(0.3f, 0.5f, 37f), Art.Hex("#C9B458"));
+        Art.P(PrimitiveType.Cube, st, L.At(6.6f, 30) + Vector3.up * 0.02f, new Vector3(0.3f, 0.025f, 37f), Art.Hex("#C9B458")); // the yellow line at the platform edge (it was a 0.5 m kerb you walked through)
         // pillars along the platform (solid), each with a lamp
         for (float v = 15f; v < 47f; v += 6f)
         {
@@ -302,7 +327,7 @@ public partial class World
         // glowing pools
         foreach (var (u, v) in new[] { (20f, 32f), (10f, 21f), (31f, 41f) })
         {
-            Art.P(PrimitiveType.Cylinder, root, L.At(u + 2.2f, v - 1.5f) + Vector3.up * 0.01f, new Vector3(2.2f, 0.01f, 1.6f), Art.Hex("#4FD8E8"), false, 0.9f);
+            Art.P(PrimitiveType.Cylinder, root, L.At(u + 2.2f, v - 1.5f) + Vector3.up * 0.025f, new Vector3(2.2f, 0.01f, 1.6f), Art.Hex("#4FD8E8"), false, 0.9f); // above the floor (it was level with it and flickered)
             Art.PointLight(root, L.At(u + 2.2f, v - 1.5f) + Vector3.up * 0.6f, Art.Hex("#4FD8E8"), 4.5f, 0.8f);
         }
         // the geode's heart: a ring of tall crystals (solid) round the middle of the central cavern

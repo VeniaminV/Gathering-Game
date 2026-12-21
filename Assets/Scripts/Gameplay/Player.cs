@@ -51,12 +51,9 @@ public class Player : MonoBehaviour
     {
         var p = new Vector3(G.S.px, 0, G.S.pz);
         p = World.AreaAt(p) != null || Mathf.Abs(p.x) <= World.HalfW + 80f ? p : World.BaseCenter;
-        // v0.40: the zones were laid out again; saved where a wall or block stands now: step out of it
-        if (World.AreaAt(p) == null && !World.InsideBuilding(p, 0f))
-        {
-            var q = Obstacles.Resolve(p, 0.5f);
-            if ((q - p).sqrMagnitude > 0.0001f) p = Obstacles.Resolve(q, 0.5f);
-        }
+        // v0.40: the zones were laid out again; saved where a wall or block stands now: step out of it.
+        // v0.46: the same in caves, side areas and expeditions (v0.45 carved the caves and gave the areas solid edges)
+        p = World.StandableNear(p, 0.5f);
         // saved while driving: wake up next to the truck, not inside it (v0.37)
         if (Vehicle.I != null && (p - Vehicle.I.transform.position).magnitude < 2.4f) p = Vehicle.I.transform.position + Vehicle.I.transform.right * 2.6f;
         return p;

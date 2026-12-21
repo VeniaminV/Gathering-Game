@@ -181,7 +181,7 @@ public partial class World
         Wall(new Vector3((xIn + xOut) / 2, 2, z1 + 0.5f), new Vector3(SideDepth + 2, 4, 1));
         // a path in from the gap
         Color path = zone == 3 ? Art.Hex("#C9D6DE") : zone == 2 ? Art.Hex("#6E6F72") : Art.Hex("#A68B5B");
-        Art.P(PrimitiveType.Cube, Root, new Vector3(side * (HalfW + 6), 0.012f, gz), new Vector3(12, 0.02f, 3), path);
+        Art.P(PrimitiveType.Cube, Root, new Vector3(side * (HalfW + 6), 0.018f, gz), new Vector3(12, 0.02f, 3), path); // (v0.46: clear of the side area ground)
         MapRoad(side * (HalfW + 6), gz, 12, 3, path);
         // a sign at the opening
         Models.Signpost(Root, new Vector3(side * (HalfW - 2.5f), 0, gz + 3f), side > 0 ? -90 : 90);
@@ -592,7 +592,14 @@ public partial class World
             default:
                 if (roll < 0.45f) Models.Spire(t, false, false);
                 else if (roll < 0.7f) { if (!Lone(t, "CrystalTree", 3.4f, 2.6f)) Models.Spire(t, false, false); }
-                else if (roll < 0.85f || !Lone(t, "CrystalRock", 1.4f, 1.6f)) Models.CrystalCluster(t);
+                else if (roll < 0.85f || !Lone(t, "CrystalRock", 1.4f, 1.6f))
+                {
+                    Models.CrystalCluster(t);
+                    // v0.46 (deep check): 130 crystal clusters past the Hollow's edges each had their own point light. Their glow
+                    // stays; only about one in eight keeps a light, so nearby things aren't lit by a crowd of lights that pop in and
+                    // out of per-pixel lighting as the camera moves (and the GPU doesn't redraw them for each one)
+                    if (Hash(p + new Vector3(3.1f, 0, 7.7f)) > 0.125f) foreach (var l in t.GetComponentsInChildren<Light>(true)) Object.Destroy(l.gameObject);
+                }
                 break;
         }
     }
@@ -601,7 +608,7 @@ public partial class World
     {
         Art.P(PrimitiveType.Cylinder, root, c + Vector3.up * 0.02f, new Vector3(rx * 2 + 1.6f, 0.03f, rz * 2 + 1.6f), Art.Hex("#8C7A5A")); // muddy bank
         Art.P(PrimitiveType.Cylinder, root, c + Vector3.up * 0.04f, new Vector3(rx * 2, 0.03f, rz * 2), water, false, glow);
-        Art.P(PrimitiveType.Cylinder, root, c + Vector3.up * 0.05f, new Vector3(rx * 1.2f, 0.02f, rz * 1.2f), Color.Lerp(water, Color.white, 0.15f), false, glow);
+        Art.P(PrimitiveType.Cylinder, root, c + Vector3.up * 0.06f, new Vector3(rx * 1.2f, 0.02f, rz * 1.2f), Color.Lerp(water, Color.white, 0.15f), false, glow); // v0.46: its top was level with the pond's and flickered
         for (int i = 0; i < 6; i++)
         {
             float a = i * 60f * Mathf.Deg2Rad;

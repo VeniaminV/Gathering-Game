@@ -55,6 +55,7 @@ public partial class World
                 var n = Art.Node("edge", root, p);
                 n.rotation = Quaternion.LookRotation(inward);  // local z points into the area, x along the wall
                 EdgeThing(n, id, kind, seg, d, Re);
+                if (inward.z > 0.5f) SeeThrough(n);
                 Art.Solid(n, new Vector3(0, 1.2f, 0), new Vector3(seg * 0.92f, 2.4f, d));
                 Obstacles.Add(n, Vector3.zero, seg * 0.46f, d / 2);
                 t += seg;
@@ -70,6 +71,15 @@ public partial class World
             if (Mathf.Abs(p.z - z1) < endB(tx) + m) return true;
             return false;
         };
+    }
+
+    // v0.46 (deep check): the camera looks north, so a pine or a container on an area's south edge stood between it and you.
+    // Those pieces fade see-through when they hide you, like trees and buildings do
+    static void SeeThrough(Transform n)
+    {
+        var fa = n.gameObject.AddComponent<Fader>();
+        fa.occludeAlpha = 0.35f;
+        fa.Add(n);
     }
 
     static float SegLen(string id, int kind, System.Func<float, float, float> Re)
@@ -225,6 +235,7 @@ public partial class World
                 var n2 = Art.Node("edge", root, p);
                 n2.rotation = Quaternion.LookRotation(inward);
                 EdgeThing(n2, theme, kind, seg, d, Re);
+                if (inward.z > 0.5f) SeeThrough(n2);
                 Art.Solid(n2, new Vector3(0, 1.2f, 0), new Vector3(seg * 0.92f, 2.4f, d));
                 Obstacles.Add(n2, Vector3.zero, seg * 0.46f, d / 2);
             }
